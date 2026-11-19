@@ -14,6 +14,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Reading:** every setting reads its current value without changing anything. `SettingsReaderTests` covers preferences (unset, stored as numbers, inverted, per-host, system files, Full Disk Access) and every command parser, using output macOS really prints. A live read on the owner's Mac matched `defaults read` and the status commands for every setting checked; without Full Disk Access, Safari's 11 settings and the title bar icon read as unknown.
 
+- **The list window:** a sidebar of categories with counts, the long list with each setting's current value, a dot for changes from the macOS default, the rating badge, tags, requirement icons, and the suggestion when it differs. Search and the Filter menu (show, ratings, tags) work and persist; `SettingsModelTests` covers them. Checked in the `.dev` build in light and dark mode and with a filter on, and by reading the accessibility tree: each row reads as title, note, rating, and tags, then the switch by name with its state. The controls only show values for now.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

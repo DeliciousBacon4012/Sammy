@@ -5,7 +5,7 @@ import Foundation
 nonisolated struct Setting: Identifiable, Hashable, Sendable {
     /// Stable across versions, since profiles and the undo history refer to it.
     let id: String
-    let section: Section
+    let category: Category
     let title: String
     /// What it does and what you give up, in plain words.
     let note: String

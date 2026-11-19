@@ -14,11 +14,11 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 
 ## Catalog
 
-`Models/Setting.swift` describes one setting: a stable ID (profiles and the undo history use it), section, title, note, rating, tags, control (switch, choice, number, text, or one-time action), the suggested value, whether the owner's setup script made the change, what it needs (Full Disk Access, a logout, the login password, or "can't be undone"), the apps to relaunch, and whether it waits for the restart queue.
+`Models/Setting.swift` describes one setting: a stable ID (profiles and the undo history use it), category, title, note, rating, tags, control (switch, choice, number, text, or one-time action), the suggested value, whether the owner's setup script made the change, what it needs (Full Disk Access, a logout, the login password, or "can't be undone"), the apps to relaunch, and whether it waits for the restart queue.
 
 `Models/Storage.swift` says where it lives: one preferences key (for the user, this Mac only, or a system file under /Library/Preferences, which needs admin), or a `Recipe` for settings that span several keys or need a command, like the firewall or DNS. Admin rights follow from the storage, never from a flag.
 
-`Models/Catalog/` holds the settings themselves, one file per area, in list order. `CatalogTests` checks that IDs are unique, every suggestion fits its control, risky settings wait for a restart, and Safari's settings ask for Full Disk Access.
+`Models/Catalog/` holds the settings themselves, one file per area, in list order, grouped by `Category`. `CatalogTests` checks that IDs are unique, every suggestion fits its control, risky settings wait for a restart, and Safari's settings ask for Full Disk Access.
 
 ## Reading
 
@@ -28,6 +28,10 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 - `ProcessRunner` runs the status checks (firewall, Gatekeeper, `pmset`, DNS, `nvram`, the screen lock, SSH, the computer name). `Tool` lists the only programs Sammy runs, by full path, with argument lists and no shell. Their output is parsed by small functions tested against what macOS really prints.
 - Every catalog switch stored in preferences carries macOS's own value (`macDefault`), so a key that was never written still shows the right way.
 - Tests use `FakePreferences`, `FakeCommands`, and `FakeFiles`. `-SammyDebugDumpReadings <path>` writes a debug build's readings to a file, for checking against `defaults read`.
+
+## The list window
+
+`Features/Settings/SettingsWindow` is a split view: categories in the sidebar, with counts, and the long list beside them. `SettingsModel` holds the readings, reads again on ⌘R and whenever Sammy comes to the front, and applies the search and the Filter menu. Search matches every word against the title, note, category, rating, tags, and the preferences key itself. Filters (show all, changed from the macOS default, or not as suggested; ratings; tags, where ticking several shows settings with any of them) are kept between launches. Each `SettingRow` shows the title, a dot when it differs from macOS's default, the note, the rating badge, tags, requirement icons, the current value, and Sammy's suggestion when it differs.
 
 ## The plan
 

@@ -2,7 +2,8 @@ import Foundation
 
 /// What a setting is set to on this Mac right now.
 nonisolated enum Reading: Hashable, Sendable {
-    /// The current value. `isDefault` means nothing has been changed, so this is macOS's own.
+    /// The current value. `isDefault` means it's the same as macOS's own, whether or not it
+    /// was ever written down.
     case value(Value, isDefault: Bool)
     /// Nothing has been set, and macOS's own value isn't known.
     case notSet

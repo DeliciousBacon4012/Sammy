@@ -1,7 +1,7 @@
 import Foundation
 
-/// The sections of the settings list, in the order they're shown.
-nonisolated enum Section: String, CaseIterable, Hashable, Sendable, Codable {
+/// The categories of the settings list, in the order they're shown.
+nonisolated enum Category: String, CaseIterable, Hashable, Sendable, Codable {
     case dock, windows, finder, menuBar, screenshots, keyboard, trackpad, sound
     case privacy, security, network
     case safari, textEdit, terminal, activityMonitor, otherApps, appleApps

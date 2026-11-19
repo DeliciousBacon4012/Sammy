@@ -32,6 +32,13 @@ final class SettingsReaderTests: XCTestCase {
         XCTAssertEqual(reading, .value(.bool(false), isDefault: false))
     }
 
+    /// Written down, but the same as macOS's own value: not a change.
+    func testStoredDefaultIsNotAChange() async {
+        preferences["/Library/Preferences/com.apple.loginwindow", "SHOWFULLNAME", .system] = .bool(false)
+        let reading = await read("security.loginNameAndPassword")
+        XCTAssertEqual(reading, .value(.bool(false), isDefault: true))
+    }
+
     /// `defaults write -int 1` for a switch still reads as on.
     func testSwitchStoredAsNumberReadsAsOnOrOff() async {
         preferences["com.apple.dock", "autohide"] = .int(1)
@@ -58,7 +65,7 @@ final class SettingsReaderTests: XCTestCase {
         let delay = await read("dock.autohideDelay")
         let size = await read("dock.iconSize")
         XCTAssertEqual(delay, .value(.double(0), isDefault: false))
-        XCTAssertEqual(size, .value(.int(48), isDefault: false))
+        XCTAssertEqual(size, .value(.int(48), isDefault: true), "48 is macOS's own size")
     }
 
     func testGlobalAndHostKeysAreSeparate() async {

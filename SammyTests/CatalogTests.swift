@@ -9,7 +9,7 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.id)).count, all.count)
         for setting in all {
             XCTAssertEqual(Catalog.setting(setting.id), setting)
-            XCTAssertTrue(setting.id.hasPrefix(setting.section.rawValue + "."), setting.id)
+            XCTAssertTrue(setting.id.hasPrefix(setting.category.rawValue + "."), setting.id)
         }
     }
 
@@ -19,11 +19,11 @@ final class CatalogTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(all.filter(\.inOwnerSetup).count, 90)
     }
 
-    /// The list shows sections in their order, with none empty.
-    func testSectionsAreInOrderAndFilled() {
-        let order = all.map { Section.allCases.firstIndex(of: $0.section)! }
+    /// The list shows categories in their order, with none empty.
+    func testCategoriesAreInOrderAndFilled() {
+        let order = all.map { Category.allCases.firstIndex(of: $0.category)! }
         XCTAssertEqual(order, order.sorted())
-        XCTAssertEqual(Set(all.map(\.section)), Set(Section.allCases))
+        XCTAssertEqual(Set(all.map(\.category)), Set(Category.allCases))
     }
 
     func testEverySettingIsDescribedAndTagged() {
@@ -83,7 +83,7 @@ final class CatalogTests: XCTestCase {
 
     /// Safari's settings can only be read and written with Full Disk Access.
     func testSafariNeedsFullDiskAccess() {
-        for setting in all where setting.section == .safari {
+        for setting in all where setting.category == .safari {
             XCTAssertTrue(setting.needs.contains(.fullDiskAccess), setting.id)
             XCTAssertTrue(setting.relaunches.contains(.safari), setting.id)
         }

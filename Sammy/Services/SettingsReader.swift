@@ -36,7 +36,8 @@ nonisolated struct SettingsReader: Sendable {
         )
     }
 
-    /// Every setting in the catalog, read at the same time.
+    /// Every setting in the catalog, read at the same time, off the main thread.
+    @concurrent
     func readAll(_ settings: [Setting] = Catalog.all) async -> [String: Reading] {
         await withTaskGroup(of: (String, Reading).self) { group in
             for setting in settings {
@@ -57,7 +58,7 @@ nonisolated struct SettingsReader: Sendable {
                 return .unknown(.needsFullDiskAccess)
             }
             if let stored = preferences.value(for: key) {
-                return .value(Self.shown(stored, for: setting), isDefault: false)
+                return Self.reading(Self.shown(stored, for: setting), for: setting)
             }
             if let macDefault = setting.macDefault {
                 return .value(macDefault, isDefault: true)
@@ -192,7 +193,12 @@ nonisolated struct SettingsReader: Sendable {
         guard let stored = preferences.value(for: key) else {
             return setting.macDefault.map { .value($0, isDefault: true) } ?? .notSet
         }
-        return .value(Self.shown(stored, for: setting), isDefault: false)
+        return Self.reading(Self.shown(stored, for: setting), for: setting)
+    }
+
+    /// A stored value counts as macOS's own when it's the same as the default, written or not.
+    static func reading(_ value: Value, for setting: Setting) -> Reading {
+        .value(value, isDefault: setting.macDefault?.matches(value) ?? false)
     }
 
     /// A recipe switch's reading. It counts as macOS's own when it matches the default.

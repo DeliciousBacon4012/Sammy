@@ -18,10 +18,11 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            ContentView()
+            SettingsWindow()
                 .capsuleControls()
-                .frame(minWidth: 720, minHeight: 480)
+                .frame(minWidth: 860, minHeight: 560)
         }
+        .defaultSize(width: 1_100, height: 760)
         .windowToolbarStyle(.unified)
     }
 }
