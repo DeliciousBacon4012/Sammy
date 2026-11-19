@@ -277,6 +277,9 @@ nonisolated struct SettingsApplier: Sendable {
             return ["home-sharing-enabled", "public-sharing-enabled", "photo-sharing-enabled"].map { .set(user("com.apple.amp.mediasharingd", $0), .bool(on)) }
         case .openSettings:
             return []
+        case .mouseAcceleration:
+            // Back on at macOS's middle speed; undo restores the exact speed from before.
+            return [.set(global("com.apple.mouse.scaling"), .double(on ? 0.875 : -1))]
         default:
             throw ApplyError.notSupportedYet
         }
@@ -312,7 +315,7 @@ nonisolated extension Recipe {
         case .dockClearApps, .hotCornersOff, .expandedSaveDialog, .expandedPrintDialog, .finderNewWindowsHome,
              .libraryFolderVisible, .controlCenterIcons, .clockDetails, .screenshotFolder, .trackpadClickPressure,
              .tapToClick, .threeFingerDrag, .siri, .handoff, .safariDevelopMenu, .textEditUTF8, .activityMonitorSortsByCPU,
-             .mediaSharing, .openSettings:
+             .mediaSharing, .openSettings, .mouseAcceleration:
             true
         default:
             false

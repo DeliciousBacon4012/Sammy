@@ -36,6 +36,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Login and lock screen (B5):** password hints (`RetriesUntilHint`, 3 or 0, from the CIS benchmark), turning off automatic login (removes `autoLoginUser` and /etc/kcpassword; can't be undone), and a notification-previews row that opens Notifications settings. Guide rows are now `Recipe.openSettings(SettingsPane)`. Read live: hints at macOS's default, automatic login already off.
 
+- **Hidden tweaks (B6):** 11 more: Tahoe's menu icons (`NSMenuEnableActionImages`), menu bar icon spacing and padding (per-host `NSStatusItemSpacing`, `NSStatusItemSelectionPadding`), mouse acceleration (a recipe: any `com.apple.mouse.scaling` but -1 is on, so a custom speed isn't read as off), Dock magnification, spring-loading, and single-app mode, Mission Control speed, tiling by edge drag and by top drag, and F-keys as standard keys. All read live at macOS's defaults on the owner's Mac.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

@@ -212,6 +212,11 @@ nonisolated struct SettingsReader: Sendable {
             return .value(.string(output.text.trimmingCharacters(in: .whitespacesAndNewlines)), isDefault: false)
         case .openSettings:
             return .action(done: false)
+        case .mouseAcceleration:
+            guard let scaling = preferences.value(for: global("com.apple.mouse.scaling"))?.number else {
+                return .value(.bool(true), isDefault: true)
+            }
+            return result(scaling >= 0, for: setting)
         case .disableAutoLogin:
             let user = preferences.value(for: PreferenceKey(domain: "/Library/Preferences/com.apple.loginwindow", key: "autoLoginUser", scope: .system))
             return .action(done: user == nil)

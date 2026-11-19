@@ -105,6 +105,8 @@ nonisolated enum Recipe: Hashable, Sendable {
     case openSettings(SettingsPane)
     /// Removes automatic login and its stored password.
     case disableAutoLogin
+    /// Mouse acceleration: off is a scaling of -1; on is any other value, the speed you set.
+    case mouseAcceleration
     /// The firewall refuses every incoming connection, even to sharing services.
     case firewallBlockAll
     case sharingService(SharingService)

@@ -93,6 +93,24 @@ final class SettingsApplierTests: XCTestCase {
         XCTAssertNil(preferences["com.apple.AppleMultitouchTrackpad", "Clicking"], "The first write was undone")
     }
 
+    /// Any speed counts as acceleration on; only -1 is off, and undo brings back the exact speed.
+    func testMouseAcceleration() async throws {
+        let reader = SettingsReader(preferences: preferences, commands: FakeCommands(), files: files, hasFullDiskAccess: true)
+        let mouse = setting("trackpad.mouseAcceleration")
+        let unset = await reader.reading(of: mouse)
+        XCTAssertEqual(unset, .value(.bool(true), isDefault: true))
+        preferences[PreferenceKey.globalDomain, "com.apple.mouse.scaling"] = .double(1.5)
+        let custom = await reader.reading(of: mouse)
+        XCTAssertEqual(custom.value, .bool(true), "A custom speed isn't \"off\"")
+
+        let restores = try applier.apply(mouse, to: .bool(false))
+        XCTAssertEqual(preferences[PreferenceKey.globalDomain, "com.apple.mouse.scaling"], .double(-1))
+        let off = await reader.reading(of: mouse)
+        XCTAssertEqual(off.value, .bool(false))
+        try applier.undo(restores)
+        XCTAssertEqual(preferences[PreferenceKey.globalDomain, "com.apple.mouse.scaling"], .double(1.5))
+    }
+
     func testLibraryFolderShowsAndUndoes() throws {
         files.hidden["/Users/test/Library"] = true
         let restores = try applier.apply(setting("finder.showLibrary"), to: .bool(true))

@@ -68,6 +68,11 @@ nonisolated extension Catalog {
             needs: [.logout]
         ),
         .toggle(
+            "keyboard.standardFunctionKeys", .keyboard, "Use F1, F2, and so on as standard keys", .global("com.apple.keyboard.fnState"),
+            suggest: false, defaultOn: false, rating: .optional, tags: [.developer, .convenience],
+            note: "The top row sends F1–F12 to apps; hold fn for brightness, volume, and the rest.", owner: false
+        ),
+        .toggle(
             "keyboard.fullKeyboardAccess", .keyboard, "Tab moves between all controls", .global("AppleKeyboardUIMode"),
             on: .int(2), off: .int(0), suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
             note: "Tab reaches every button in dialogs, not just text fields, so you can answer without the mouse.", owner: false
@@ -80,6 +85,12 @@ nonisolated extension Catalog {
             [Choice(.int(0), "Light"), Choice(.int(1), "Medium"), Choice(.int(2), "Firm")],
             suggest: .int(0), default: .int(1), rating: .optional, tags: [.convenience],
             note: "For the built-in trackpad and a Magic Trackpad."
+        ),
+        .toggle(
+            "trackpad.mouseAcceleration", .trackpad, "Mouse acceleration", .recipe(.mouseAcceleration),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.convenience, .hidden],
+            note: "Off makes the pointer move the same distance for the same hand movement, whatever the speed. For a mouse; the trackpad isn't affected.", owner: false,
+            needs: [.logout]
         ),
         .toggle(
             "trackpad.tapToClick", .trackpad, "Tap to click", .recipe(.tapToClick),

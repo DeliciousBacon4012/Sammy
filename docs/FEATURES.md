@@ -21,7 +21,7 @@
 - [~] B3. Apple data sharing: Help Apple improve Search, Photos Enhanced Visual Search, crash report dialogs, Siri while locked
 - [~] B4. Safari privacy: every Safari setting now goes to Safari's container, plus privacy-preserving ad measurement and the fraudulent-website warning. Left out until their keys are confirmed: hide IP from trackers, fingerprinting protection everywhere, Check for Apple Pay, and Mail's privacy settings
 - [~] B5. Login and lock screen: password hints off, automatic login off, and notification previews as a guide to Notifications settings (its key isn't readable)
-- [ ] B6. Hidden tweaks: Tahoe's icons inside menus off (NSMenuEnableActionImages), menu bar icon spacing, mouse acceleration off, Dock magnification, spring-loading and single-app mode, Mission Control speed, tiling drag options, screenshot names, F-keys as standard keys
+- [~] B6. Hidden tweaks: Tahoe's icons in menus, menu bar icon spacing and padding, mouse acceleration, Dock magnification, spring-loading, and single-app mode, Mission Control speed, tiling by edge drag and top drag, F-keys as standard keys. Screenshot names are left to Billy
 
 **C. Apps (Pearcleaner inside Sammy)**
 - [ ] C1. An Apps section: every app in a list or grid, with sizes, search, and drag and drop
