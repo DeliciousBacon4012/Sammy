@@ -33,13 +33,18 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 
 `Features/Settings/SettingsWindow` is a split view: categories in the sidebar, with counts, and the long list beside them. `SettingsModel` holds the readings, reads again on ⌘R and whenever Sammy comes to the front, and applies the search and the Filter menu. Search matches every word against the title, note, category, rating, tags, and the preferences key itself. Filters (show all, changed from the macOS default, or not as suggested; ratings; tags, where ticking several shows settings with any of them) are kept between launches. Each `SettingRow` shows the title, a dot when it differs from macOS's default, the note, the rating badge, tags, requirement icons, the current value, and Sammy's suggestion when it differs.
 
+## Changing settings
+
+`Services/SettingsApplier` turns a setting and a new value into `Edit`s (set or remove a key, show or hide a folder, make a folder), copies everything it's about to overwrite into `Restore`s first, and puts back what it already did if any edit fails. Recipes write the same keys the owner's script did. It handles every setting that needs no admin password, no login password, and no restart; the rest are locked in the list, with the reason on hover.
+
+- `PreferencesStore` writes through CFPreferences. A `StoredValue` keeps any value exactly as stored (the Dock's apps are a list of dictionaries), so undo puts back what was there, including "not set".
+- `HistoryFile` keeps every change and its restores in Application Support, so changes can be undone after quitting. `SettingsModel` undoes a setting's latest change, or all of them newest first, and registers each change with the window's undo manager, so ⌘Z and Redo work.
+- `SystemRelauncher` restarts the Dock, Finder, the menu bar, and sharingd with `killall`, once for a burst of changes. Regular apps are never quit for you; a banner offers to reopen them.
+- `SammyServices.live(dryRun:)` puts it together. With `-SammyDryRun 1`, `DryRunPreferences` and `DryRunFiles` read the real Mac but keep changes in memory and log them, the history isn't saved, and restarts are only logged. Debug builds in a dry run also take commands from a distributed notification (`DebugCommands`), so a script can drive them without clicks; they're ignored outside a dry run.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.
 
-- **Writing:** the same preferences store and command runner, extended to write, behind protocols so tests and dry runs never touch the Mac.
 - **Admin batch:** collects the admin commands of one apply into a single script and runs it through the standard macOS administrator prompt, once.
-- **History:** before any write, the old value (or "not set") goes into a journal in Application Support, so every change can be undone, one at a time or all together, across launches.
-- **App restarts:** the Dock, Finder, the menu bar, and other apps are asked to quit and relaunch after the settings they read change.
 - **Restart queue:** settings that can break things are held, then applied together right before the Mac restarts.
-- **Dry run:** `-SammyDryRun 1` swaps the writers for loggers, for checking the app without changing the Mac.

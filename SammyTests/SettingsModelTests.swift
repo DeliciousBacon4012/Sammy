@@ -20,8 +20,15 @@ final class SettingsModelTests: XCTestCase {
     }
 
     private func makeModel() -> SettingsModel {
-        let reader = SettingsReader(preferences: preferences, commands: FakeCommands(), files: FakeFiles(), hasFullDiskAccess: true)
-        return SettingsModel(reader: reader, defaults: defaults)
+        let files = FakeFiles()
+        let services = SammyServices(
+            reader: SettingsReader(preferences: preferences, commands: FakeCommands(), files: files, hasFullDiskAccess: true),
+            applier: SettingsApplier(preferences: preferences, files: files),
+            history: HistoryFile(url: nil),
+            relauncher: FakeRelauncher(),
+            isDryRun: false
+        )
+        return SettingsModel(services: services, defaults: defaults)
     }
 
     private var shownIDs: Set<String> {
@@ -95,6 +102,61 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(next.selectedTags, [.privacy, .opsec])
         XCTAssertEqual(next.selectedRatings, [.recommended])
         XCTAssertEqual(next.show, .changed)
+    }
+
+    // MARK: Changing and undoing
+
+    func testChangeUndoAndHistory() async {
+        await model.refresh()
+        let recents = Catalog.setting("dock.showRecents")!
+        await model.change(recents, to: .bool(false), undoManager: nil)
+        XCTAssertEqual(model.reading(of: recents), .value(.bool(false), isDefault: false))
+        XCTAssertEqual(model.history.map(\.settingID), ["dock.showRecents"])
+        XCTAssertEqual(model.history.last?.summary, "Off")
+
+        await model.change(recents, to: .bool(true), undoManager: nil)
+        XCTAssertFalse(model.canUndo(model.history[0]), "Only a setting's latest change can be undone")
+        XCTAssertTrue(model.canUndo(model.history[1]))
+
+        await model.undo(model.history[1])
+        XCTAssertEqual(model.reading(of: recents)?.value, .bool(false))
+        await model.undo(model.history[0])
+        XCTAssertEqual(model.reading(of: recents), .value(.bool(true), isDefault: true), "Back to never set")
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    func testUndoAllPutsEverythingBack() async {
+        await model.refresh()
+        await model.change(Catalog.setting("dock.showRecents")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("finder.pathBar")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("windows.hotCornersOff")!, to: nil, undoManager: nil)
+        XCTAssertEqual(model.history.count, 3)
+        await model.undoAll()
+        XCTAssertTrue(model.history.isEmpty)
+        XCTAssertTrue(preferences.storage.isEmpty, "Nothing Sammy wrote is left")
+    }
+
+    func testLockedSettingsSayWhy() async {
+        await model.refresh()
+        XCTAssertNil(model.blocker(for: Catalog.setting("dock.autohide")!))
+        XCTAssertNotNil(model.blocker(for: Catalog.setting("security.guestUser")!))
+        XCTAssertNotNil(model.blocker(for: Catalog.setting("network.bonjour")!))
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    /// The history survives quitting, so changes can be undone later.
+    func testHistoryIsKeptAcrossLaunches() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SammyHistory-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = HistoryFile(url: url)
+        let entry = HistoryEntry(
+            settingID: "dock.showRecents", value: .bool(false), summary: "Off",
+            restores: [.preference(PreferenceKey(domain: "com.apple.dock", key: "show-recents", scope: .user), nil)]
+        )
+        await file.save([entry])
+        let loaded = await file.load()
+        XCTAssertEqual(loaded, [entry])
     }
 
     func testValueLabels() {

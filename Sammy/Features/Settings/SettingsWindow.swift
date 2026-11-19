@@ -3,14 +3,24 @@ import SwiftUI
 
 /// The main window: categories in the sidebar, and the long list of settings beside them.
 struct SettingsWindow: View {
-    @State private var model = SettingsModel()
+    @Bindable var model: SettingsModel
+    @State private var showsHistory = false
 
     var body: some View {
         NavigationSplitView {
             Sidebar(model: model)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
-            SettingsList(model: model)
+            VStack(spacing: 0) {
+                Banners(model: model)
+                SettingsList(model: model)
+            }
+            .animation(.panel, value: model.appsToReopen)
+        }
+        .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+            Button("OK") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
         }
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
         .navigationTitle("Sammy")
@@ -25,6 +35,15 @@ struct SettingsWindow: View {
                 .keyboardShortcut("r")
                 .disabled(model.isReading)
                 .help("Read every setting again (⌘R)")
+                Button {
+                    showsHistory.toggle()
+                } label: {
+                    Label("History", systemImage: "clock.arrow.circlepath")
+                }
+                .help("Changes Sammy made, to undo them")
+                .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
+                    HistoryList(model: model)
+                }
                 FilterMenu(model: model)
             }
         }
@@ -38,9 +57,10 @@ struct SettingsWindow: View {
     private var subtitle: String {
         let total = Catalog.all.count
         let shown = model.shownCount
-        return shown == total
+        let count = shown == total
             ? String(localized: "\(total) settings")
             : String(localized: "\(shown) of \(total) settings")
+        return model.isDryRun ? String(localized: "Dry Run · \(count)") : count
     }
 }
 
@@ -65,6 +85,7 @@ private struct Sidebar: View {
 
 private struct SettingsList: View {
     let model: SettingsModel
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let categories = model.shownCategories
@@ -75,7 +96,14 @@ private struct SettingsList: View {
                 ForEach(categories, id: \.category) { entry in
                     Section {
                         ForEach(entry.settings) { setting in
-                            SettingRow(setting: setting, reading: model.reading(of: setting), isChanged: model.isChanged(setting))
+                            SettingRow(
+                                setting: setting,
+                                reading: model.reading(of: setting),
+                                isChanged: model.isChanged(setting),
+                                blocker: model.blocker(for: setting)
+                            ) { value in
+                                Task { await model.change(setting, to: value, undoManager: undoManager) }
+                            }
                         }
                     } header: {
                         Label(entry.category.title, systemImage: entry.category.symbol)
@@ -152,5 +180,94 @@ private struct FilterMenu: View {
                 if selected { model[keyPath: set].insert(item) } else { model[keyPath: set].remove(item) }
             }
         )
+    }
+}
+
+/// Notes above the list: that this is a dry run, and apps that need reopening to pick up a change.
+private struct Banners: View {
+    let model: SettingsModel
+
+    var body: some View {
+        VStack(spacing: Design.spacingS) {
+            if model.isDryRun {
+                banner(symbol: "testtube.2", text: "Dry run: Sammy reads your Mac but changes nothing. Changes last until Sammy quits.")
+            }
+            ForEach(model.appsToReopen, id: \.self) { app in
+                HStack(spacing: Design.spacingM) {
+                    Image(systemName: "arrow.clockwise")
+                        .foregroundStyle(.secondary)
+                    Text("\(app.rawValue) uses the change once it's reopened.")
+                    Spacer()
+                    Button("Not Now") { model.dismissReopen(app) }
+                    Button("Reopen \(app.rawValue)") { Task { await model.reopen(app) } }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, Design.spacingL)
+                .padding(.vertical, Design.spacingS)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Design.radiusS))
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.top, model.isDryRun || !model.appsToReopen.isEmpty ? Design.spacingS : 0)
+    }
+
+    private func banner(symbol: String, text: LocalizedStringKey) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Design.spacingL)
+            .padding(.vertical, Design.spacingS)
+            .background(.yellow.opacity(0.14), in: .rect(cornerRadius: Design.radiusS))
+    }
+}
+
+/// Every change Sammy made, newest first. Each setting's latest change can be undone, or all
+/// of them at once.
+private struct HistoryList: View {
+    let model: SettingsModel
+    @State private var confirmsUndoAll = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("History")
+                .font(.headline)
+                .padding([.horizontal, .top], Design.spacingL)
+                .padding(.bottom, Design.spacingS)
+            if model.history.isEmpty {
+                Text("Changes Sammy makes show here, so you can undo them.")
+                    .foregroundStyle(.secondary)
+                    .padding(Design.spacingL)
+            } else {
+                List(model.history.reversed()) { entry in
+                    HStack(spacing: Design.spacingM) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.setting(for: entry)?.title ?? entry.settingID)
+                            Text("\(entry.summary) · \(entry.date.formatted(.relative(presentation: .named)))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if model.canUndo(entry) {
+                            Button("Undo") { Task { await model.undo(entry) } }
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                .frame(minHeight: 160, maxHeight: 360)
+                HStack {
+                    Spacer()
+                    Button("Undo All…") { confirmsUndoAll = true }
+                        .confirmationDialog("Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
+                            Button("Undo All") { Task { await model.undoAll() } }
+                        } message: {
+                            Text("Every setting Sammy changed goes back to how it was before.")
+                        }
+                }
+                .padding(Design.spacingM)
+            }
+        }
+        .frame(width: 380)
+        .capsuleControls()
     }
 }

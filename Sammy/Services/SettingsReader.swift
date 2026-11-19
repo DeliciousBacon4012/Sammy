@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// File checks the reader needs: whether an app is still installed, whether a folder is hidden.
 nonisolated protocol FileChecking: Sendable {
@@ -7,7 +8,13 @@ nonisolated protocol FileChecking: Sendable {
     var homePath: String { get }
 }
 
-nonisolated struct LocalFiles: FileChecking {
+/// File changes a few settings make: showing ~/Library, making the screenshots folder.
+nonisolated protocol FileStore: FileChecking {
+    func setHidden(_ hidden: Bool, path: String) throws
+    func createFolder(_ path: String) throws
+}
+
+nonisolated struct LocalFiles: FileStore {
     func exists(_ path: String) -> Bool {
         FileManager.default.fileExists(atPath: path)
     }
@@ -17,6 +24,39 @@ nonisolated struct LocalFiles: FileChecking {
     }
 
     var homePath: String { NSHomeDirectory() }
+
+    func setHidden(_ hidden: Bool, path: String) throws {
+        var url = URL(fileURLWithPath: path)
+        var values = URLResourceValues()
+        values.isHidden = hidden
+        try url.setResourceValues(values)
+    }
+
+    func createFolder(_ path: String) throws {
+        try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+    }
+}
+
+/// For `-SammyDryRun 1`: real reads, logged changes kept in memory.
+nonisolated final class DryRunFiles: FileStore, @unchecked Sendable {
+    private let base = LocalFiles()
+    private let lock = NSLock()
+    private var hidden: [String: Bool] = [:]
+    private var folders: Set<String> = []
+
+    func exists(_ path: String) -> Bool { lock.withLock { folders.contains(path) } || base.exists(path) }
+    func isHidden(_ path: String) -> Bool? { lock.withLock { hidden[path] } ?? base.isHidden(path) }
+    var homePath: String { base.homePath }
+
+    func setHidden(_ hidden: Bool, path: String) throws {
+        Log.apply.info("Dry run: would \(hidden ? "hide" : "show", privacy: .public) a folder")
+        lock.withLock { self.hidden[path] = hidden }
+    }
+
+    func createFolder(_ path: String) throws {
+        Log.apply.info("Dry run: would create a folder")
+        lock.withLock { _ = folders.insert(path) }
+    }
 }
 
 /// Reads what every setting is set to on this Mac. It only reads: nothing here changes anything.
@@ -28,12 +68,7 @@ nonisolated struct SettingsReader: Sendable {
     var hasFullDiskAccess: Bool
 
     static func live() -> SettingsReader {
-        SettingsReader(
-            preferences: SystemPreferences(),
-            commands: ProcessRunner(),
-            files: LocalFiles(),
-            hasFullDiskAccess: FullDiskAccess.isGranted
-        )
+        SammyServices.live(dryRun: true).reader
     }
 
     /// Every setting in the catalog, read at the same time, off the main thread.

@@ -13,6 +13,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case scutil = "/usr/sbin/scutil"
     case fdesetup = "/usr/bin/fdesetup"
     case csrutil = "/usr/bin/csrutil"
+    /// Restarts the Dock, Finder, and the menu bar, which macOS relaunches at once.
+    case killall = "/usr/bin/killall"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {

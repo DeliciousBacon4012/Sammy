@@ -16,6 +16,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **The list window:** a sidebar of categories with counts, the long list with each setting's current value, a dot for changes from the macOS default, the rating badge, tags, requirement icons, and the suggestion when it differs. Search and the Filter menu (show, ratings, tags) work and persist; `SettingsModelTests` covers them. Checked in the `.dev` build in light and dark mode and with a filter on, and by reading the accessibility tree: each row reads as title, note, rating, and tags, then the switch by name with its state. The controls only show values for now.
 
+- **Changing settings:** every setting without an admin password, a login password, or the restart queue applies at once, with undo (⌘Z, Redo, the History popover's per-setting Undo and Undo All, kept across launches) and Dock, Finder, and menu bar restarts batched into one. `SettingsApplierTests` covers every recipe's keys, exact undo (including the Dock's app list), rolling back a change that fails partway, refusing locked settings, every supported switch reading back what it wrote, and the real CFPreferences store on a throwaway file. Checked live only in a dry run on the owner's Mac: four changes showed in the list and History, the Guest user change was refused, Undo and Undo All put everything back, the log showed one Dock and one Finder restart for two changes, and the Mac's real values never changed. Not yet checked with real writes: that's for the owner, from Xcode.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

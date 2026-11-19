@@ -1,17 +1,28 @@
 import Foundation
 @testable import Sammy
 
-/// Preferences in memory, keyed like the real ones.
-final class FakePreferences: PreferencesReading, @unchecked Sendable {
-    var values: [PreferenceKey: Value] = [:]
-    var counts: [PreferenceKey: Int] = [:]
+/// Preferences in memory, keyed like the real ones, writable, and able to fail on purpose.
+final class FakePreferences: PreferencesStore, @unchecked Sendable {
+    var storage: [PreferenceKey: StoredValue] = [:]
+    /// Writes to these domains fail, to test rolling back.
+    var failingDomains: Set<String> = []
 
-    func value(for key: PreferenceKey) -> Value? { values[key] }
-    func count(for key: PreferenceKey) -> Int? { counts[key] }
+    func value(for key: PreferenceKey) -> Value? { storage[key]?.value }
+    func count(for key: PreferenceKey) -> Int? { (storage[key]?.propertyList as? [Any])?.count }
+    func stored(for key: PreferenceKey) -> StoredValue? { storage[key] }
+
+    func write(_ value: Value, for key: PreferenceKey) throws {
+        if failingDomains.contains(key.domain) { throw ApplyError.couldNotWrite(key.domain) }
+        storage[key] = StoredValue(value)
+    }
+
+    func restore(_ stored: StoredValue?, for key: PreferenceKey) throws {
+        storage[key] = stored
+    }
 
     subscript(domain: String, key: String, scope: PreferenceKey.Scope = .user) -> Value? {
-        get { values[PreferenceKey(domain: domain, key: key, scope: scope)] }
-        set { values[PreferenceKey(domain: domain, key: key, scope: scope)] = newValue }
+        get { storage[PreferenceKey(domain: domain, key: key, scope: scope)]?.value }
+        set { storage[PreferenceKey(domain: domain, key: key, scope: scope)] = newValue.map(StoredValue.init) }
     }
 }
 
@@ -28,11 +39,18 @@ final class FakeCommands: CommandRunning, @unchecked Sendable {
     }
 }
 
-final class FakeFiles: FileChecking, @unchecked Sendable {
+final class FakeFiles: FileStore, @unchecked Sendable {
     var existing: Set<String> = []
     var hidden: [String: Bool] = [:]
     let homePath = "/Users/test"
 
     func exists(_ path: String) -> Bool { existing.contains(path) }
     func isHidden(_ path: String) -> Bool? { hidden[path] }
+    func setHidden(_ hidden: Bool, path: String) throws { self.hidden[path] = hidden }
+    func createFolder(_ path: String) throws { existing.insert(path) }
+}
+
+final class FakeRelauncher: AppRelaunching, @unchecked Sendable {
+    var relaunched: [Set<RelaunchedApp>] = []
+    func relaunch(_ processes: Set<RelaunchedApp>) async { relaunched.append(processes) }
 }

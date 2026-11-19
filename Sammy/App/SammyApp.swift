@@ -2,6 +2,10 @@ import SwiftUI
 
 @main
 struct SammyApp: App {
+    /// `-SammyDryRun 1` reads the real Mac but keeps every change in memory, for checking the
+    /// app without changing anything.
+    @State private var model = SettingsModel(services: .live(dryRun: UserDefaults.standard.bool(forKey: "SammyDryRun")))
+
     init() {
         #if DEBUG
         // `-SammyDebugDumpReadings <path>` writes what every setting reads as, for checking the
@@ -18,9 +22,12 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow()
+            SettingsWindow(model: model)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
+                #if DEBUG
+                .task { DebugCommands.listen(to: model) }
+                #endif
         }
         .defaultSize(width: 1_100, height: 760)
         .windowToolbarStyle(.unified)

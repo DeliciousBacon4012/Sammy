@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// Reads preferences. The live one asks macOS; tests use one in memory.
 nonisolated protocol PreferencesReading: Sendable {
@@ -7,9 +8,34 @@ nonisolated protocol PreferencesReading: Sendable {
     func count(for key: PreferenceKey) -> Int?
 }
 
+/// Reads and changes preferences, and takes exact copies for undo.
+nonisolated protocol PreferencesStore: PreferencesReading {
+    /// The value exactly as stored, or nil when it isn't set.
+    func stored(for key: PreferenceKey) -> StoredValue?
+    func write(_ value: Value, for key: PreferenceKey) throws
+    /// Puts back a copy from `stored(for:)`. Nil removes the key, back to macOS's own value.
+    func restore(_ stored: StoredValue?, for key: PreferenceKey) throws
+}
+
+nonisolated enum ApplyError: LocalizedError, Equatable {
+    case needsAdmin
+    case couldNotWrite(String)
+    case notSupportedYet
+    case invalidValue
+
+    var errorDescription: String? {
+        switch self {
+        case .needsAdmin: String(localized: "This needs an administrator password.")
+        case .couldNotWrite(let domain): String(localized: "macOS didn't save the change to \(domain).")
+        case .notSupportedYet: String(localized: "Sammy can't change this yet.")
+        case .invalidValue: String(localized: "That value doesn't fit this setting.")
+        }
+    }
+}
+
 /// macOS's preferences, through CFPreferences, plus the system files under /Library/Preferences,
 /// which any user can read but only an admin can change.
-nonisolated struct SystemPreferences: PreferencesReading {
+nonisolated struct SystemPreferences: PreferencesStore {
     func value(for key: PreferenceKey) -> Value? {
         propertyList(for: key).flatMap(Value.init(propertyList:))
     }
@@ -18,11 +44,31 @@ nonisolated struct SystemPreferences: PreferencesReading {
         (propertyList(for: key) as? [Any])?.count
     }
 
+    func stored(for key: PreferenceKey) -> StoredValue? {
+        propertyList(for: key).flatMap(StoredValue.init(propertyList:))
+    }
+
+    func write(_ value: Value, for key: PreferenceKey) throws {
+        try set(value.propertyList, for: key)
+    }
+
+    func restore(_ stored: StoredValue?, for key: PreferenceKey) throws {
+        try set(stored?.propertyList, for: key)
+    }
+
+    private func set(_ propertyList: Any?, for key: PreferenceKey) throws {
+        guard key.scope != .system else { throw ApplyError.needsAdmin }
+        let (domain, host) = Self.location(of: key)
+        CFPreferencesSetValue(key.key as CFString, propertyList as CFPropertyList?, domain, kCFPreferencesCurrentUser, host)
+        guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, host) else {
+            throw ApplyError.couldNotWrite(key.domain)
+        }
+    }
+
     private func propertyList(for key: PreferenceKey) -> Any? {
         switch key.scope {
         case .user, .currentHost:
-            let domain = key.domain == PreferenceKey.globalDomain ? kCFPreferencesAnyApplication : key.domain as CFString
-            let host = key.scope == .user ? kCFPreferencesAnyHost : kCFPreferencesCurrentHost
+            let (domain, host) = Self.location(of: key)
             // Another app may have just changed it; this makes sure the read isn't stale.
             CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, host)
             return CFPreferencesCopyValue(key.key as CFString, domain, kCFPreferencesCurrentUser, host)
@@ -32,5 +78,50 @@ nonisolated struct SystemPreferences: PreferencesReading {
             else { return nil }
             return plist[key.key]
         }
+    }
+
+    private static func location(of key: PreferenceKey) -> (domain: CFString, host: CFString) {
+        let domain = key.domain == PreferenceKey.globalDomain ? kCFPreferencesAnyApplication : key.domain as CFString
+        return (domain, key.scope == .currentHost ? kCFPreferencesCurrentHost : kCFPreferencesAnyHost)
+    }
+}
+
+/// For `-SammyDryRun 1`: reads the Mac's real preferences, but keeps every change in memory and
+/// logs it, so the app behaves as if it changed something while the Mac stays as it is.
+nonisolated final class DryRunPreferences: PreferencesStore, @unchecked Sendable {
+    private let base = SystemPreferences()
+    private let lock = NSLock()
+    /// A key written in this run: its value, or nil when it was removed.
+    private var overlay: [PreferenceKey: StoredValue?] = [:]
+
+    func value(for key: PreferenceKey) -> Value? {
+        guard let written = written(key) else { return base.value(for: key) }
+        return written?.value
+    }
+
+    func count(for key: PreferenceKey) -> Int? {
+        guard let written = written(key) else { return base.count(for: key) }
+        return (written?.propertyList as? [Any])?.count
+    }
+
+    func stored(for key: PreferenceKey) -> StoredValue? {
+        guard let written = written(key) else { return base.stored(for: key) }
+        return written
+    }
+
+    func write(_ value: Value, for key: PreferenceKey) throws {
+        guard key.scope != .system else { throw ApplyError.needsAdmin }
+        Log.apply.info("Dry run: would set \(key.domain, privacy: .public) \(key.key, privacy: .public) to \(String(describing: value), privacy: .public)")
+        lock.withLock { overlay[key] = .some(StoredValue(value)) }
+    }
+
+    func restore(_ stored: StoredValue?, for key: PreferenceKey) throws {
+        guard key.scope != .system else { throw ApplyError.needsAdmin }
+        Log.apply.info("Dry run: would put back \(key.domain, privacy: .public) \(key.key, privacy: .public)")
+        lock.withLock { overlay[key] = .some(stored) }
+    }
+
+    private func written(_ key: PreferenceKey) -> StoredValue?? {
+        lock.withLock { overlay[key] }
     }
 }

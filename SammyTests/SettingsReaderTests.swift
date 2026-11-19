@@ -107,7 +107,7 @@ final class SettingsReaderTests: XCTestCase {
     func testEmptyDockReadsAsDone() async {
         let neverTouched = await read("dock.clearApps")
         XCTAssertEqual(neverTouched, .action(done: false))
-        preferences.counts[PreferenceKey(domain: "com.apple.dock", key: "persistent-apps", scope: .user)] = 0
+        preferences["com.apple.dock", "persistent-apps"] = .strings([])
         let emptied = await read("dock.clearApps")
         XCTAssertEqual(emptied, .action(done: true))
     }

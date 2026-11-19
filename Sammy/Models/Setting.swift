@@ -180,12 +180,22 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
     case music = "Music"
     case diskUtility = "Disk Utility"
 
-    /// Shown in the list and quit for you. The rest are system processes that relaunch
-    /// themselves the moment they quit.
+    /// Regular apps are never quit for you, since they may hold unsaved work; Sammy offers to
+    /// reopen them. The rest are system processes that relaunch the moment they quit.
     var isRegularApp: Bool {
+        bundleIdentifier != nil
+    }
+
+    var bundleIdentifier: String? {
         switch self {
-        case .dock, .finder, .systemUIServer, .controlCenter, .sharingd: false
-        default: true
+        case .dock, .finder, .systemUIServer, .controlCenter, .sharingd: nil
+        case .safari: "com.apple.Safari"
+        case .textEdit: "com.apple.TextEdit"
+        case .terminal: "com.apple.Terminal"
+        case .activityMonitor: "com.apple.ActivityMonitor"
+        case .messages: "com.apple.MobileSMS"
+        case .music: "com.apple.Music"
+        case .diskUtility: "com.apple.DiskUtility"
         }
     }
 }

@@ -35,7 +35,7 @@ nonisolated enum Storage: Hashable, Sendable {
     }
 }
 
-nonisolated struct PreferenceKey: Hashable, Sendable {
+nonisolated struct PreferenceKey: Hashable, Sendable, Codable {
     /// What `defaults` calls NSGlobalDomain or `-g`.
     static let globalDomain = "NSGlobalDomain"
 
@@ -44,7 +44,7 @@ nonisolated struct PreferenceKey: Hashable, Sendable {
     let key: String
     let scope: Scope
 
-    nonisolated enum Scope: Hashable, Sendable {
+    nonisolated enum Scope: Hashable, Sendable, Codable {
         case user
         case currentHost
         /// In /Library/Preferences, shared by every user.
