@@ -1,0 +1,62 @@
+#if DEBUG
+import Foundation
+
+/// Lets a test script drive a debug copy without clicks: post the distributed notification
+/// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
+/// "applyPending", "discardPending", "restartAndApply", or "dump <path>". It does nothing unless the copy runs with `-SammyDryRun 1`, so a script can
+/// never change the Mac.
+@MainActor
+enum DebugCommands {
+    static func listen(to model: SettingsModel) {
+        guard model.isDryRun else { return }
+        DistributedNotificationCenter.default().addObserver(
+            forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
+        ) { note in
+            guard let command = note.object as? String else { return }
+            Task { @MainActor in await run(command, model: model) }
+        }
+    }
+
+    private static func run(_ command: String, model: SettingsModel) async {
+        let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
+        switch (parts.first, parts.count) {
+        case ("set", 3):
+            guard let setting = Catalog.setting(parts[1]) else { return }
+            await model.change(setting, to: value(parts[2], for: setting), undoManager: nil)
+        case ("action", 2):
+            guard let setting = Catalog.setting(parts[1]) else { return }
+            await model.change(setting, to: nil, undoManager: nil)
+        case ("undo", 1):
+            if let last = model.history.last { await model.undo(last) }
+        case ("undoAll", 1):
+            await model.undoAll()
+        case ("applyPending", 1):
+            await model.applyPending(undoManager: nil)
+        case ("discardPending", 1):
+            model.discardPending()
+        case ("restartAndApply", 1):
+            await model.restartAndApply(undoManager: nil)
+        case ("dump", 2):
+            let readings = Catalog.all.map { "\($0.id) = \(model.reading(of: $0).map { String(describing: $0) } ?? "missing")" }
+            let history = model.history.map { "history: \($0.settingID) -> \($0.summary)" }
+            let reopen = model.appsToReopen.map { "reopen: \($0.rawValue)" }
+            let pending = model.pendingAdmin.map { "pending: \($0.settingID) -> \($0.value.map { String(describing: $0) } ?? "action")" }
+                + model.restartQueue.map { "queued: \($0.settingID) -> \($0.value.map { String(describing: $0) } ?? "action")" }
+            let error = model.errorMessage.map { ["error: \($0)"] } ?? []
+            try? (readings + history + reopen + pending + error).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        default:
+            break
+        }
+    }
+
+    /// "on" and "off" pick a switch's stored values; numbers and text pass through.
+    private static func value(_ text: String, for setting: Setting) -> Value {
+        if case .toggle(let on, let off) = setting.control, text == "on" || text == "off" {
+            return text == "on" ? on : off
+        }
+        if let number = Int(text) { return .int(number) }
+        if let number = Double(text) { return .double(number) }
+        return .string(text)
+    }
+}
+#endif

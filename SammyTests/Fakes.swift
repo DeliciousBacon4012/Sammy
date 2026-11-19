@@ -1,0 +1,78 @@
+import Foundation
+@testable import Sammy
+
+/// Preferences in memory, keyed like the real ones, writable, and able to fail on purpose.
+final class FakePreferences: PreferencesStore, @unchecked Sendable {
+    var storage: [PreferenceKey: StoredValue] = [:]
+    /// Writes to these domains fail, to test rolling back.
+    var failingDomains: Set<String> = []
+
+    func value(for key: PreferenceKey) -> Value? { storage[key]?.value }
+    func count(for key: PreferenceKey) -> Int? { (storage[key]?.propertyList as? [Any])?.count }
+    func stored(for key: PreferenceKey) -> StoredValue? { storage[key] }
+
+    func write(_ value: Value, for key: PreferenceKey) throws {
+        if failingDomains.contains(key.domain) { throw ApplyError.couldNotWrite(key.domain) }
+        storage[key] = StoredValue(value)
+    }
+
+    func restore(_ stored: StoredValue?, for key: PreferenceKey) throws {
+        storage[key] = stored
+    }
+
+    subscript(domain: String, key: String, scope: PreferenceKey.Scope = .user) -> Value? {
+        get { storage[PreferenceKey(domain: domain, key: key, scope: scope)]?.value }
+        set { storage[PreferenceKey(domain: domain, key: key, scope: scope)] = newValue.map(StoredValue.init) }
+    }
+}
+
+/// Answers each command with prepared output, and remembers what was asked.
+final class FakeCommands: CommandRunning, @unchecked Sendable {
+    var outputs: [String: CommandOutput] = [:]
+
+    func set(_ tool: Tool, _ arguments: [String], status: Int32 = 0, _ text: String) {
+        outputs[([tool.rawValue] + arguments).joined(separator: " ")] = CommandOutput(status: status, text: text)
+    }
+
+    func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+        outputs[([tool.rawValue] + arguments).joined(separator: " ")]
+    }
+}
+
+final class FakeFiles: FileStore, @unchecked Sendable {
+    var existing: Set<String> = []
+    var hidden: [String: Bool] = [:]
+    let homePath = "/Users/test"
+
+    func exists(_ path: String) -> Bool { existing.contains(path) }
+    func isHidden(_ path: String) -> Bool? { hidden[path] }
+    func setHidden(_ hidden: Bool, path: String) throws { self.hidden[path] = hidden }
+    func createFolder(_ path: String) throws { existing.insert(path) }
+}
+
+/// Stands in for the administrator password dialog: no prompt, just the answer a test wants.
+final class FakeAdminRunner: AdminRunning, @unchecked Sendable {
+    enum Answer { case worked, canceled, results([Bool]) }
+    var answer: Answer = .worked
+    var calls: [(steps: [[AdminCommand]], prompt: String)] = []
+
+    func run(_ steps: [[AdminCommand]], prompt: String) async throws -> [Bool] {
+        calls.append((steps, prompt))
+        switch answer {
+        case .worked: return Array(repeating: true, count: steps.count)
+        case .canceled: throw AdminError.canceled
+        case .results(let results): return results
+        }
+    }
+}
+
+final class FakeRestarter: MacRestarting, @unchecked Sendable {
+    var restarts = 0
+    var accepts = true
+    func restart() async -> Bool { restarts += 1; return accepts }
+}
+
+final class FakeRelauncher: AppRelaunching, @unchecked Sendable {
+    var relaunched: [Set<RelaunchedApp>] = []
+    func relaunch(_ processes: Set<RelaunchedApp>) async { relaunched.append(processes) }
+}

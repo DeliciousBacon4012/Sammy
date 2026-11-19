@@ -1,0 +1,372 @@
+import AppKit
+import SwiftUI
+
+/// The main window: categories in the sidebar, and the long list of settings beside them.
+struct SettingsWindow: View {
+    @Bindable var model: SettingsModel
+    @State private var showsHistory = false
+
+    var body: some View {
+        NavigationSplitView {
+            Sidebar(model: model)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+        } detail: {
+            VStack(spacing: 0) {
+                Banners(model: model)
+                SettingsList(model: model)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if !model.pendingAdmin.isEmpty {
+                        PendingBar(model: model)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if !model.restartQueue.isEmpty {
+                        RestartBar(model: model)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+            }
+            .animation(.panel, value: model.appsToReopen)
+            .animation(.panel, value: model.pendingAdmin)
+            .animation(.panel, value: model.restartQueue)
+        }
+        .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+            Button("OK") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
+        .navigationTitle("Sammy")
+        .navigationSubtitle(subtitle)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    Task { await model.refresh() }
+                } label: {
+                    Label("Read Again", systemImage: "arrow.clockwise")
+                }
+                .keyboardShortcut("r")
+                .disabled(model.isReading)
+                .help("Read every setting again (⌘R)")
+                Button {
+                    showsHistory.toggle()
+                } label: {
+                    Label("History", systemImage: "clock.arrow.circlepath")
+                }
+                .help("Changes Sammy made, to undo them")
+                .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
+                    HistoryList(model: model)
+                }
+                FilterMenu(model: model)
+            }
+        }
+        .task { await model.refresh() }
+        // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
+        .onChange(of: model.restartQueue.count, initial: true) { _, count in
+            NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
+        }
+        // Settings may have changed in System Settings or Terminal while Sammy was in the background.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.refresh() }
+        }
+    }
+
+    private var subtitle: String {
+        let total = Catalog.all.count
+        let shown = model.shownCount
+        let count = shown == total
+            ? String(localized: "\(total) settings")
+            : String(localized: "\(shown) of \(total) settings")
+        return model.isDryRun ? String(localized: "Dry Run · \(count)") : count
+    }
+}
+
+private struct Sidebar: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        List(selection: $model.selection) {
+            Label("All Settings", systemImage: "switch.2")
+                .badge(model.totalCount)
+                .tag(SettingsModel.SidebarItem.all)
+            Section("Categories") {
+                ForEach(Category.allCases, id: \.self) { category in
+                    Label(category.title, systemImage: category.symbol)
+                        .badge(model.count(in: category))
+                        .tag(SettingsModel.SidebarItem.category(category))
+                }
+            }
+        }
+    }
+}
+
+private struct SettingsList: View {
+    let model: SettingsModel
+    @Environment(\.undoManager) private var undoManager
+
+    var body: some View {
+        let categories = model.shownCategories
+        if categories.isEmpty {
+            emptyState
+        } else {
+            List {
+                ForEach(categories, id: \.category) { entry in
+                    Section {
+                        ForEach(entry.settings) { setting in
+                            SettingRow(
+                                setting: setting,
+                                reading: model.reading(of: setting),
+                                isChanged: model.isChanged(setting),
+                                blocker: model.blocker(for: setting),
+                                pending: model.pending(for: setting),
+                                queued: model.queued(for: setting)
+                            ) { value in
+                                Task { await model.change(setting, to: value, undoManager: undoManager) }
+                            }
+                        }
+                    } header: {
+                        Label(entry.category.title, systemImage: entry.category.symbol)
+                    }
+                }
+            }
+            .listStyle(.inset)
+        }
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if !model.searchText.isEmpty {
+            ContentUnavailableView.search(text: model.searchText)
+        } else {
+            ContentUnavailableView {
+                Label("No Matching Settings", systemImage: "line.3.horizontal.decrease.circle")
+            } description: {
+                Text("Choose more in the Filter menu.")
+            } actions: {
+                Button("Show Everything") { model.showEverything() }
+            }
+        }
+    }
+}
+
+/// One menu for what the list shows: by state, by rating, and by tag. Tick several tags to see
+/// settings with any of them.
+private struct FilterMenu: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        Menu {
+            Section("Show") {
+                Picker("Show", selection: $model.show) {
+                    ForEach(SettingsModel.Show.allCases) { show in
+                        Text(show.title).tag(show)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+            Section("Ratings") {
+                ForEach(Rating.allCases, id: \.self) { rating in
+                    Toggle(isOn: binding(rating, in: \.selectedRatings)) {
+                        Text("\(rating.title) (\(model.count(of: rating).formatted()))")
+                    }
+                }
+            }
+            Section("Tags") {
+                ForEach(Tag.allCases, id: \.self) { tag in
+                    Toggle(isOn: binding(tag, in: \.selectedTags)) {
+                        Label("\(tag.title) (\(model.count(of: tag).formatted()))", systemImage: tag.symbol)
+                    }
+                    .help(tag.detail)
+                }
+            }
+            if model.isFiltered {
+                Divider()
+                Button("Show Everything") { model.showEverything() }
+            }
+        } label: {
+            Label("Filter", systemImage: model.isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .menuIndicator(.hidden)
+        .accessibilityValue(Text(model.isFiltered ? "Filtered" : "Showing everything"))
+        .help("Choose which settings to show")
+    }
+
+    private func binding<Item: Hashable>(_ item: Item, in set: ReferenceWritableKeyPath<SettingsModel, Set<Item>>) -> Binding<Bool> {
+        Binding(
+            get: { model[keyPath: set].contains(item) },
+            set: { selected in
+                if selected { model[keyPath: set].insert(item) } else { model[keyPath: set].remove(item) }
+            }
+        )
+    }
+}
+
+/// Notes above the list: that this is a dry run, and apps that need reopening to pick up a change.
+private struct Banners: View {
+    let model: SettingsModel
+
+    var body: some View {
+        VStack(spacing: Design.spacingS) {
+            if model.isDryRun {
+                banner(symbol: "testtube.2", text: "Dry run: Sammy reads your Mac but changes nothing. Changes last until Sammy quits.")
+            }
+            ForEach(model.appsToReopen, id: \.self) { app in
+                HStack(spacing: Design.spacingM) {
+                    Image(systemName: "arrow.clockwise")
+                        .foregroundStyle(.secondary)
+                    Text("\(app.rawValue) uses the change once it's reopened.")
+                    Spacer()
+                    Button("Not Now") { model.dismissReopen(app) }
+                    Button("Reopen \(app.rawValue)") { Task { await model.reopen(app) } }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, Design.spacingL)
+                .padding(.vertical, Design.spacingS)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Design.radiusS))
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.top, model.isDryRun || !model.appsToReopen.isEmpty ? Design.spacingS : 0)
+    }
+
+    private func banner(symbol: String, text: LocalizedStringKey) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Design.spacingL)
+            .padding(.vertical, Design.spacingS)
+            .background(.yellow.opacity(0.14), in: .rect(cornerRadius: Design.radiusS))
+    }
+}
+
+/// Every change Sammy made, newest first. Each setting's latest change can be undone, or all
+/// of them at once.
+private struct HistoryList: View {
+    let model: SettingsModel
+    @State private var confirmsUndoAll = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("History")
+                .font(.headline)
+                .padding([.horizontal, .top], Design.spacingL)
+                .padding(.bottom, Design.spacingS)
+            if model.history.isEmpty {
+                Text("Changes Sammy makes show here, so you can undo them.")
+                    .foregroundStyle(.secondary)
+                    .padding(Design.spacingL)
+            } else {
+                List(model.history.reversed()) { entry in
+                    HStack(spacing: Design.spacingM) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.setting(for: entry)?.title ?? entry.settingID)
+                            Text("\(entry.summary) · \(entry.date.formatted(.relative(presentation: .named)))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if model.canUndo(entry) {
+                            Button("Undo") { Task { await model.undo(entry) } }
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                .frame(minHeight: 160, maxHeight: 360)
+                HStack {
+                    Spacer()
+                    Button("Undo All…") { confirmsUndoAll = true }
+                        .confirmationDialog("Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
+                            Button("Undo All") { Task { await model.undoAll() } }
+                        } message: {
+                            Text("Every setting Sammy changed goes back to how it was before.")
+                        }
+                }
+                .padding(Design.spacingM)
+            }
+        }
+        .frame(width: 380)
+        .capsuleControls()
+    }
+}
+
+/// Admin changes wait here for one administrator password, then apply together.
+private struct PendingBar: View {
+    let model: SettingsModel
+    @Environment(\.undoManager) private var undoManager
+
+    var body: some View {
+        HStack(spacing: Design.spacingM) {
+            Label {
+                Text(model.pendingAdmin.count == 1
+                    ? "1 change needs an administrator password."
+                    : "\(model.pendingAdmin.count) changes need an administrator password.")
+            } icon: {
+                Image(systemName: "lock")
+            }
+            Spacer()
+            Button("Discard") { model.discardPending() }
+                .disabled(model.isApplyingAdmin)
+            Button {
+                Task { await model.applyPending(undoManager: undoManager) }
+            } label: {
+                if model.isApplyingAdmin {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text("Apply Changes…")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(model.isApplyingAdmin)
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.vertical, Design.spacingM)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+/// Changes that can break things wait here, then apply right before the Mac restarts.
+private struct RestartBar: View {
+    let model: SettingsModel
+    @Environment(\.undoManager) private var undoManager
+    @State private var confirms = false
+
+    var body: some View {
+        HStack(spacing: Design.spacingM) {
+            Label {
+                Text(model.restartQueue.count == 1
+                    ? "1 change waits for a restart."
+                    : "\(model.restartQueue.count) changes wait for a restart.")
+            } icon: {
+                Image(systemName: "restart.circle")
+            }
+            Spacer()
+            Button("Discard") { model.discardRestartQueue() }
+                .disabled(model.isApplyingAdmin)
+            Button("Restart and Apply…") { confirms = true }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.isApplyingAdmin)
+                .confirmationDialog("Restart your Mac now?", isPresented: $confirms) {
+                    Button("Restart and Apply") {
+                        Task { await model.restartAndApply(undoManager: undoManager) }
+                    }
+                } message: {
+                    Text("Sammy changes \(titles), then restarts the Mac so everything starts fresh with them. Save your work in other apps first.")
+                }
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.vertical, Design.spacingM)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var titles: String {
+        model.restartQueue.compactMap { change in Catalog.setting(change.settingID)?.title }
+            .map { "“\($0)”" }
+            .formatted(.list(type: .and))
+    }
+}

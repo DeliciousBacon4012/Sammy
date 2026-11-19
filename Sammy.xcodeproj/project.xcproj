@@ -22,6 +22,7 @@
       ],
     },
     { "path": "Config/Signing.xcconfig" },
+    { "path": "Config/Sammy.entitlements" },
   ],
   "targets": [
     {
@@ -35,6 +36,8 @@
         "resources",
       ],
       "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "sammy_app",
+        "CODE_SIGN_ENTITLEMENTS": "Config/Sammy.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
         "ENABLE_APP_SANDBOX": "NO",
@@ -43,9 +46,10 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_CFBundleDisplayName": "Sammy",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",
+        "INFOPLIST_KEY_NSAppleEventsUsageDescription": "Sammy asks macOS to restart when you choose Restart and Apply.",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 DeliciousBacon4012. MIT License.",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/../Frameworks",
-        "MARKETING_VERSION": "0.1.0",
+        "MARKETING_VERSION": "1.0.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "io.github.deliciousbacon4012.Sammy",
         "PRODUCT_MODULE_NAME": "Sammy",
         "PRODUCT_NAME": "Sammy",

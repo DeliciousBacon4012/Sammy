@@ -1,0 +1,324 @@
+import XCTest
+@testable import Sammy
+
+@MainActor
+final class SettingsModelTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+    private var preferences: FakePreferences!
+    private var model: SettingsModel!
+
+    /// Settings suites named by a full path live in that folder, so the tests never leave files
+    /// in ~/Library/Preferences.
+    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SammyModelTests-\(UUID().uuidString)")
+
+    override func setUp() async throws {
+        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        suiteName = Self.folder.appendingPathComponent(UUID().uuidString).path
+        defaults = UserDefaults(suiteName: suiteName)
+        preferences = FakePreferences()
+        model = makeModel()
+    }
+
+    override class func tearDown() {
+        try? FileManager.default.removeItem(at: folder)
+        super.tearDown()
+    }
+
+    private var admin = FakeAdminRunner()
+    private var commands = FakeCommands()
+    private var restarter = FakeRestarter()
+
+    private func makeModel() -> SettingsModel {
+        let files = FakeFiles()
+        let services = SammyServices(
+            reader: SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: true),
+            applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
+            history: HistoryFile(url: nil),
+            relauncher: FakeRelauncher(),
+            admin: admin,
+            restarter: restarter,
+            isDryRun: false
+        )
+        return SettingsModel(services: services, defaults: defaults)
+    }
+
+    private var shownIDs: Set<String> {
+        Set(model.shownCategories.flatMap { $0.settings.map(\.id) })
+    }
+
+    func testShowsEverythingAtFirst() {
+        XCTAssertFalse(model.isFiltered)
+        XCTAssertEqual(model.shownCount, Catalog.all.count)
+        XCTAssertEqual(model.shownCategories.map(\.category), Category.allCases)
+    }
+
+    /// Ticking tags shows settings with any of them.
+    func testTagsShowAnyOfTheTicked() {
+        model.selectedTags = [.opsec]
+        let opsec = Set(Catalog.all.filter { $0.tags.contains(.opsec) }.map(\.id))
+        XCTAssertEqual(shownIDs, opsec)
+        model.selectedTags = [.opsec, .speed]
+        let either = Set(Catalog.all.filter { $0.tags.contains(.opsec) || $0.tags.contains(.speed) }.map(\.id))
+        XCTAssertEqual(shownIDs, either)
+        XCTAssertTrue(model.isFiltered)
+    }
+
+    func testRatingsAndTagsCombine() {
+        model.selectedRatings = [.risky]
+        XCTAssertEqual(model.shownCount, 4)
+        model.selectedTags = [.opsec]
+        XCTAssertTrue(shownIDs.allSatisfy { Catalog.setting($0)?.rating == .risky && Catalog.setting($0)?.tags.contains(.opsec) == true })
+        model.showEverything()
+        XCTAssertEqual(model.shownCount, Catalog.all.count)
+    }
+
+    func testSidebarNarrowsToOneCategory() {
+        model.selection = .category(.dock)
+        XCTAssertEqual(model.shownCategories.map(\.category), [.dock])
+        XCTAssertEqual(model.count(in: .finder), Catalog.all.filter { $0.category == .finder }.count, "Sidebar counts ignore the sidebar's own choice")
+    }
+
+    /// Search covers titles, notes, and the preference key itself.
+    func testSearchFindsByWordsAndKeys() {
+        model.searchText = "autohide-delay"
+        XCTAssertEqual(shownIDs, ["dock.autohideDelay"])
+        model.searchText = "hidden dock delay"
+        XCTAssertTrue(shownIDs.contains("dock.autohideDelay"))
+        model.searchText = "nothing matches this"
+        XCTAssertEqual(model.shownCount, 0)
+    }
+
+    func testChangedAndNotSuggested() async {
+        preferences["com.apple.dock", "show-recents"] = .bool(false)
+        preferences["com.apple.dock", "autohide"] = .bool(false)
+        await model.refresh()
+
+        model.show = .changed
+        XCTAssertTrue(shownIDs.contains("dock.showRecents"))
+        XCTAssertFalse(shownIDs.contains("dock.autohide"), "Written, but the same as macOS's value")
+        XCTAssertFalse(shownIDs.contains("dock.bounceOnLaunch"), "Never written")
+
+        model.show = .notSuggested
+        XCTAssertFalse(shownIDs.contains("dock.showRecents"), "Already off, as suggested")
+        XCTAssertTrue(shownIDs.contains("dock.autohide"), "Sammy suggests hiding the Dock")
+        XCTAssertTrue(shownIDs.contains("dock.clearApps"), "An action not yet done")
+    }
+
+    /// The filters are preferences, kept between launches.
+    func testFiltersPersist() {
+        model.selectedTags = [.privacy, .opsec]
+        model.selectedRatings = [.recommended]
+        model.show = .changed
+        let next = makeModel()
+        XCTAssertEqual(next.selectedTags, [.privacy, .opsec])
+        XCTAssertEqual(next.selectedRatings, [.recommended])
+        XCTAssertEqual(next.show, .changed)
+    }
+
+    // MARK: Changing and undoing
+
+    func testChangeUndoAndHistory() async {
+        await model.refresh()
+        let recents = Catalog.setting("dock.showRecents")!
+        await model.change(recents, to: .bool(false), undoManager: nil)
+        XCTAssertEqual(model.reading(of: recents), .value(.bool(false), isDefault: false))
+        XCTAssertEqual(model.history.map(\.settingID), ["dock.showRecents"])
+        XCTAssertEqual(model.history.last?.summary, "Off")
+
+        await model.change(recents, to: .bool(true), undoManager: nil)
+        XCTAssertFalse(model.canUndo(model.history[0]), "Only a setting's latest change can be undone")
+        XCTAssertTrue(model.canUndo(model.history[1]))
+
+        await model.undo(model.history[1])
+        XCTAssertEqual(model.reading(of: recents)?.value, .bool(false))
+        await model.undo(model.history[0])
+        XCTAssertEqual(model.reading(of: recents), .value(.bool(true), isDefault: true), "Back to never set")
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    func testUndoAllPutsEverythingBack() async {
+        await model.refresh()
+        await model.change(Catalog.setting("dock.showRecents")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("finder.pathBar")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("windows.hotCornersOff")!, to: nil, undoManager: nil)
+        XCTAssertEqual(model.history.count, 3)
+        await model.undoAll()
+        XCTAssertTrue(model.history.isEmpty)
+        XCTAssertTrue(preferences.storage.isEmpty, "Nothing Sammy wrote is left")
+    }
+
+    func testLockedSettingsSayWhy() async {
+        await model.refresh()
+        XCTAssertNil(model.blocker(for: Catalog.setting("dock.autohide")!))
+        XCTAssertNil(model.blocker(for: Catalog.setting("security.guestUser")!), "Admin settings can be changed now")
+        XCTAssertNil(model.blocker(for: Catalog.setting("network.bonjour")!), "Goes to the restart queue")
+        XCTAssertNotNil(model.blocker(for: Catalog.setting("privacy.lockImmediately")!), "Needs the login password")
+    }
+
+    // MARK: Admin changes
+
+    /// An admin change waits for the password instead of applying.
+    func testAdminChangesWaitAsPending() async {
+        await model.refresh()
+        let guest = Catalog.setting("security.guestUser")!
+        await model.change(guest, to: .bool(true), undoManager: nil)
+        XCTAssertEqual(model.pendingAdmin.map(\.settingID), ["security.guestUser"])
+        XCTAssertTrue(admin.calls.isEmpty, "No password asked yet")
+        XCTAssertTrue(model.history.isEmpty)
+        // Back to what the Mac has: nothing left to apply.
+        await model.change(guest, to: .bool(false), undoManager: nil)
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+        await model.change(guest, to: .bool(true), undoManager: nil)
+        model.discardPending()
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+    }
+
+    /// Several admin changes ask for the password once, and each can be undone.
+    func testOnePasswordForTheBatchAndUndo() async {
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        await model.refresh()
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.firewall")!, to: .bool(true), undoManager: nil)
+        await model.applyPending(undoManager: nil)
+
+        XCTAssertEqual(admin.calls.count, 1, "One password for both")
+        XCTAssertEqual(admin.calls[0].steps.count, 2)
+        XCTAssertEqual(admin.calls[0].prompt, "Sammy needs an administrator password to change 2 settings.")
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+        XCTAssertEqual(Set(model.history.map(\.settingID)), ["security.guestUser", "security.firewall"])
+
+        let firewall = model.history.first { $0.settingID == "security.firewall" }!
+        XCTAssertEqual(firewall.restores, [.admin(.firewall(false))], "Undo turns it back off")
+        await model.undo(firewall)
+        XCTAssertEqual(admin.calls.count, 2)
+        XCTAssertEqual(admin.calls[1].steps, [[.firewall(false)]])
+        XCTAssertFalse(model.history.contains { $0.id == firewall.id })
+    }
+
+    /// Cancel at the password dialog changes nothing and keeps the changes pending, without an error.
+    func testCancelKeepsChangesPending() async {
+        await model.refresh()
+        admin.answer = .canceled
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.applyPending(undoManager: nil)
+        XCTAssertEqual(model.pendingAdmin.count, 1)
+        XCTAssertTrue(model.history.isEmpty)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testPartialFailureKeepsWhatFailed() async {
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        await model.refresh()
+        admin.answer = .results([true, false])
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.firewall")!, to: .bool(true), undoManager: nil)
+        await model.applyPending(undoManager: nil)
+        XCTAssertEqual(model.history.map(\.settingID), ["security.guestUser"])
+        XCTAssertEqual(model.pendingAdmin.map(\.settingID), ["security.firewall"])
+        XCTAssertEqual(model.errorMessage, "Couldn't change: Firewall.")
+    }
+
+    // MARK: The restart queue
+
+    /// Settings that can break things wait for a restart, whether or not they need a password.
+    func testRiskySettingsWaitForRestart() async {
+        await model.refresh()
+        await model.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        XCTAssertEqual(model.restartQueue.map(\.settingID), ["network.bonjour", "security.downloadWarning"])
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+        XCTAssertNil(preferences["com.apple.LaunchServices", "LSQuarantine"], "Nothing changed yet")
+        XCTAssertTrue(admin.calls.isEmpty)
+    }
+
+    func testRestartAndApplyChangesThenRestartsOnce() async {
+        await model.refresh()
+        await model.change(Catalog.setting("network.captivePortal")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+
+        XCTAssertEqual(admin.calls.count, 1)
+        XCTAssertEqual(admin.calls[0].prompt, "Sammy needs an administrator password to change “Pop up Wi-Fi login pages” and restart.")
+        XCTAssertEqual(preferences["com.apple.LaunchServices", "LSQuarantine"], .bool(false))
+        XCTAssertEqual(restarter.restarts, 1)
+        XCTAssertTrue(model.restartQueue.isEmpty)
+        XCTAssertEqual(Set(model.history.map(\.settingID)), ["network.captivePortal", "security.downloadWarning"])
+    }
+
+    /// Cancel at the password: nothing changes and the Mac doesn't restart.
+    func testCancelMeansNoRestart() async {
+        await model.refresh()
+        admin.answer = .canceled
+        await model.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+        XCTAssertEqual(restarter.restarts, 0)
+        XCTAssertEqual(model.restartQueue.count, 2)
+        XCTAssertNil(preferences["com.apple.LaunchServices", "LSQuarantine"])
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    func testAFailedChangeMeansNoRestart() async {
+        await model.refresh()
+        admin.answer = .results([false])
+        await model.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+        XCTAssertEqual(restarter.restarts, 0)
+        XCTAssertEqual(model.restartQueue.map(\.settingID), ["network.bonjour"])
+        XCTAssertEqual(model.errorMessage, "Couldn't change: Announce this Mac with Bonjour. Sammy didn't restart the Mac.")
+    }
+
+    func testRefusedRestartSaysToRestartByHand() async {
+        await model.refresh()
+        restarter.accepts = false
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+        XCTAssertEqual(preferences["com.apple.LaunchServices", "LSQuarantine"], .bool(false))
+        XCTAssertEqual(model.errorMessage, "The changes are made. Restart your Mac from the Apple menu to finish.")
+    }
+
+    /// Undo All puts back direct and admin changes, with one password for the admin ones.
+    func testUndoAllWithAdminChanges() async {
+        await model.refresh()
+        await model.change(Catalog.setting("dock.showRecents")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("appleApps.deletePages")!, to: nil, undoManager: nil)
+        await model.applyPending(undoManager: nil)
+        XCTAssertEqual(model.history.count, 3)
+        let pages = model.history.first { $0.settingID == "appleApps.deletePages" }!
+        XCTAssertFalse(model.canUndo(pages), "Deleting an app can't be undone")
+
+        await model.undoAll()
+        XCTAssertEqual(admin.calls.count, 2, "Apply, then one password for undoing")
+        XCTAssertEqual(admin.calls[1].steps, [[.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "GuestEnabled", value: nil)]])
+        XCTAssertEqual(model.history.map(\.settingID), ["appleApps.deletePages"], "Only the deleted app stays listed")
+        XCTAssertNil(preferences["com.apple.dock", "show-recents"])
+    }
+
+    /// The history survives quitting, so changes can be undone later.
+    func testHistoryIsKeptAcrossLaunches() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SammyHistory-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = HistoryFile(url: url)
+        let entry = HistoryEntry(
+            settingID: "dock.showRecents", value: .bool(false), summary: "Off",
+            restores: [.preference(PreferenceKey(domain: "com.apple.dock", key: "show-recents", scope: .user), nil)]
+        )
+        await file.save([entry])
+        let loaded = await file.load()
+        XCTAssertEqual(loaded, [entry])
+    }
+
+    func testValueLabels() {
+        let animation = Catalog.setting("dock.autohideAnimation")!
+        let effect = Catalog.setting("dock.minimizeEffect")!
+        let lookUp = Catalog.setting("privacy.lookUpSuggestions")!
+        let dns = Catalog.setting("network.dns")!
+        XCTAssertEqual(ValueLabel.text(.double(0.25), for: animation), "0.25 s")
+        XCTAssertEqual(ValueLabel.text(.string("scale"), for: effect), "Scale")
+        XCTAssertEqual(ValueLabel.text(.bool(true), for: lookUp), "Off", "Stored as …Disabled")
+        XCTAssertEqual(ValueLabel.text(.strings(["8.8.8.8"]), for: dns), "8.8.8.8")
+        XCTAssertEqual(ValueLabel.text(.strings([]), for: dns), "Automatic, from the router")
+    }
+}

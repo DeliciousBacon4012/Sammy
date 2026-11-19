@@ -1,0 +1,150 @@
+import XCTest
+@testable import Sammy
+
+final class AdminTests: XCTestCase {
+    // MARK: The script
+
+    func testCommandsUseFixedProgramsAndCheckedValues() {
+        XCTAssertEqual(AdminCommand.firewall(true).arguments, [["/usr/libexec/ApplicationFirewall/socketfilterfw", "--setglobalstate", "on"]])
+        XCTAssertEqual(AdminCommand.startupMute(false).arguments, [["/usr/sbin/nvram", "-d", "StartupMute"]])
+        XCTAssertEqual(AdminCommand.wakeForNetwork(false).arguments, [["/usr/bin/pmset", "-a", "womp", "0"]])
+        XCTAssertEqual(
+            AdminCommand.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "GuestEnabled", value: .bool(false)).arguments,
+            [["/usr/bin/defaults", "write", "/Library/Preferences/com.apple.loginwindow", "GuestEnabled", "-bool", "false"]]
+        )
+        XCTAssertEqual(
+            AdminCommand.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "GuestEnabled", value: nil).arguments,
+            [["/usr/bin/defaults", "delete", "/Library/Preferences/com.apple.loginwindow", "GuestEnabled"]]
+        )
+        XCTAssertEqual(AdminCommand.deleteApp(.pages).arguments, [["/bin/rm", "-rf", "/Applications/Pages.app"]])
+    }
+
+    /// Anything typed, like a computer name, stays one argument the shell can't read into.
+    func testQuotingKeepsTypedTextInert() {
+        let script = AdminScript.shell([[.computerName("Jane's Mac; rm -rf ~", localHostName: "Janes-Mac")]])
+        XCTAssertTrue(script.contains("'ComputerName' 'Jane'\\''s Mac; rm -rf ~'"), script)
+        XCTAssertTrue(script.hasPrefix("if '/usr/sbin/scutil'"))
+        XCTAssertTrue(script.hasSuffix("then echo SAMMY_OK 0; else echo SAMMY_FAIL 0; fi"))
+    }
+
+    func testOneLinePerStepAndAppleScriptEscaping() {
+        let script = AdminScript.shell([[.firewall(true)], [.stealthMode(true)]])
+        XCTAssertEqual(script.split(separator: "\n").count, 2)
+        let apple = AdminScript.appleScript(shell: "echo \"a\\b\"", prompt: "Change “Firewall”")
+        XCTAssertEqual(apple, "do shell script \"echo \\\"a\\\\b\\\"\" with prompt \"Change “Firewall”\" with administrator privileges")
+    }
+
+    func testResultsAreReadPerStep() {
+        XCTAssertEqual(AdminScript.results("SAMMY_OK 0\nSAMMY_FAIL 1\nSAMMY_OK 2\n", count: 3), [true, false, true])
+        XCTAssertEqual(AdminScript.results("SAMMY_OK 0", count: 2), [true, false], "No answer counts as failed")
+        XCTAssertEqual(AdminScript.results("SAMMY_OK 9", count: 1), [false])
+    }
+
+    func testLocalNetworkName() {
+        XCTAssertEqual(AdminCommand.localHostName(from: "Jane's MacBook Pro"), "Janes-MacBook-Pro")
+        XCTAssertEqual(AdminCommand.localHostName(from: "  Café — Mac  "), "Caf-Mac")
+        XCTAssertEqual(AdminCommand.localHostName(from: "MacBook"), "MacBook")
+    }
+
+    // MARK: Plans
+
+    private var preferences: FakePreferences!
+    private var commands: FakeCommands!
+    private var applier: SettingsApplier!
+
+    override func setUp() {
+        preferences = FakePreferences()
+        commands = FakeCommands()
+        applier = SettingsApplier(preferences: preferences, files: FakeFiles(), commands: commands)
+    }
+
+    private func setting(_ id: String) -> Setting { Catalog.setting(id)! }
+
+    func testWhichSettingsNeedThePassword() {
+        XCTAssertEqual(SettingsApplier.support(for: setting("dock.autohide")), .direct)
+        XCTAssertEqual(SettingsApplier.support(for: setting("security.guestUser")), .admin)
+        XCTAssertEqual(SettingsApplier.support(for: setting("security.firewall")), .admin)
+        XCTAssertEqual(SettingsApplier.support(for: setting("appleApps.deleteGarageBand")), .admin)
+        XCTAssertEqual(SettingsApplier.support(for: setting("network.dns")), .admin)
+        XCTAssertEqual(SettingsApplier.support(for: setting("security.downloadWarning")), .direct, "Waits for a restart, but needs no password")
+        XCTAssertEqual(SettingsApplier.support(for: setting("privacy.lockImmediately")), .later, "Needs the login password")
+        for setting in Catalog.all where setting.needsAdmin {
+            XCTAssertEqual(SettingsApplier.support(for: setting), .admin, setting.id)
+        }
+    }
+
+    /// Undo holds the state that's about to be replaced.
+    func testPlansRememberWhatTheyReplace() async throws {
+        let guest = try await applier.adminPlan(for: setting("security.guestUser"), to: .bool(false))
+        XCTAssertEqual(guest.commands, [.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "GuestEnabled", value: .bool(false))])
+        XCTAssertEqual(guest.undo, [.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "GuestEnabled", value: nil)], "Unset before, so removed on undo")
+
+        commands.set(.socketfilterfw, ["--getstealthmode"], "Firewall stealth mode is on")
+        let stealth = try await applier.adminPlan(for: setting("security.stealthMode"), to: .bool(false))
+        XCTAssertEqual(stealth.commands, [.stealthMode(false)])
+        XCTAssertEqual(stealth.undo, [.stealthMode(true)])
+
+        commands.set(.nvram, ["StartupMute"], status: 1, "data was not found")
+        let chime = try await applier.adminPlan(for: setting("sound.startupChime"), to: .bool(false))
+        XCTAssertEqual(chime.commands, [.startupMute(true)])
+        XCTAssertEqual(chime.undo, [.startupMute(false)])
+    }
+
+    func testSecurityUpdatesSwitchAllThreeKeys() async throws {
+        let file = "/Library/Preferences/com.apple.SoftwareUpdate"
+        preferences[file, "CriticalUpdateInstall", .system] = .bool(true)
+        let plan = try await applier.adminPlan(for: setting("security.autoSecurityUpdates"), to: .bool(true))
+        XCTAssertEqual(plan.commands.count, 3)
+        XCTAssertTrue(plan.undo.contains(.systemDefault(path: file, key: "CriticalUpdateInstall", value: .bool(true))))
+        XCTAssertTrue(plan.undo.contains(.systemDefault(path: file, key: "ConfigDataInstall", value: nil)))
+    }
+
+    func testComputerNameKeepsTheOldOneAndChecksTheNew() async throws {
+        commands.set(.scutil, ["--get", "ComputerName"], "Jane's MacBook Pro\n")
+        commands.set(.scutil, ["--get", "LocalHostName"], "Janes-MacBook-Pro\n")
+        let plan = try await applier.adminPlan(for: setting("network.computerName"), to: .string("MacBook"))
+        XCTAssertEqual(plan.commands, [.computerName("MacBook", localHostName: "MacBook")])
+        XCTAssertEqual(plan.undo, [.computerName("Jane's MacBook Pro", localHostName: "Janes-MacBook-Pro")])
+        do {
+            _ = try await applier.adminPlan(for: setting("network.computerName"), to: .string("   "))
+            XCTFail("An empty name isn't allowed")
+        } catch {
+            XCTAssertEqual(error as? ApplyError, .invalidValue)
+        }
+    }
+
+    func testGatekeeperAndDNS() async throws {
+        XCTAssertEqual(AdminCommand.gatekeeper(false).arguments, [["/usr/sbin/spctl", "--master-disable"]])
+        XCTAssertEqual(AdminCommand.wifiDNS([]).arguments, [["/usr/sbin/networksetup", "-setdnsservers", "Wi-Fi", "Empty"]])
+        XCTAssertEqual(AdminCommand.wifiDNS(["9.9.9.9", "2620:fe::fe"]).arguments, [["/usr/sbin/networksetup", "-setdnsservers", "Wi-Fi", "9.9.9.9", "2620:fe::fe"]])
+
+        commands.set(.spctl, ["--status"], "assessments enabled")
+        let gatekeeper = try await applier.adminPlan(for: setting("security.gatekeeper"), to: .bool(false))
+        XCTAssertEqual(gatekeeper.commands, [.gatekeeper(false)])
+        XCTAssertEqual(gatekeeper.undo, [.gatekeeper(true)])
+
+        commands.set(.networksetup, ["-getdnsservers", "Wi-Fi"], "There aren't any DNS Servers set on Wi-Fi.")
+        let dns = try await applier.adminPlan(for: setting("network.dns"), to: .strings(["1.1.1.1", "1.0.0.1"]))
+        XCTAssertEqual(dns.commands, [.wifiDNS(["1.1.1.1", "1.0.0.1"])])
+        XCTAssertEqual(dns.undo, [.wifiDNS([])], "Back to the router's")
+        do {
+            _ = try await applier.adminPlan(for: setting("network.dns"), to: .strings(["1.1.1.1; reboot"]))
+            XCTFail("Only addresses are allowed")
+        } catch {
+            XCTAssertEqual(error as? ApplyError, .invalidValue)
+        }
+    }
+
+    func testTypedDNSAddresses() {
+        XCTAssertEqual(AdminCommand.dnsAddresses(from: "9.9.9.9 149.112.112.112"), ["9.9.9.9", "149.112.112.112"])
+        XCTAssertEqual(AdminCommand.dnsAddresses(from: "1.1.1.1, 2606:4700:4700::1111"), ["1.1.1.1", "2606:4700:4700::1111"])
+        XCTAssertNil(AdminCommand.dnsAddresses(from: "dns.quad9.net"))
+        XCTAssertNil(AdminCommand.dnsAddresses(from: "300.1.1.1"))
+    }
+
+    func testDeletingAnAppHasNoUndo() async throws {
+        let plan = try await applier.adminPlan(for: setting("appleApps.deleteGarageBand"), to: nil)
+        XCTAssertEqual(plan.commands, [.deleteApp(.garageBand)])
+        XCTAssertTrue(plan.undo.isEmpty)
+    }
+}

@@ -1,0 +1,536 @@
+import AppKit
+import Observation
+import OSLog
+
+/// The settings list's state: what each setting reads as, and what the search and Filter menu
+/// leave showing. The filters are preferences, so they're kept between launches.
+@Observable
+final class SettingsModel {
+    /// The sidebar's choices.
+    enum SidebarItem: Hashable {
+        case all
+        case category(Category)
+    }
+
+    /// Which settings to show by their state on this Mac.
+    enum Show: String, CaseIterable, Identifiable {
+        case everything
+        /// Changed from macOS's own value.
+        case changed
+        /// Not set the way Sammy suggests.
+        case notSuggested
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .everything: String(localized: "All Settings")
+            case .changed: String(localized: "Changed from macOS Default")
+            case .notSuggested: String(localized: "Not Set as Suggested")
+            }
+        }
+    }
+
+    private(set) var readings: [String: Reading] = [:]
+    private(set) var isReading = false
+    /// Every change made, oldest first, kept across launches.
+    private(set) var history: [HistoryEntry] = []
+    /// Regular apps that pick up a change only once they're reopened.
+    private(set) var appsToReopen: [RelaunchedApp] = []
+    /// Admin changes waiting for the administrator password, in the order they were made.
+    private(set) var pendingAdmin: [PendingChange] = []
+    /// Changes that can break things, waiting to be applied right before a restart.
+    private(set) var restartQueue: [PendingChange] = []
+    private(set) var isApplyingAdmin = false
+    var errorMessage: String?
+    let isDryRun: Bool
+    var searchText = ""
+    var selection: SidebarItem = .all
+
+    /// Show only settings with any of these tags. Empty shows every tag.
+    var selectedTags: Set<Tag> {
+        didSet { defaults.set(selectedTags.map(\.rawValue).sorted(), forKey: Keys.tags) }
+    }
+    /// Show only these ratings. Empty shows every rating.
+    var selectedRatings: Set<Rating> {
+        didSet { defaults.set(selectedRatings.map(\.rawValue).sorted(), forKey: Keys.ratings) }
+    }
+    var show: Show {
+        didSet { defaults.set(show.rawValue, forKey: Keys.show) }
+    }
+
+    @ObservationIgnored private let services: SammyServices
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let catalog: [Setting]
+    @ObservationIgnored private var hasLoadedHistory = false
+    @ObservationIgnored private var pendingRelaunch: Set<RelaunchedApp> = []
+    @ObservationIgnored private var relaunchTask: Task<Void, Never>?
+
+    private enum Keys {
+        static let tags = "filter.tags"
+        static let ratings = "filter.ratings"
+        static let show = "filter.show"
+    }
+
+    init(services: SammyServices, defaults: UserDefaults = .standard, catalog: [Setting] = Catalog.all) {
+        self.services = services
+        isDryRun = services.isDryRun
+        self.defaults = defaults
+        self.catalog = catalog
+        selectedTags = Set((defaults.stringArray(forKey: Keys.tags) ?? []).compactMap(Tag.init(rawValue:)))
+        selectedRatings = Set((defaults.stringArray(forKey: Keys.ratings) ?? []).compactMap(Rating.init(rawValue:)))
+        show = defaults.string(forKey: Keys.show).flatMap(Show.init(rawValue:)) ?? .everything
+    }
+
+    /// Reads every setting again, for when something may have changed it outside Sammy.
+    func refresh() async {
+        guard !isReading else { return }
+        isReading = true
+        if !hasLoadedHistory {
+            hasLoadedHistory = true
+            history = await services.history.load()
+        }
+        readings = await services.reader.readAll(catalog)
+        isReading = false
+    }
+
+    // MARK: Changing settings
+
+    /// Why a setting can't be changed right now, or nil when it can.
+    func blocker(for setting: Setting) -> String? {
+        if case .unknown(.needsFullDiskAccess) = readings[setting.id] {
+            return String(localized: "Sammy needs Full Disk Access to change this.")
+        }
+        if setting.needs.contains(.fullDiskAccess), !services.reader.hasFullDiskAccess {
+            return String(localized: "Sammy needs Full Disk Access to change this.")
+        }
+        if setting.needs.contains(.loginPassword) {
+            return String(localized: "Needs your login password, which Sammy doesn't ask for yet.")
+        }
+        guard SettingsApplier.support(for: setting) != .later else { return String(localized: "Sammy can't change this yet.") }
+        switch readings[setting.id] {
+        case nil: return String(localized: "Still reading this setting.")
+        case .unknown: return String(localized: "Sammy couldn't read this setting.")
+        default: return nil
+        }
+    }
+
+    /// Changes a setting, records how to undo it, and restarts what needs restarting. `value` is
+    /// in the control's stored form, or nil for an action.
+    func change(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async {
+        guard blocker(for: setting) == nil else { return }
+        if setting.waitsForRestart {
+            Self.hold(setting, value, in: &restartQueue, current: readings[setting.id])
+            return
+        }
+        if SettingsApplier.support(for: setting) == .admin {
+            Self.hold(setting, value, in: &pendingAdmin, current: readings[setting.id])
+            return
+        }
+        do {
+            try await applyDirectly(setting, to: value, undoManager: undoManager)
+            await services.history.save(history)
+        } catch {
+            Log.apply.error("Couldn't change \(setting.id, privacy: .public): \(error.logCode, privacy: .public)")
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Changes a setting that needs no password, and records it. The caller saves the history.
+    private func applyDirectly(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async throws {
+        let applier = services.applier
+        let restores = try await Task.detached { try applier.apply(setting, to: value) }.value
+        let entry = HistoryEntry(settingID: setting.id, value: value, summary: Self.summary(of: value, for: setting), restores: restores)
+        history.append(entry)
+        registerUndo(of: entry, setting: setting, undoManager: undoManager)
+        await reread(setting)
+        scheduleRelaunch(setting.relaunches)
+    }
+
+    /// Puts back what a change overwrote. Only a setting's latest change can be undone; an admin
+    /// change asks for the administrator password again.
+    func undo(_ entry: HistoryEntry, undoManager: UndoManager? = nil) async {
+        guard canUndo(entry), let setting = catalog.first(where: { $0.id == entry.settingID }) else { return }
+        let applier = services.applier
+        do {
+            let adminSteps = Self.adminCommands(in: entry)
+            if !adminSteps.isEmpty {
+                let prompt = String(localized: "Sammy needs an administrator password to undo “\(setting.title)”.")
+                guard try await services.admin.run([adminSteps], prompt: prompt).first == true else {
+                    errorMessage = String(localized: "“\(setting.title)” couldn't be put back.")
+                    return
+                }
+            }
+            try await Task.detached { try applier.undo(entry.restores) }.value
+            history.removeAll { $0.id == entry.id }
+            await services.history.save(history)
+            // Redo applies the same change again, copying what it overwrites afresh.
+            undoManager?.registerUndo(withTarget: self) { model in
+                Task { @MainActor in await model.change(setting, to: entry.value, undoManager: undoManager) }
+            }
+            undoManager?.setActionName(setting.title)
+            await reread(setting)
+            scheduleRelaunch(setting.relaunches)
+        } catch AdminError.canceled {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Undoes every change, newest first, which puts each setting back as it was before Sammy
+    /// touched it. All the admin ones share one administrator password. Deleted apps stay listed.
+    func undoAll() async {
+        let applier = services.applier
+        let newestFirst = history.reversed().filter { !$0.restores.isEmpty }
+        var undone: Set<UUID> = []
+        var relaunches: Set<RelaunchedApp> = []
+
+        let admin = newestFirst.filter { !Self.adminCommands(in: $0).isEmpty }
+        if !admin.isEmpty {
+            let prompt = String(localized: "Sammy needs an administrator password to undo \(admin.count) changes.")
+            do {
+                let results = try await services.admin.run(admin.map(Self.adminCommands), prompt: prompt)
+                for (entry, worked) in zip(admin, results) where worked { undone.insert(entry.id) }
+            } catch AdminError.canceled {
+                // Left in the history, to undo later.
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        for entry in newestFirst where Self.adminCommands(in: entry).isEmpty {
+            do {
+                try await Task.detached { try applier.undo(entry.restores) }.value
+                undone.insert(entry.id)
+                relaunches.formUnion(catalog.first { $0.id == entry.settingID }?.relaunches ?? [])
+            } catch {
+                errorMessage = error.localizedDescription
+                break
+            }
+        }
+        history.removeAll { undone.contains($0.id) }
+        await services.history.save(history)
+        await refresh()
+        scheduleRelaunch(relaunches)
+    }
+
+    /// Each setting's latest change, the only one of its changes that can be undone. Deleting
+    /// an app has nothing to undo.
+    func canUndo(_ entry: HistoryEntry) -> Bool {
+        !entry.restores.isEmpty && history.last { $0.settingID == entry.settingID }?.id == entry.id
+    }
+
+    // MARK: Admin changes
+
+    /// One admin change waiting for the password.
+    struct PendingChange: Hashable, Identifiable {
+        let settingID: String
+        /// In the control's stored form; nil for an action.
+        let value: Value?
+        var id: String { settingID }
+    }
+
+    func pending(for setting: Setting) -> PendingChange? {
+        pendingAdmin.first { $0.settingID == setting.id }
+    }
+
+    func queued(for setting: Setting) -> PendingChange? {
+        restartQueue.first { $0.settingID == setting.id }
+    }
+
+    /// Holds a change for later. Setting it back to what the Mac has drops it.
+    private static func hold(_ setting: Setting, _ value: Value?, in list: inout [PendingChange], current: Reading?) {
+        list.removeAll { $0.settingID == setting.id }
+        if let value, let current = current?.value, current.matches(value) { return }
+        list.append(PendingChange(settingID: setting.id, value: value))
+    }
+
+    func discardPending() {
+        pendingAdmin = []
+    }
+
+    func discardRestartQueue() {
+        restartQueue = []
+    }
+
+    /// Applies every pending admin change after one administrator password, and records how to
+    /// undo each. Changes that fail stay pending, with a message.
+    func applyPending(undoManager: UndoManager?) async {
+        guard !pendingAdmin.isEmpty, !isApplyingAdmin else { return }
+        isApplyingAdmin = true
+        defer { isApplyingAdmin = false }
+        guard let result = await runAdmin(pendingAdmin, undoManager: undoManager, prompt: { count, title in
+            count == 1
+                ? String(localized: "Sammy needs an administrator password to change “\(title)”.")
+                : String(localized: "Sammy needs an administrator password to change \(count) settings.")
+        }) else { return }
+        pendingAdmin.removeAll { result.worked.contains($0.settingID) }
+        await services.history.save(history)
+        if !result.failed.isEmpty {
+            errorMessage = String(localized: "Couldn't change: \(result.failed.joined(separator: ", ")).")
+        }
+    }
+
+    /// Applies the restart queue, then restarts the Mac so everything starts fresh with it. The
+    /// admin ones share one password. If the password is refused or anything fails, the Mac
+    /// doesn't restart.
+    func restartAndApply(undoManager: UndoManager?) async {
+        guard !restartQueue.isEmpty, !isApplyingAdmin else { return }
+        isApplyingAdmin = true
+        defer { isApplyingAdmin = false }
+        var failed: [String] = []
+
+        let admin = restartQueue.filter { change in setting(change.settingID).map { SettingsApplier.support(for: $0) == .admin } ?? false }
+        if !admin.isEmpty {
+            guard let result = await runAdmin(admin, undoManager: undoManager, prompt: { count, title in
+                count == 1
+                    ? String(localized: "Sammy needs an administrator password to change “\(title)” and restart.")
+                    : String(localized: "Sammy needs an administrator password to change \(count) settings and restart.")
+            }) else { return }
+            restartQueue.removeAll { result.worked.contains($0.settingID) }
+            failed += result.failed
+        }
+        for change in restartQueue {
+            guard let setting = setting(change.settingID), SettingsApplier.support(for: setting) == .direct else { continue }
+            do {
+                try await applyDirectly(setting, to: change.value, undoManager: undoManager)
+                restartQueue.removeAll { $0.settingID == change.settingID }
+            } catch {
+                failed.append(setting.title)
+            }
+        }
+        await services.history.save(history)
+
+        guard failed.isEmpty else {
+            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")). Sammy didn't restart the Mac.")
+            return
+        }
+        if await !services.restarter.restart() {
+            errorMessage = String(localized: "The changes are made. Restart your Mac from the Apple menu to finish.")
+        }
+    }
+
+    private func setting(_ id: String) -> Setting? {
+        catalog.first { $0.id == id }
+    }
+
+    /// Runs admin changes after one password and records each that worked. Nil when the password
+    /// was refused or the batch couldn't run, with nothing changed.
+    private func runAdmin(
+        _ changes: [PendingChange], undoManager: UndoManager?, prompt: (Int, String) -> String
+    ) async -> (worked: Set<String>, failed: [String])? {
+        var plans: [(change: PendingChange, setting: Setting, commands: [AdminCommand], undo: [AdminCommand])] = []
+        var failed: [String] = []
+        for change in changes {
+            guard let setting = catalog.first(where: { $0.id == change.settingID }) else { continue }
+            do {
+                let plan = try await services.applier.adminPlan(for: setting, to: change.value)
+                plans.append((change, setting, plan.commands, plan.undo))
+            } catch {
+                failed.append(setting.title)
+            }
+        }
+        guard !plans.isEmpty else { return ([], failed) }
+
+        let results: [Bool]
+        do {
+            results = try await services.admin.run(plans.map(\.commands), prompt: prompt(plans.count, plans[0].setting.title))
+        } catch AdminError.canceled {
+            return nil
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+
+        var worked: Set<String> = []
+        for (plan, didWork) in zip(plans, results) {
+            guard didWork else {
+                failed.append(plan.setting.title)
+                continue
+            }
+            worked.insert(plan.change.settingID)
+            let entry = HistoryEntry(
+                settingID: plan.setting.id, value: plan.change.value,
+                summary: Self.summary(of: plan.change.value, for: plan.setting),
+                restores: plan.undo.map(Restore.admin)
+            )
+            history.append(entry)
+            registerUndo(of: entry, setting: plan.setting, undoManager: undoManager)
+            // Shown at once; a dry run never changes the Mac, so reading it again would undo the view.
+            readings[plan.setting.id] = plan.change.value.map { .value($0, isDefault: plan.setting.macDefault?.matches($0) ?? false) } ?? .action(done: true)
+            if !isDryRun { await reread(plan.setting) }
+        }
+        return (worked, failed)
+    }
+
+    private static func adminCommands(in entry: HistoryEntry) -> [AdminCommand] {
+        entry.restores.compactMap { if case .admin(let command) = $0 { command } else { nil } }
+    }
+
+    func setting(for entry: HistoryEntry) -> Setting? {
+        catalog.first { $0.id == entry.settingID }
+    }
+
+    /// Quits a regular app politely, then opens it again, so it reads its new settings.
+    func reopen(_ app: RelaunchedApp) async {
+        appsToReopen.removeAll { $0 == app }
+        guard let bundleID = app.bundleIdentifier else { return }
+        if isDryRun {
+            Log.apply.info("Dry run: would reopen \(app.rawValue, privacy: .public)")
+            return
+        }
+        guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first,
+              let url = running.bundleURL
+        else { return }
+        running.terminate()
+        for _ in 0..<100 where !running.isTerminated {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        // Still open means it asked about unsaved work; leave it to the person.
+        guard running.isTerminated else { return }
+        _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    func dismissReopen(_ app: RelaunchedApp) {
+        appsToReopen.removeAll { $0 == app }
+    }
+
+    private func registerUndo(of entry: HistoryEntry, setting: Setting, undoManager: UndoManager?) {
+        undoManager?.registerUndo(withTarget: self) { model in
+            Task { @MainActor in await model.undo(entry, undoManager: undoManager) }
+        }
+        undoManager?.setActionName(setting.title)
+    }
+
+    private func reread(_ setting: Setting) async {
+        readings[setting.id] = await services.reader.reading(of: setting)
+    }
+
+    /// Changes come in bursts; this restarts the Dock or Finder once for all of them.
+    private func scheduleRelaunch(_ apps: Set<RelaunchedApp>) {
+        guard !apps.isEmpty else { return }
+        pendingRelaunch.formUnion(apps)
+        relaunchTask?.cancel()
+        relaunchTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self, !Task.isCancelled else { return }
+            let apps = pendingRelaunch
+            pendingRelaunch = []
+            await services.relauncher.relaunch(apps)
+            for app in apps.sorted(by: { $0.rawValue < $1.rawValue }) where app.isRegularApp && !appsToReopen.contains(app) {
+                if let id = app.bundleIdentifier, !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty {
+                    appsToReopen.append(app)
+                }
+            }
+        }
+    }
+
+    private static func summary(of value: Value?, for setting: Setting) -> String {
+        if let value { return ValueLabel.text(value, for: setting) }
+        if case .action(let button) = setting.control { return button }
+        return ""
+    }
+
+    // MARK: What's shown
+
+    var isFiltered: Bool {
+        !selectedTags.isEmpty || !selectedRatings.isEmpty || show != .everything
+    }
+
+    func showEverything() {
+        selectedTags = []
+        selectedRatings = []
+        show = .everything
+    }
+
+    /// The categories the list shows, each with its settings, after the sidebar, search, and filters.
+    var shownCategories: [(category: Category, settings: [Setting])] {
+        let categories: [Category] = switch selection {
+        case .all: Category.allCases
+        case .category(let category): [category]
+        }
+        let matching = catalog.filter(passes)
+        return categories.compactMap { category in
+            let settings = matching.filter { $0.category == category }
+            return settings.isEmpty ? nil : (category, settings)
+        }
+    }
+
+    var shownCount: Int {
+        shownCategories.reduce(0) { $0 + $1.settings.count }
+    }
+
+    /// How many of a category's settings pass the search and filters, for the sidebar.
+    func count(in category: Category) -> Int {
+        catalog.filter { $0.category == category && passes($0) }.count
+    }
+
+    var totalCount: Int {
+        catalog.filter(passes).count
+    }
+
+    /// How many settings carry a tag, or a rating, for the Filter menu.
+    func count(of tag: Tag) -> Int { catalog.filter { $0.tags.contains(tag) }.count }
+    func count(of rating: Rating) -> Int { catalog.filter { $0.rating == rating }.count }
+
+    func passes(_ setting: Setting) -> Bool {
+        guard selectedTags.isEmpty || !setting.tags.isDisjoint(with: selectedTags),
+              selectedRatings.isEmpty || selectedRatings.contains(setting.rating)
+        else { return false }
+        switch show {
+        case .everything: break
+        case .changed: guard isChanged(setting) else { return false }
+        case .notSuggested: guard differsFromSuggestion(setting) else { return false }
+        }
+        return matchesSearch(setting)
+    }
+
+    // MARK: A setting's state
+
+    func reading(of setting: Setting) -> Reading? {
+        readings[setting.id]
+    }
+
+    /// Changed from macOS's own value. Actions count once they're done.
+    func isChanged(_ setting: Setting) -> Bool {
+        switch readings[setting.id] {
+        case .value(_, let isDefault): !isDefault
+        case .action(let done): done
+        default: false
+        }
+    }
+
+    /// Not set the way Sammy suggests. Unknown readings don't count either way.
+    func differsFromSuggestion(_ setting: Setting) -> Bool {
+        switch readings[setting.id] {
+        case .value(let value, _):
+            guard let suggested = setting.suggested else { return false }
+            return !value.matches(suggested)
+        case .notSet:
+            return setting.suggested != nil
+        case .action(let done):
+            return !done
+        case .unknown, nil:
+            return false
+        }
+    }
+
+    // MARK: Search
+
+    /// Every word typed has to appear in the title, note, category, a tag, or the key itself,
+    /// so "autohide-delay" finds the setting too.
+    private func matchesSearch(_ setting: Setting) -> Bool {
+        let words = searchText.lowercased().split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return true }
+        let text = Self.searchText(for: setting)
+        return words.allSatisfy { text.contains($0) }
+    }
+
+    private static func searchText(for setting: Setting) -> String {
+        var parts = [setting.title, setting.note, setting.category.title, setting.rating.title] + setting.tags.map(\.title)
+        if case .preference(let key) = setting.storage {
+            parts += [key.domain, key.key]
+        }
+        return parts.joined(separator: " ").lowercased()
+    }
+}

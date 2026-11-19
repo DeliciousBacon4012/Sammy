@@ -1,0 +1,63 @@
+import Foundation
+import OSLog
+
+/// The only programs Sammy runs, by full path. Nothing goes through a shell.
+nonisolated enum Tool: String, CaseIterable, Sendable {
+    case socketfilterfw = "/usr/libexec/ApplicationFirewall/socketfilterfw"
+    case spctl = "/usr/sbin/spctl"
+    case pmset = "/usr/bin/pmset"
+    case networksetup = "/usr/sbin/networksetup"
+    case nvram = "/usr/sbin/nvram"
+    case sysadminctl = "/usr/sbin/sysadminctl"
+    case launchctl = "/bin/launchctl"
+    case scutil = "/usr/sbin/scutil"
+    case fdesetup = "/usr/bin/fdesetup"
+    case csrutil = "/usr/bin/csrutil"
+    /// Restarts the Dock, Finder, and the menu bar, which macOS relaunches at once.
+    case killall = "/usr/bin/killall"
+    /// Runs an admin batch after the standard administrator password dialog.
+    case osascript = "/usr/bin/osascript"
+}
+
+nonisolated struct CommandOutput: Hashable, Sendable {
+    let status: Int32
+    /// Standard output and standard error together, since some tools answer on either.
+    let text: String
+}
+
+nonisolated protocol CommandRunning: Sendable {
+    /// Nil when the tool couldn't be started or didn't finish in time.
+    func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput?
+}
+
+nonisolated struct ProcessRunner: CommandRunning {
+    /// Status checks answer at once; anything slower is stuck.
+    var timeout: Duration = .seconds(5)
+
+    @concurrent
+    func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool.rawValue)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            Log.settings.error("Couldn't run \(tool.rawValue, privacy: .public): \(error.logCode, privacy: .public)")
+            return nil
+        }
+        let watchdog = Task {
+            try await Task.sleep(for: timeout)
+            process.terminate()
+        }
+        // Reading to the end also waits for the tool to exit, without filling the pipe.
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        watchdog.cancel()
+        guard process.terminationReason == .exit else { return nil }
+        return CommandOutput(status: process.terminationStatus, text: String(decoding: data, as: UTF8.self))
+    }
+}

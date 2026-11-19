@@ -12,15 +12,51 @@ Sammy/
 SammyTests/    Unit tests, with fakes for preferences and commands
 ```
 
+## Catalog
+
+`Models/Setting.swift` describes one setting: a stable ID (profiles and the undo history use it), category, title, note, rating, tags, control (switch, choice, number, text, or one-time action), the suggested value, whether the owner's setup script made the change, what it needs (Full Disk Access, a logout, the login password, or "can't be undone"), the apps to relaunch, and whether it waits for the restart queue.
+
+`Models/Storage.swift` says where it lives: one preferences key (for the user, this Mac only, or a system file under /Library/Preferences, which needs admin), or a `Recipe` for settings that span several keys or need a command, like the firewall or DNS. Admin rights follow from the storage, never from a flag.
+
+`Models/Catalog/` holds the settings themselves, one file per area, in list order, grouped by `Category`. `CatalogTests` checks that IDs are unique, every suggestion fits its control, risky settings wait for a restart, and Safari's settings ask for Full Disk Access.
+
+## Reading
+
+`Services/SettingsReader` reads what every setting is set to, all at once, and never writes. A `Reading` is the current value in its stored form (compare with a switch's "on" value through `Setting.isOn`), marked as macOS's own when nothing was set; or an action's done-ness; or unknown, for example when Safari's settings need Full Disk Access.
+
+- `SystemPreferences` reads user and per-host preferences through CFPreferences, and system preferences straight from their files, which any user can read.
+- `ProcessRunner` runs the status checks (firewall, Gatekeeper, `pmset`, DNS, `nvram`, the screen lock, SSH, the computer name). `Tool` lists the only programs Sammy runs, by full path, with argument lists and no shell. Their output is parsed by small functions tested against what macOS really prints.
+- Every catalog switch stored in preferences carries macOS's own value (`macDefault`), so a key that was never written still shows the right way.
+- Tests use `FakePreferences`, `FakeCommands`, and `FakeFiles`. `-SammyDebugDumpReadings <path>` writes a debug build's readings to a file, for checking against `defaults read`.
+
+## The list window
+
+`Features/Settings/SettingsWindow` is a split view: categories in the sidebar, with counts, and the long list beside them. `SettingsModel` holds the readings, reads again on ⌘R and whenever Sammy comes to the front, and applies the search and the Filter menu. Search matches every word against the title, note, category, rating, tags, and the preferences key itself. Filters (show all, changed from the macOS default, or not as suggested; ratings; tags, where ticking several shows settings with any of them) are kept between launches. Each `SettingRow` shows the title, a dot when it differs from macOS's default, the note, the rating badge, tags, requirement icons, the current value, and Sammy's suggestion when it differs.
+
+## Changing settings
+
+`Services/SettingsApplier` turns a setting and a new value into `Edit`s (set or remove a key, show or hide a folder, make a folder), copies everything it's about to overwrite into `Restore`s first, and puts back what it already did if any edit fails. Recipes write the same keys the owner's script did. It handles every setting that needs no admin password, no login password, and no restart; the rest are locked in the list, with the reason on hover.
+
+- `PreferencesStore` writes through CFPreferences. A `StoredValue` keeps any value exactly as stored (the Dock's apps are a list of dictionaries), so undo puts back what was there, including "not set".
+- `HistoryFile` keeps every change and its restores in Application Support, so changes can be undone after quitting. `SettingsModel` undoes a setting's latest change, or all of them newest first, and registers each change with the window's undo manager, so ⌘Z and Redo work.
+- `SystemRelauncher` restarts the Dock, Finder, the menu bar, and sharingd with `killall`, once for a burst of changes. Regular apps are never quit for you; a banner offers to reopen them.
+- `SammyServices.live(dryRun:)` puts it together. With `-SammyDryRun 1`, `DryRunPreferences` and `DryRunFiles` read the real Mac but keep changes in memory and log them, the history isn't saved, and restarts are only logged. Debug builds in a dry run also take commands from a distributed notification (`DebugCommands`), so a script can drive them without clicks; they're ignored outside a dry run.
+
+## Admin changes
+
+`SettingsApplier.support(for:)` sorts each setting: changed directly, changed as an admin (system preferences files and the firewall, stealth mode, wake for network, SSH, the startup chime, software updates, analytics, the computer name, Gatekeeper, Wi-Fi DNS, and deleting Apple apps), or later (the login password).
+
+- Flipping an admin setting stages it in `SettingsModel.pendingAdmin`; the row shows it as Pending and a bar offers Discard and Apply Changes.
+- `adminPlan(for:to:)` turns each into `AdminCommand`s, plain data for a fixed program with checked arguments, and reads the state it replaces first, so the history can undo it (deleting an app can't be undone).
+- `AdminScript` builds one shell script for the whole batch: every argument single-quoted, one line per setting, each printing SAMMY_OK or SAMMY_FAIL with its number. `PasswordPromptRunner` runs it with `osascript`'s `do shell script … with administrator privileges`, the standard macOS dialog, which takes an admin's name and password from a Standard account. Cancel keeps the changes pending; a setting whose line fails stays pending with a message.
+- Undoing an admin change, or Undo All with admin changes in it, runs the saved inverse commands after one password.
+- In a dry run, `DryRunAdminRunner` logs the prompt and script instead of running them.
+
+## The restart queue
+
+Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flipped: they join `SettingsModel.restartQueue`, the row shows Waits for Restart, the Dock icon shows the count, and a bar offers Restart and Apply. After a confirmation that names them, `restartAndApply` runs the admin ones after one password, applies the rest, and asks `LoginWindowRestarter` to restart: an Apple event (`kAERestart`) to loginwindow, the same as the Apple menu's Restart, so apps can save or stop it. A refused password or any failed change means no restart; if macOS doesn't take the request, Sammy says to restart from the Apple menu. The Apple Events entitlement and `NSAppleEventsUsageDescription` let a hardened app send it. In a dry run, `DryRunRestarter` only logs.
+
 ## The plan
 
-Most of this isn't built yet; docs/STATUS.md says what is.
+The rest isn't built yet; docs/STATUS.md says what is.
 
-- **Catalog:** every setting is data: an ID, a title, a note, a section, tags, a rating, the control (switch, choice, number, or text), and how it's stored. Most are a preferences key (domain, key, type, and whether it's per-host or a system file); the rest are commands with a matching way to read the current state. Flags say what a setting needs: admin rights, Full Disk Access, a logout, a restart of some app, or the restart queue.
-- **Preferences store:** reads and writes user and per-host preferences with CFPreferences, behind a protocol so tests use an in-memory store.
-- **Command runner:** runs a fixed executable with an argument list, no shell, for state checks and the few commands that need no admin rights.
-- **Admin batch:** collects the admin commands of one apply into a single script and runs it through the standard macOS administrator prompt, once.
-- **History:** before any write, the old value (or "not set") goes into a journal in Application Support, so every change can be undone, one at a time or all together, across launches.
-- **App restarts:** the Dock, Finder, the menu bar, and other apps are asked to quit and relaunch after the settings they read change.
-- **Restart queue:** settings that can break things are held, then applied together right before the Mac restarts.
-- **Dry run:** `-SammyDryRun 1` swaps the writers for loggers, for checking the app without changing the Mac.
