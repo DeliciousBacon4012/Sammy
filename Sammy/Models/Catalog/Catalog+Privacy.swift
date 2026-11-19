@@ -22,6 +22,27 @@ nonisolated extension Catalog {
             note: "Apple uses them to improve Siri, and people may listen to some of them."
         ),
         .toggle(
+            "privacy.improveSearch", .privacy, "Help Apple improve Search", .user("com.apple.assistant.support", "Search Queries Data Sharing Status"),
+            on: .int(1), off: .int(2), suggest: false, defaultOn: false, rating: .recommended, tags: [.privacy],
+            note: "Sends what you search for in Spotlight and Safari to Apple, to improve its results.", owner: false
+        ),
+        .toggle(
+            "privacy.enhancedVisualSearch", .privacy, "Enhanced Visual Search in Photos", .user("com.apple.photos.shareddefaults", "IPXDefaultEnhancedVisualSearchEnabled"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy],
+            note: "Photos recognizes landmarks by sending encrypted pieces of your pictures to Apple. Off keeps photo analysis on your Mac.", owner: false,
+            relaunches: [.photos]
+        ),
+        .toggle(
+            "privacy.siriWhenLocked", .privacy, "Siri while the Mac is locked", .user("com.apple.Siri", "LockscreenEnabled"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.security, .opsec],
+            note: "Siri answers even when the Mac is locked. Off means nobody can ask it anything without unlocking first.", owner: false
+        ),
+        .toggle(
+            "privacy.crashDialog", .privacy, "Offer to send crash reports to Apple", .user("com.apple.CrashReporter", "DialogType"),
+            on: .string("basic"), off: .string("none"), suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .declutter],
+            note: "The window that appears when an app crashes, offering to send the report. Off stops it; reports stay on your Mac.", owner: false
+        ),
+        .toggle(
             "privacy.lookUpSuggestions", .privacy, "Look Up suggestions", .user("com.apple.lookup.shared", "LookupSuggestionsDisabled"),
             on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .recommended, tags: [.privacy, .hidden],
             note: "Off stops the words you look up being sent to Apple for suggestions."

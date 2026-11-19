@@ -30,6 +30,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Sleep (B2):** Power Nap and "Stay connected while asleep" (`pmset` powernap and tcpkeepalive), read from `pmset -g` and matched live. FileVault key eviction (`destroyfvkeyonstandby`) isn't in this Apple silicon Mac's `pmset -g cap`, so it's left out.
 
+- **Apple data sharing (B3):** Help Apple improve Search (`Search Queries Data Sharing Status`), Enhanced Visual Search in Photos (`com.apple.photos.shareddefaults IPXDefaultEnhancedVisualSearchEnabled`, found on the owner's Mac), Siri while locked (`com.apple.Siri LockscreenEnabled`), and the crash-report dialog (`com.apple.CrashReporter DialogType`). They read live; whether macOS 27 honors each when changed shows through Not Kept.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

@@ -184,6 +184,7 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
     case messages = "Messages"
     case music = "Music"
     case diskUtility = "Disk Utility"
+    case photos = "Photos"
 
     /// Regular apps are never quit for you, since they may hold unsaved work; Sammy offers to
     /// reopen them. The rest are system processes that relaunch the moment they quit.
@@ -201,6 +202,7 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
         case .messages: "com.apple.MobileSMS"
         case .music: "com.apple.Music"
         case .diskUtility: "com.apple.DiskUtility"
+        case .photos: "com.apple.Photos"
         }
     }
 }
