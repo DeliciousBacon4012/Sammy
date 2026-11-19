@@ -6,7 +6,7 @@ struct SammyApp: App {
     /// `-SammyDryRun 1` reads the real Mac but keeps every change in memory, for checking the
     /// app without changing anything.
     @State private var model = SettingsModel(services: .live(dryRun: UserDefaults.standard.bool(forKey: "SammyDryRun")))
-    @State private var apps = AppsModel()
+    @State private var apps = AppsModel(services: .live(dryRun: UserDefaults.standard.bool(forKey: "SammyDryRun")))
 
     init() {
         #if DEBUG

@@ -62,7 +62,9 @@ Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flip
 
 ## Apps
 
-`AppScanner` (Models/AppInfo) finds app bundles and measures folders; it's plain and nonisolated, so `AppsModel` calls it from `@concurrent` functions. `AppsModel` keeps the list, the sizes by URL, search, sort, layout, and the selection, and rescans whenever Sammy comes to the front once Apps has been opened. `SettingsModel.SidebarItem.apps` picks `AppsView` as the detail; each detail brings its own search field and toolbar. The inspector is where C2's leftover files and Remove button go.
+`AppScanner` (Models/AppInfo) finds app bundles and measures folders; it's plain and nonisolated, so `AppsModel` calls it from `@concurrent` functions. `AppsModel` keeps the list, the sizes by URL, search, sort, layout, and the selection, and rescans whenever Sammy comes to the front once Apps has been opened. `SettingsModel.SidebarItem.apps` picks `AppsView` as the detail; each detail brings its own search field and toolbar. The inspector lists the selected app's leftovers.
+
+`LeftoverFinder` (Models/Leftover) matches file names in `LeftoverLocation.standard()` against an `AppIdentity` (bundle IDs, app groups, team ID, name), never reading what's inside. Removal goes through `Trashing` (`FileManager.trashItem`, or logging in a dry run) and, for what the user can't move, `AdminCommand.moveToTrash` in one admin batch; `AppsModel.isSafeToMove` keeps anything outside the searched folders out of it. Each Move to Trash is a `Removal` in Removals.json beside History.json, which Put Back reverses (`AdminCommand.putBack` for admin items, restoring the owner).
 
 ## The plan
 

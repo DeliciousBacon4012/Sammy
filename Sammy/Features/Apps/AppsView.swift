@@ -6,6 +6,7 @@ import SwiftUI
 struct AppsView: View {
     @Bindable var model: AppsModel
     @State private var showsInspector = true
+    @State private var showsRemoved = false
     @State private var isDropTargeted = false
 
     var body: some View {
@@ -25,8 +26,13 @@ struct AppsView: View {
                 }
             }
             .inspector(isPresented: $showsInspector) {
-                AppInspector(app: model.selected, size: model.selected.flatMap(model.size(of:)))
-                    .inspectorColumnWidth(min: 240, ideal: 280, max: 380)
+                AppInspector(model: model)
+                    .inspectorColumnWidth(min: 280, ideal: 330, max: 420)
+            }
+            .alert("Couldn't Move Everything", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+                Button("OK") { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
             }
             .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Apps")
             .navigationSubtitle(subtitle)
@@ -62,6 +68,15 @@ struct AppsView: View {
                     .keyboardShortcut("r")
                     .disabled(model.isScanning)
                     .help("Find apps and measure them again (⌘R)")
+                    Button {
+                        showsRemoved.toggle()
+                    } label: {
+                        Label("Removed", systemImage: "arrow.uturn.backward.circle")
+                    }
+                    .help("What Sammy moved to the Trash, to put it back")
+                    .popover(isPresented: $showsRemoved, arrowEdge: .bottom) {
+                        RemovedList(model: model)
+                    }
                     Button {
                         showsInspector.toggle()
                     } label: {
@@ -219,15 +234,15 @@ private struct AppList: View {
     }
 }
 
-/// The info panel: what the app is, where it is, and how much space it takes.
+/// The info panel: what the app is, how much space it takes, and the files it left around the
+/// Mac, ticked for Move to Trash.
 private struct AppInspector: View {
-    let app: AppInfo?
-    let size: Int64?
+    @Bindable var model: AppsModel
 
     var body: some View {
-        if let app {
+        if let app = model.selected {
             ScrollView {
-                VStack(spacing: Design.spacingL) {
+                VStack(alignment: .leading, spacing: Design.spacingL) {
                     VStack(spacing: Design.spacingS) {
                         AppIcon(url: app.url)
                             .frame(width: 96, height: 96)
@@ -243,7 +258,7 @@ private struct AppInspector: View {
                     .accessibilityElement(children: .combine)
 
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Design.spacingM, verticalSpacing: Design.spacingS) {
-                        fact("Size") { SizeText(size: size) }
+                        fact("Size") { SizeText(size: model.size(of: app)) }
                         if let bundleID = app.bundleID {
                             fact("Bundle ID") { Text(bundleID).textSelection(.enabled) }
                         }
@@ -256,17 +271,14 @@ private struct AppInspector: View {
                         }
                     }
                     .font(.callout)
-                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Button("Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([app.url])
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Divider()
+                    LeftoversSection(model: model, app: app)
                 }
                 .padding(Design.spacingL)
             }
         } else {
-            ContentUnavailableView("No App Selected", systemImage: "app.dashed", description: Text("Choose an app, or drop one here, to see its details."))
+            ContentUnavailableView("No App Selected", systemImage: "app.dashed", description: Text("Choose an app, or drop one here, to see its details and the files it left on your Mac."))
         }
     }
 
@@ -279,6 +291,200 @@ private struct AppInspector: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The app and its leftovers, each with a checkbox, and Move to Trash.
+private struct LeftoversSection: View {
+    @Bindable var model: AppsModel
+    let app: AppInfo
+    @State private var confirms = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Design.spacingM) {
+            HStack {
+                Text("Files")
+                    .font(.headline)
+                Spacer()
+                if model.isFindingLeftovers || model.isRemoving {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            VStack(alignment: .leading, spacing: Design.spacingXS) {
+                Picker("Look", selection: $model.strictness) {
+                    ForEach(Strictness.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("How hard to look")
+                Text(model.strictness.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(spacing: Design.spacingXS) {
+                ForEach(model.leftovers) { item in
+                    LeftoverRow(item: item, size: model.size(of: item), reason: model.unavailableReason(item), isChosen: chosen(item))
+                }
+            }
+            .animation(.response, value: model.leftovers)
+
+            if !model.hasFullDiskAccess, model.leftovers.contains(where: { $0.kind.isProtected }) {
+                Button("Allow Full Disk Access…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                .help("macOS guards other apps' containers. With Full Disk Access, Sammy can measure and move them.")
+            }
+
+            Button(role: .destructive) {
+                confirms = true
+            } label: {
+                Text(model.chosen.isEmpty ? "Move to Trash…" : "Move \(model.chosenSize.formatted(.byteCount(style: .file))) to Trash…")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(model.chosen.isEmpty || model.isRemoving || model.isFindingLeftovers)
+            .confirmationDialog(title, isPresented: $confirms) {
+                Button("Move to Trash", role: .destructive) {
+                    Task { await model.remove() }
+                }
+            } message: {
+                Text(message)
+            }
+        }
+    }
+
+    private func chosen(_ item: Leftover) -> Binding<Bool> {
+        Binding(
+            get: { model.chosen.contains(item.url) },
+            set: { ticked in
+                if ticked { model.chosen.insert(item.url) } else { model.chosen.remove(item.url) }
+            }
+        )
+    }
+
+    private var title: String {
+        let others = model.chosen.count - (model.choosesApp ? 1 : 0)
+        if model.choosesApp {
+            return others == 0
+                ? String(localized: "Move \(app.name) to the Trash?")
+                : String(localized: "Move \(app.name) and \(others) of its files to the Trash?")
+        }
+        return String(localized: "Move \(others) of \(app.name)'s files to the Trash?")
+    }
+
+    private var message: String {
+        var parts = [String(localized: "\(model.chosenSize.formatted(.byteCount(style: .file))) in all. Put it back from Removed in the toolbar until the Trash is emptied.")]
+        if model.leftovers.contains(where: { $0.needsAdmin && model.chosen.contains($0.url) }) {
+            parts.append(String(localized: "Items in system folders need an administrator password."))
+        }
+        if model.choosesApp, model.selectedIsRunning {
+            parts.append(String(localized: "\(app.name) is open; Sammy quits it first."))
+        }
+        if model.leftovers.contains(where: { $0.kind == .launchDaemons || $0.kind == .launchAgents || $0.kind == .helpers }) {
+            parts.append(String(localized: "Background helpers already running stop at the next restart."))
+        }
+        return parts.joined(separator: " ")
+    }
+}
+
+private struct LeftoverRow: View {
+    let item: Leftover
+    let size: Int64?
+    let reason: String?
+    @Binding var isChosen: Bool
+
+    var body: some View {
+        Toggle(isOn: $isChosen) {
+            HStack(spacing: Design.spacingS) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: item.url.path))
+                    .resizable()
+                    .frame(width: 20, height: 20)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.url.lastPathComponent)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    Text(caption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: Design.spacingXS)
+                if item.needsAdmin {
+                    Image(systemName: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help("Needs an administrator password")
+                        .accessibilityLabel("Needs an administrator password")
+                }
+                if reason == nil {
+                    SizeText(size: size)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .toggleStyle(.checkbox)
+        .disabled(reason != nil)
+        .help(item.url.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+        .contextMenu {
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([item.url])
+            }
+        }
+    }
+
+    private var caption: String {
+        // System folders say so, beside the same kinds in the user's Library.
+        var parts = [item.url.path.hasPrefix("/Library/") ? String(localized: "System \(item.kind.title)") : item.kind.title]
+        if item.isPartial { parts.append(String(localized: "Partial match")) }
+        if let reason { parts.append(reason) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Every Move to Trash, newest first, with Put Back.
+private struct RemovedList: View {
+    let model: AppsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Removed")
+                .font(.headline)
+                .padding([.horizontal, .top], Design.spacingL)
+                .padding(.bottom, Design.spacingS)
+            if model.removals.isEmpty {
+                Text("Apps and files Sammy moves to the Trash show here, so you can put them back.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding([.horizontal, .bottom], Design.spacingL)
+            } else {
+                List(model.removals.reversed()) { removal in
+                    HStack(spacing: Design.spacingM) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(removal.appName)
+                            Text("\(removal.items.count) items · \(removal.date.formatted(.relative(presentation: .named)))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Put Back") { Task { await model.putBack(removal) } }
+                            .disabled(model.isRemoving)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                .frame(minHeight: 120, maxHeight: 320)
+            }
+        }
+        .frame(width: 340)
+        .capsuleControls()
     }
 }
 

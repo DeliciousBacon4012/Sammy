@@ -222,4 +222,9 @@ final class AdminTests: XCTestCase {
         XCTAssertEqual(plan.commands, [.deleteApp(.garageBand)])
         XCTAssertTrue(plan.undo.isEmpty)
     }
+
+    func testMovingToTheTrashNeverOverwrites() {
+        let script = AdminScript.shell([[.moveToTrash(path: "/Library/Caches/it's", destination: "/Users/x/.Trash/it's", user: 501)]])
+        XCTAssertEqual(script, "if '/bin/test' '!' '-e' '/Users/x/.Trash/it'\\''s' >/dev/null 2>&1 && '/bin/mv' '-n' '/Library/Caches/it'\\''s' '/Users/x/.Trash/it'\\''s' >/dev/null 2>&1 && { '/usr/sbin/chown' '-R' '501' '/Users/x/.Trash/it'\\''s' >/dev/null 2>&1 || true; }; then echo SAMMY_OK 0; else echo SAMMY_FAIL 0; fi")
+    }
 }

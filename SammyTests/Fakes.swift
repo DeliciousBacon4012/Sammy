@@ -79,3 +79,41 @@ final class FakeRelauncher: AppRelaunching, @unchecked Sendable {
     var relaunched: [Set<RelaunchedApp>] = []
     func relaunch(_ processes: Set<RelaunchedApp>) async { relaunched.append(processes) }
 }
+
+/// A Trash that's a plain folder, so tests never touch the real one.
+final class FakeTrash: Trashing, @unchecked Sendable {
+    let folder: URL
+    /// Paths that refuse to move, as macOS does with files it protects.
+    var refused: Set<String> = []
+
+    init(folder: URL) {
+        self.folder = folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    func trash(_ url: URL) throws -> URL {
+        if refused.contains(url.path) { throw CocoaError(.fileWriteNoPermission) }
+        var taken: Set<String> = []
+        let destination = URL(fileURLWithPath: AppsModel.trashDestination(for: url.lastPathComponent, in: folder, taken: &taken))
+        try FileManager.default.moveItem(at: url, to: destination)
+        return destination
+    }
+
+    func putBack(_ trashed: URL, to original: URL) throws {
+        try FileManager.default.moveItem(at: trashed, to: original)
+    }
+}
+
+final class FakeRunningApps: RunningApps, @unchecked Sendable {
+    var running: Set<String> = []
+    var quits = true
+    var quitRequests: [String] = []
+
+    func isRunning(_ bundleID: String) async -> Bool { running.contains(bundleID) }
+
+    func quit(_ bundleID: String) async -> Bool {
+        quitRequests.append(bundleID)
+        if quits { running.remove(bundleID) }
+        return quits
+    }
+}

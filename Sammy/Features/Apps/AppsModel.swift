@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 
-/// The Apps section's state: every installed app, how much space each takes, and what the
-/// search, sort, and layout leave showing. Sort and layout are preferences, kept between launches.
+/// The Apps section's state: every installed app, how much space each takes, what the search,
+/// sort, and layout leave showing, and the selected app's leftovers. Sort, layout, and how hard
+/// to look for leftovers are preferences, kept between launches.
 @Observable
 final class AppsModel {
     enum Layout: String, CaseIterable, Identifiable {
@@ -39,7 +40,23 @@ final class AppsModel {
     private(set) var isScanning = false
     private(set) var hasScanned = false
     var searchText = ""
-    var selection: AppInfo.ID?
+    var selection: AppInfo.ID? {
+        didSet { if selection != oldValue { findLeftovers() } }
+    }
+
+    /// The selected app and what it left behind, the app first.
+    private(set) var leftovers: [Leftover] = []
+    private(set) var leftoverSizes: [URL: Int64] = [:]
+    private(set) var isFindingLeftovers = false
+    /// The ticked items, which Move to Trash moves.
+    var chosen: Set<URL> = []
+    private(set) var selectedIsRunning = false
+    private(set) var isRemoving = false
+    /// What Sammy moved to the Trash, oldest first, kept across launches.
+    private(set) var removals: [Removal] = []
+    var errorMessage: String?
+    var hasFullDiskAccess: Bool { services.hasFullDiskAccess }
+    var isDryRun: Bool { services.isDryRun }
 
     var layout: Layout {
         didSet { defaults.set(layout.rawValue, forKey: Keys.layout) }
@@ -47,7 +64,20 @@ final class AppsModel {
     var sort: Sort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
     }
+    var strictness: Strictness {
+        didSet {
+            defaults.set(strictness.rawValue, forKey: Keys.strictness)
+            if strictness != oldValue { findLeftovers() }
+        }
+    }
 
+    @ObservationIgnored private let services: AppsServices
+    @ObservationIgnored private let locations: [LeftoverLocation]
+    @ObservationIgnored private var identities: [URL: AppIdentity] = [:]
+    @ObservationIgnored private var leftoversTask: Task<Void, Never>?
+    @ObservationIgnored private var hasLoadedRemovals = false
+    /// In a dry run nothing really moves, so what "moved" is hidden until it's put back.
+    @ObservationIgnored private var dryRunRemoved: Set<String> = []
     @ObservationIgnored private let roots: [URL]
     @ObservationIgnored private let defaults: UserDefaults
     /// Apps dropped from outside the app folders, like one still in Downloads. Listed until Sammy quits.
@@ -59,13 +89,17 @@ final class AppsModel {
     private enum Keys {
         static let layout = "apps.layout"
         static let sort = "apps.sort"
+        static let strictness = "apps.strictness"
     }
 
-    init(roots: [URL] = AppScanner.defaultRoots, defaults: UserDefaults = .standard) {
+    init(services: AppsServices, roots: [URL] = AppScanner.defaultRoots, locations: [LeftoverLocation] = LeftoverLocation.standard(), defaults: UserDefaults = .standard) {
+        self.services = services
         self.roots = roots
+        self.locations = locations
         self.defaults = defaults
         layout = defaults.string(forKey: Keys.layout).flatMap(Layout.init(rawValue:)) ?? .grid
         sort = defaults.string(forKey: Keys.sort).flatMap(Sort.init(rawValue:)) ?? .name
+        strictness = defaults.string(forKey: Keys.strictness).flatMap(Strictness.init(rawValue:)) ?? .enhanced
     }
 
     /// Finds the apps again, then measures the ones not measured yet, or all of them when
@@ -73,7 +107,11 @@ final class AppsModel {
     func refresh(remeasure: Bool = false) async {
         guard !isScanning else { return }
         isScanning = true
-        let found = await Self.scan(roots)
+        if !hasLoadedRemovals {
+            hasLoadedRemovals = true
+            removals = await services.log.load()
+        }
+        let found = await Self.scan(roots).filter { !dryRunRemoved.contains($0.url.path) }
         let foundURLs = Set(found.map(\.url))
         dropped.removeAll { foundURLs.contains($0.url) || !FileManager.default.fileExists(atPath: $0.url.path) }
         apps = found + dropped
@@ -131,19 +169,245 @@ final class AppsModel {
         await measuring?.value
     }
 
+    /// Waits for the selected app's leftovers and their sizes, for tests.
+    func waitForLeftovers() async {
+        await leftoversTask?.value
+    }
+
+    // MARK: Leftovers
+
+    /// Why an item can't be ticked, or nil when it can.
+    func unavailableReason(_ item: Leftover) -> String? {
+        if item.kind.isProtected, !services.hasFullDiskAccess {
+            return String(localized: "Needs Full Disk Access")
+        }
+        if item.kind == .app, (try? item.url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true {
+            return String(localized: "Part of macOS")
+        }
+        return nil
+    }
+
+    func size(of item: Leftover) -> Int64? {
+        item.kind == .app ? sizes[item.url] : leftoverSizes[item.url]
+    }
+
+    /// The ticked items' size together, once each is measured.
+    var chosenSize: Int64 {
+        leftovers.filter { chosen.contains($0.url) }.reduce(0) { $0 + (size(of: $1) ?? 0) }
+    }
+
+    var choosesApp: Bool {
+        leftovers.contains { $0.kind == .app && chosen.contains($0.url) }
+    }
+
+    /// Looks again for the selected app's leftovers, after a change of app or strictness.
+    func findLeftovers() {
+        leftoversTask?.cancel()
+        leftovers = []
+        leftoverSizes = [:]
+        chosen = []
+        selectedIsRunning = false
+        guard let app = selected else {
+            isFindingLeftovers = false
+            return
+        }
+        isFindingLeftovers = true
+        let apps = apps
+        let known = identities
+        let strictness = strictness
+        let locations = locations
+        leftoversTask = Task {
+            let (found, identities) = await Self.leftovers(of: app, apps: apps, known: known, strictness: strictness, locations: locations)
+            guard !Task.isCancelled else { return }
+            self.identities.merge(identities) { $1 }
+            let appItem = Leftover(url: app.url, kind: .app, needsAdmin: LeftoverFinder.needsAdmin(app.url))
+            leftovers = [appItem] + found.filter { !dryRunRemoved.contains($0.url.path) }
+            // Partial matches and what can't be moved start unticked.
+            chosen = Set(leftovers.filter { !$0.isPartial && unavailableReason($0) == nil }.map(\.url))
+            isFindingLeftovers = false
+            if let bundleID = app.bundleID { selectedIsRunning = await services.running.isRunning(bundleID) }
+            // Other apps' containers can't be looked inside without Full Disk Access.
+            let measurable = leftovers.filter { $0.kind != .app && unavailableReason($0) == nil }.map(\.url)
+            await measure(measurable, into: \.leftoverSizes)
+        }
+    }
+
+    /// Moves the ticked items to the Trash: what Sammy can move at once, then the rest after
+    /// one administrator password. Quits the app first if it's open and being removed.
+    func remove() async {
+        guard let app = selected, !isRemoving else { return }
+        let items = leftovers.filter { chosen.contains($0.url) && unavailableReason($0) == nil }
+        guard !items.isEmpty else { return }
+        if items.contains(where: { $0.kind == .app }), let bundleID = app.bundleID, await services.running.isRunning(bundleID) {
+            guard await services.running.quit(bundleID) else {
+                errorMessage = String(localized: "\(app.name) didn't quit, so nothing was moved. Quit it, then try again.")
+                return
+            }
+        }
+        isRemoving = true
+        var moved: [Removal.Item] = []
+        var forAdmin: [Leftover] = []
+        for item in items {
+            let owner = Self.owner(of: item.url)
+            guard !item.needsAdmin, let trashed = try? await Self.trash(item.url, with: services.trash) else {
+                // macOS may refuse even what looked movable; those go to the administrator too.
+                forAdmin.append(item)
+                continue
+            }
+            moved.append(Removal.Item(original: item.url.path, trashed: trashed.path, byAdmin: false, owner: owner.user, group: owner.group))
+        }
+        var failed = 0
+        var canceled = false
+        if !forAdmin.isEmpty {
+            var taken: Set<String> = []
+            let safeRoots = locations.map(\.url) + roots
+            let planned = forAdmin.filter { Self.isSafeToMove($0, roots: safeRoots) }.map { item in
+                let destination = Self.trashDestination(for: item.url.lastPathComponent, in: services.trash.folder, taken: &taken)
+                return (item: item, destination: destination, owner: Self.owner(of: item.url))
+            }
+            failed += forAdmin.count - planned.count
+            let steps = planned.map { [AdminCommand.moveToTrash(path: $0.item.url.path, destination: $0.destination, user: Int(getuid()))] }
+            if !steps.isEmpty {
+                do {
+                    let results = try await services.admin.run(steps, prompt: String(localized: "Sammy wants to move \(app.name) and its files to the Trash."))
+                    for (plan, worked) in zip(planned, results) {
+                        if worked {
+                            moved.append(Removal.Item(original: plan.item.url.path, trashed: plan.destination, byAdmin: true, owner: plan.owner.user, group: plan.owner.group))
+                        } else {
+                            failed += 1
+                        }
+                    }
+                } catch {
+                    canceled = (error as? AdminError) == .canceled
+                    failed += planned.count
+                }
+            }
+        }
+        if !moved.isEmpty {
+            removals.append(Removal(appName: app.name, date: .now, items: moved))
+            await services.log.save(removals)
+            if services.isDryRun { dryRunRemoved.formUnion(moved.map(\.original)) }
+        }
+        if canceled {
+            errorMessage = String(localized: "The administrator password wasn't entered, so \(failed) items in system folders weren't moved.")
+        } else if failed > 0 {
+            errorMessage = String(localized: "\(failed) items couldn't be moved to the Trash.")
+        }
+        isRemoving = false
+        await refresh()
+        findLeftovers()
+    }
+
+    /// Moves everything from one Move to Trash back where it was.
+    func putBack(_ removal: Removal) async {
+        guard !isRemoving else { return }
+        isRemoving = true
+        var left: [Removal.Item] = []
+        let byAdmin = removal.items.filter(\.byAdmin)
+        for item in removal.items where !item.byAdmin {
+            do {
+                try await Self.putBack(item, with: services.trash)
+            } catch {
+                left.append(item)
+            }
+        }
+        if !byAdmin.isEmpty {
+            let steps = byAdmin.map { [AdminCommand.putBack(path: $0.trashed, destination: $0.original, owner: $0.owner, group: $0.group)] }
+            do {
+                let results = try await services.admin.run(steps, prompt: String(localized: "Sammy wants to put \(removal.appName)'s files back."))
+                left += zip(byAdmin, results).filter { !$0.1 }.map(\.0)
+            } catch {
+                left += byAdmin
+            }
+        }
+        if let index = removals.firstIndex(where: { $0.id == removal.id }) {
+            if left.isEmpty { removals.remove(at: index) } else { removals[index].items = left }
+            await services.log.save(removals)
+        }
+        if services.isDryRun {
+            let back = Set(removal.items.map(\.original)).subtracting(left.map(\.original))
+            dryRunRemoved.subtract(back)
+        }
+        if !left.isEmpty {
+            errorMessage = String(localized: "\(left.count) items couldn't go back. They may have been emptied from the Trash, or something else is in their place now.")
+        }
+        isRemoving = false
+        await refresh()
+        // Shows the app that came back, with its files.
+        let originals = Set(removal.items.map(\.original))
+        if let app = apps.first(where: { originals.contains($0.url.path) }) {
+            selection = app.id
+        } else {
+            findLeftovers()
+        }
+    }
+
+    /// Only items under the searched folders, or an app bundle, ever go to the administrator.
+    nonisolated static func isSafeToMove(_ item: Leftover, roots: [URL]) -> Bool {
+        let path = item.url.path
+        let components = item.url.pathComponents
+        guard item.url.isFileURL, path.hasPrefix("/"), !components.contains(".."), !components.contains(".") else { return false }
+        // ["/", "Applications", "Alpha.app"]: an app inside a folder, never a folder itself.
+        if item.kind == .app { return item.url.pathExtension == "app" && components.count >= 3 }
+        // Compared with links resolved, so /var and /private/var read the same; the item itself
+        // isn't resolved, so a link never leads the move somewhere else.
+        let folder = item.url.deletingLastPathComponent().resolvingSymlinksInPath().path
+        return roots.contains { (folder + "/").hasPrefix($0.resolvingSymlinksInPath().path + "/") }
+    }
+
+    /// A name in the Trash nothing has yet: "Firefox.app", then "Firefox 2.app", and so on.
+    nonisolated static func trashDestination(for name: String, in folder: URL, taken: inout Set<String>) -> String {
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var candidate = name
+        var number = 2
+        while taken.contains(candidate) || FileManager.default.fileExists(atPath: folder.appendingPathComponent(candidate).path) {
+            candidate = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
+            number += 1
+        }
+        taken.insert(candidate)
+        return folder.appendingPathComponent(candidate).path
+    }
+
+    private nonisolated static func owner(of url: URL) -> (user: Int, group: Int) {
+        let attributes = (try? FileManager.default.attributesOfItem(atPath: url.path)) ?? [:]
+        return ((attributes[.ownerAccountID] as? NSNumber)?.intValue ?? Int(getuid()),
+                (attributes[.groupOwnerAccountID] as? NSNumber)?.intValue ?? Int(getgid()))
+    }
+
+    @concurrent private static func trash(_ url: URL, with trash: any Trashing) async throws -> URL {
+        try trash.trash(url)
+    }
+
+    @concurrent private static func putBack(_ item: Removal.Item, with trash: any Trashing) async throws {
+        try trash.putBack(URL(fileURLWithPath: item.trashed), to: URL(fileURLWithPath: item.original))
+    }
+
+    @concurrent private static func leftovers(of app: AppInfo, apps: [AppInfo], known: [URL: AppIdentity], strictness: Strictness, locations: [LeftoverLocation]) async -> ([Leftover], [URL: AppIdentity]) {
+        var identities = known
+        for other in apps where identities[other.url] == nil {
+            identities[other.url] = AppIdentity.read(other)
+        }
+        let me = identities[app.url] ?? AppIdentity.read(app)
+        let others = apps.compactMap { identities[$0.url] }
+        return (LeftoverFinder.find(for: me, among: others, strictness: strictness, locations: locations), identities)
+    }
+
+    // MARK: Sizes
+
     private func measureMissing() {
         let missing = apps.filter { sizes[$0.url] == nil }.map(\.url)
         guard !missing.isEmpty else { return }
         let previous = measuring
         measuring = Task {
             await previous?.value
-            await measure(missing.filter { sizes[$0] == nil })
+            await measure(missing.filter { sizes[$0] == nil }, into: \.sizes)
         }
     }
 
-    /// Measures a few apps at a time off the main thread, handing sizes over in small batches
-    /// so the grid redraws a handful of times rather than once per app.
-    private func measure(_ urls: [URL]) async {
+    /// Measures a few items at a time off the main thread, handing sizes over in small batches
+    /// so the grid redraws a handful of times rather than once per item.
+    private func measure(_ urls: [URL], into sizes: ReferenceWritableKeyPath<AppsModel, [URL: Int64]>) async {
         await withTaskGroup(of: (URL, Int64).self) { group in
             var queue = urls.makeIterator()
             for _ in 0..<Self.measuredAtOnce {
@@ -153,15 +417,15 @@ final class AppsModel {
             var batch: [URL: Int64] = [:]
             for await (url, size) in group {
                 batch[url] = size
-                if batch.count >= 8 {
-                    sizes.merge(batch) { $1 }
+                if batch.count >= 8, !Task.isCancelled {
+                    self[keyPath: sizes].merge(batch) { $1 }
                     batch.removeAll()
                 }
                 if let next = queue.next() {
                     group.addTask { (next, await Self.size(of: next)) }
                 }
             }
-            sizes.merge(batch) { $1 }
+            if !Task.isCancelled { self[keyPath: sizes].merge(batch) { $1 } }
         }
     }
 

@@ -27,6 +27,11 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case power(PowerSetting, Bool)
     /// Forgets the account that logs in by itself, and the password stored for it.
     case disableAutoLogin
+    /// Moves a file the user can't move into their Trash, handing it to them so emptying the
+    /// Trash needs no password. Never overwrites what's already there.
+    case moveToTrash(path: String, destination: String, user: Int)
+    /// Moves a file back from the Trash and gives it its old owner.
+    case putBack(path: String, destination: String, owner: Int, group: Int)
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -47,6 +52,14 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
         case .disableAutoLogin:
             return [Invocation(arguments: ["/usr/bin/defaults", "delete", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"], mayFail: true),
                     Invocation(arguments: ["/bin/rm", "-f", "/etc/kcpassword"])]
+        case .moveToTrash(let path, let destination, let user):
+            return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
+                    Invocation(arguments: ["/bin/mv", "-n", path, destination]),
+                    Invocation(arguments: ["/usr/sbin/chown", "-R", String(user), destination], mayFail: true)]
+        case .putBack(let path, let destination, let owner, let group):
+            return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
+                    Invocation(arguments: ["/bin/mv", "-n", path, destination]),
+                    Invocation(arguments: ["/usr/sbin/chown", "-R", "\(owner):\(group)", destination], mayFail: true)]
         default:
             return arguments.map { Invocation(arguments: $0) }
         }
@@ -55,7 +68,7 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
-        case .sharingService, .disableAutoLogin:
+        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack:
             return invocations.map(\.arguments)
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }

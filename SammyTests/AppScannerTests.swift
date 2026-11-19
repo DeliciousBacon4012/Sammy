@@ -70,7 +70,105 @@ final class AppsModelTests: XCTestCase {
 
     override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.appendingPathComponent("Library/LaunchAgents").path)
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    private var admin = FakeAdminRunner()
+    private var running = FakeRunningApps()
+
+    /// Fakes for everything that could touch the Mac; the Trash is a folder in the test's folder.
+    private var services: AppsServices {
+        AppsServices(trash: FakeTrash(folder: folder.appendingPathComponent("Trash")), admin: admin, running: running, log: RemovalLog(url: nil), hasFullDiskAccess: false, isDryRun: false)
+    }
+
+    /// Alpha with a cache, a preferences file, and a launch agent in a folder the user can't change.
+    private func makeAlphaWithLeftovers() throws -> AppsModel {
+        try makeApp("Applications/Alpha.app", id: "com.example.alpha", bytes: 1_000)
+        let library = folder.appendingPathComponent("Library")
+        for path in ["Caches/com.example.alpha", "Preferences", "LaunchAgents", "Containers/com.example.alpha"] {
+            try FileManager.default.createDirectory(at: library.appendingPathComponent(path), withIntermediateDirectories: true)
+        }
+        try Data("x".utf8).write(to: library.appendingPathComponent("Preferences/com.example.alpha.plist"))
+        try Data("x".utf8).write(to: library.appendingPathComponent("LaunchAgents/com.example.alpha.agent.plist"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: library.appendingPathComponent("LaunchAgents").path)
+        let locations = LeftoverLocation.standard(home: folder).filter { $0.url.path.hasPrefix(folder.path) }
+        return AppsModel(services: services, roots: [folder.appendingPathComponent("Applications")], locations: locations, defaults: defaults)
+    }
+
+    func testFindsAndMovesLeftoversToTheTrash() async throws {
+        let model = try makeAlphaWithLeftovers()
+        running.running = ["com.example.alpha"]
+        await model.refresh()
+        model.selection = model.apps.first?.id
+        await model.waitForLeftovers()
+
+        XCTAssertEqual(model.leftovers.map(\.url.lastPathComponent), ["Alpha.app", "com.example.alpha.plist", "com.example.alpha", "com.example.alpha", "com.example.alpha.agent.plist"])
+        let container = try XCTUnwrap(model.leftovers.first { $0.kind == .containers })
+        XCTAssertNotNil(model.unavailableReason(container), "Containers need Full Disk Access")
+        XCTAssertFalse(model.chosen.contains(container.url), "So they start unticked")
+        XCTAssertEqual(model.leftovers.filter(\.needsAdmin).map(\.kind), [.launchAgents])
+        XCTAssertTrue(model.selectedIsRunning)
+
+        await model.remove()
+        XCTAssertEqual(running.quitRequests, ["com.example.alpha"], "An open app is quit first")
+        XCTAssertNil(model.errorMessage)
+        XCTAssertTrue(model.apps.isEmpty, "The app moved to the Trash")
+        XCTAssertNil(model.selection)
+        let trash = folder.appendingPathComponent("Trash")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path).sorted(), ["Alpha.app", "com.example.alpha", "com.example.alpha.plist"])
+
+        // The launch agent went to the administrator, as one step, into the Trash.
+        let steps = try XCTUnwrap(admin.calls.first?.steps)
+        guard case .moveToTrash(let path, let destination, let user) = steps.first?.first else { return XCTFail("Expected a move to the Trash") }
+        XCTAssertTrue(path.hasSuffix("LaunchAgents/com.example.alpha.agent.plist"))
+        XCTAssertEqual(destination, trash.appendingPathComponent("com.example.alpha.agent.plist").path)
+        XCTAssertEqual(user, Int(getuid()))
+        XCTAssertEqual(model.removals.first?.items.count, 4)
+
+        // Put Back moves everything back, asking the administrator for the agent.
+        await model.putBack(try XCTUnwrap(model.removals.first))
+        XCTAssertEqual(model.apps.map(\.name), ["Alpha"])
+        XCTAssertEqual(model.selected?.name, "Alpha", "The app that came back is selected")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Library/Preferences/com.example.alpha.plist").path))
+        guard case .putBack = admin.calls.last?.steps.first?.first else { return XCTFail("Expected a put back") }
+        XCTAssertTrue(model.removals.isEmpty)
+    }
+
+    func testCanceledPasswordStillMovesTheRest() async throws {
+        let model = try makeAlphaWithLeftovers()
+        admin.answer = .canceled
+        await model.refresh()
+        model.selection = model.apps.first?.id
+        await model.waitForLeftovers()
+
+        await model.remove()
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertEqual(model.removals.first?.items.count, 3, "Everything but the launch agent moved")
+        XCTAssertFalse(model.removals.first?.items.contains(where: \.byAdmin) ?? true)
+    }
+
+    func testAnAppThatWontQuitIsLeftAlone() async throws {
+        let model = try makeAlphaWithLeftovers()
+        running.running = ["com.example.alpha"]
+        running.quits = false
+        await model.refresh()
+        model.selection = model.apps.first?.id
+        await model.waitForLeftovers()
+
+        await model.remove()
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertTrue(model.removals.isEmpty)
+        XCTAssertEqual(model.apps.count, 1)
+    }
+
+    func testOnlySearchedFoldersGoToTheAdministrator() {
+        let roots = [URL(fileURLWithPath: "/Library/Caches")]
+        XCTAssertTrue(AppsModel.isSafeToMove(Leftover(url: URL(fileURLWithPath: "/Library/Caches/com.example.app"), kind: .caches), roots: roots))
+        XCTAssertFalse(AppsModel.isSafeToMove(Leftover(url: URL(fileURLWithPath: "/Library/Caches/../Keychains/x"), kind: .caches), roots: roots))
+        XCTAssertFalse(AppsModel.isSafeToMove(Leftover(url: URL(fileURLWithPath: "/Library/Keychains/x"), kind: .caches), roots: roots))
+        XCTAssertFalse(AppsModel.isSafeToMove(Leftover(url: URL(fileURLWithPath: "/Applications"), kind: .app), roots: roots))
+        XCTAssertTrue(AppsModel.isSafeToMove(Leftover(url: URL(fileURLWithPath: "/Applications/Alpha.app"), kind: .app), roots: roots))
     }
 
     @discardableResult
@@ -88,7 +186,7 @@ final class AppsModelTests: XCTestCase {
         let apps = folder.appendingPathComponent("Applications")
         try makeApp("Applications/Alpha.app", id: "com.example.alpha", bytes: 1_000)
         try makeApp("Applications/Beta.app", id: "org.sample.beta", bytes: 3_000_000)
-        let model = AppsModel(roots: [apps], defaults: defaults)
+        let model = AppsModel(services: services, roots: [apps], locations: [], defaults: defaults)
         await model.refresh()
         await model.waitForSizes()
 
@@ -99,14 +197,14 @@ final class AppsModelTests: XCTestCase {
         model.searchText = "sample"
         XCTAssertEqual(model.shown.map(\.name), ["Beta"], "Search covers bundle IDs")
 
-        XCTAssertEqual(AppsModel(roots: [apps], defaults: defaults).sort, .size, "Sort is kept between launches")
+        XCTAssertEqual(AppsModel(services: services, roots: [apps], locations: [], defaults: defaults).sort, .size, "Sort is kept between launches")
     }
 
     func testDroppingAnAppFromElsewhereListsAndSelectsIt() async throws {
         let apps = folder.appendingPathComponent("Applications")
         try makeApp("Applications/Alpha.app", id: "com.example.alpha", bytes: 1_000)
         let downloaded = try makeApp("Downloads/Gamma.app", id: "com.example.gamma", bytes: 1_000)
-        let model = AppsModel(roots: [apps], defaults: defaults)
+        let model = AppsModel(services: services, roots: [apps], locations: [], defaults: defaults)
         await model.refresh()
 
         XCTAssertFalse(model.open([folder.appendingPathComponent("notes.txt")]))
