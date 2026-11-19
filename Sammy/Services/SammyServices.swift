@@ -8,6 +8,7 @@ nonisolated struct SammyServices: Sendable {
     var history: HistoryFile
     var relauncher: any AppRelaunching
     var admin: any AdminRunning
+    var restarter: any MacRestarting
     var isDryRun: Bool
 
     static func live(dryRun: Bool) -> SammyServices {
@@ -20,6 +21,7 @@ nonisolated struct SammyServices: Sendable {
             history: dryRun ? HistoryFile(url: nil) : .live(),
             relauncher: SystemRelauncher(commands: commands, isDryRun: dryRun),
             admin: dryRun ? DryRunAdminRunner() : PasswordPromptRunner(),
+            restarter: dryRun ? DryRunRestarter() : LoginWindowRestarter(),
             isDryRun: dryRun
         )
     }

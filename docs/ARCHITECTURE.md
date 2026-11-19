@@ -44,7 +44,7 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 
 ## Admin changes
 
-`SettingsApplier.support(for:)` sorts each setting: changed directly, changed as an admin (system preferences files and the firewall, stealth mode, wake for network, SSH, the startup chime, software updates, analytics, the computer name, and deleting Apple apps), or later (the restart queue and the login password).
+`SettingsApplier.support(for:)` sorts each setting: changed directly, changed as an admin (system preferences files and the firewall, stealth mode, wake for network, SSH, the startup chime, software updates, analytics, the computer name, Gatekeeper, Wi-Fi DNS, and deleting Apple apps), or later (the login password).
 
 - Flipping an admin setting stages it in `SettingsModel.pendingAdmin`; the row shows it as Pending and a bar offers Discard and Apply Changes.
 - `adminPlan(for:to:)` turns each into `AdminCommand`s, plain data for a fixed program with checked arguments, and reads the state it replaces first, so the history can undo it (deleting an app can't be undone).
@@ -52,8 +52,11 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 - Undoing an admin change, or Undo All with admin changes in it, runs the saved inverse commands after one password.
 - In a dry run, `DryRunAdminRunner` logs the prompt and script instead of running them.
 
+## The restart queue
+
+Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flipped: they join `SettingsModel.restartQueue`, the row shows Waits for Restart, the Dock icon shows the count, and a bar offers Restart and Apply. After a confirmation that names them, `restartAndApply` runs the admin ones after one password, applies the rest, and asks `LoginWindowRestarter` to restart: an Apple event (`kAERestart`) to loginwindow, the same as the Apple menu's Restart, so apps can save or stop it. A refused password or any failed change means no restart; if macOS doesn't take the request, Sammy says to restart from the Apple menu. The Apple Events entitlement and `NSAppleEventsUsageDescription` let a hardened app send it. In a dry run, `DryRunRestarter` only logs.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.
 
-- **Restart queue:** settings that can break things are held, then applied together right before the Mac restarts.

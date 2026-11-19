@@ -20,6 +20,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Admin changes:** admin settings wait as Pending, then apply together after one administrator password, with undo (which asks again). `AdminTests` covers the commands, quoting (a typed name can't break out of its argument), reading back each line's result, the local network name, and every plan's undo; `SettingsModelTests` covers pending, one password per batch, Cancel, a partial failure, and Undo All with admin changes. Checked live only in a dry run: three staged changes showed as Pending with the bar, applying logged one prompt and the script for all three, and the owner's real firewall, Guest user, and computer name never changed. The real password dialog hasn't been seen: it's for the owner, from Xcode. The dialog's title names osascript, which runs it; the prompt text says it's Sammy.
 
+- **The restart queue:** Gatekeeper, DNS (with typed custom servers), Wi-Fi login pages, Bonjour, and the download warning wait as Waits for Restart, with a bar and a Dock badge; Restart and Apply applies them (one password for the admin ones) and asks macOS to restart. `SettingsModelTests` covers queuing, one password and one restart, Cancel (no restart, nothing changed), a failed change (no restart), and a refused restart. Checked live only in a dry run: three queued changes, the log showed one prompt for the two admin ones, the direct one, and "would restart the Mac", and the owner's real Gatekeeper, DNS, download warning, and Bonjour values and boot time didn't change. A real restart hasn't been tried; macOS may ask once whether Sammy can control loginwindow.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

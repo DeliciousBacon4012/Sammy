@@ -49,7 +49,7 @@ final class SettingsApplierTests: XCTestCase {
     /// Admin settings go through the admin batch, never straight through; the restart queue and
     /// the login password come later.
     func testOnlyDirectSettingsApplyDirectly() {
-        for id in ["security.guestUser", "security.firewall", "network.bonjour", "network.dns", "security.downloadWarning", "privacy.lockImmediately", "appleApps.deletePages"] {
+        for id in ["security.guestUser", "security.firewall", "network.bonjour", "network.dns", "privacy.lockImmediately", "appleApps.deletePages"] {
             XCTAssertFalse(SettingsApplier.supports(setting(id)), id)
             XCTAssertThrowsError(try applier.apply(setting(id), to: .bool(false)), id)
         }

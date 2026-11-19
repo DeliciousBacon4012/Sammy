@@ -27,6 +27,7 @@ final class SettingsModelTests: XCTestCase {
 
     private var admin = FakeAdminRunner()
     private var commands = FakeCommands()
+    private var restarter = FakeRestarter()
 
     private func makeModel() -> SettingsModel {
         let files = FakeFiles()
@@ -36,6 +37,7 @@ final class SettingsModelTests: XCTestCase {
             history: HistoryFile(url: nil),
             relauncher: FakeRelauncher(),
             admin: admin,
+            restarter: restarter,
             isDryRun: false
         )
         return SettingsModel(services: services, defaults: defaults)
@@ -150,7 +152,7 @@ final class SettingsModelTests: XCTestCase {
         await model.refresh()
         XCTAssertNil(model.blocker(for: Catalog.setting("dock.autohide")!))
         XCTAssertNil(model.blocker(for: Catalog.setting("security.guestUser")!), "Admin settings can be changed now")
-        XCTAssertNotNil(model.blocker(for: Catalog.setting("network.bonjour")!), "Waits for the restart queue")
+        XCTAssertNil(model.blocker(for: Catalog.setting("network.bonjour")!), "Goes to the restart queue")
         XCTAssertNotNil(model.blocker(for: Catalog.setting("privacy.lockImmediately")!), "Needs the login password")
     }
 
@@ -215,6 +217,65 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(model.history.map(\.settingID), ["security.guestUser"])
         XCTAssertEqual(model.pendingAdmin.map(\.settingID), ["security.firewall"])
         XCTAssertEqual(model.errorMessage, "Couldn't change: Firewall.")
+    }
+
+    // MARK: The restart queue
+
+    /// Settings that can break things wait for a restart, whether or not they need a password.
+    func testRiskySettingsWaitForRestart() async {
+        await model.refresh()
+        await model.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        XCTAssertEqual(model.restartQueue.map(\.settingID), ["network.bonjour", "security.downloadWarning"])
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+        XCTAssertNil(preferences["com.apple.LaunchServices", "LSQuarantine"], "Nothing changed yet")
+        XCTAssertTrue(admin.calls.isEmpty)
+    }
+
+    func testRestartAndApplyChangesThenRestartsOnce() async {
+        await model.refresh()
+        await model.change(Catalog.setting("network.captivePortal")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+
+        XCTAssertEqual(admin.calls.count, 1)
+        XCTAssertEqual(admin.calls[0].prompt, "Sammy needs an administrator password to change “Pop up Wi-Fi login pages” and restart.")
+        XCTAssertEqual(preferences["com.apple.LaunchServices", "LSQuarantine"], .bool(false))
+        XCTAssertEqual(restarter.restarts, 1)
+        XCTAssertTrue(model.restartQueue.isEmpty)
+        XCTAssertEqual(Set(model.history.map(\.settingID)), ["network.captivePortal", "security.downloadWarning"])
+    }
+
+    /// Cancel at the password: nothing changes and the Mac doesn't restart.
+    func testCancelMeansNoRestart() async {
+        await model.refresh()
+        admin.answer = .canceled
+        await model.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+        XCTAssertEqual(restarter.restarts, 0)
+        XCTAssertEqual(model.restartQueue.count, 2)
+        XCTAssertNil(preferences["com.apple.LaunchServices", "LSQuarantine"])
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    func testAFailedChangeMeansNoRestart() async {
+        await model.refresh()
+        admin.answer = .results([false])
+        await model.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+        XCTAssertEqual(restarter.restarts, 0)
+        XCTAssertEqual(model.restartQueue.map(\.settingID), ["network.bonjour"])
+        XCTAssertEqual(model.errorMessage, "Couldn't change: Announce this Mac with Bonjour. Sammy didn't restart the Mac.")
+    }
+
+    func testRefusedRestartSaysToRestartByHand() async {
+        await model.refresh()
+        restarter.accepts = false
+        await model.change(Catalog.setting("security.downloadWarning")!, to: .bool(false), undoManager: nil)
+        await model.restartAndApply(undoManager: nil)
+        XCTAssertEqual(preferences["com.apple.LaunchServices", "LSQuarantine"], .bool(false))
+        XCTAssertEqual(model.errorMessage, "The changes are made. Restart your Mac from the Apple menu to finish.")
     }
 
     /// Undo All puts back direct and admin changes, with one password for the admin ones.

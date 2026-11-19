@@ -10,6 +10,8 @@ struct SettingRow: View {
     let blocker: String?
     /// An admin change waiting for the administrator password.
     let pending: SettingsModel.PendingChange?
+    /// A change waiting in the restart queue.
+    let queued: SettingsModel.PendingChange?
     /// Changes the setting: a value in the control's stored form, or nil for an action.
     let change: (Value?) -> Void
 
@@ -19,13 +21,11 @@ struct SettingRow: View {
                 HStack(spacing: 6) {
                     Text(setting.title)
                         .font(.body.weight(.medium))
-                    if pending != nil {
-                        Text("Pending")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.blue)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(.blue.opacity(0.14), in: .capsule)
+                    if queued != nil {
+                        StateBadge(title: "Waits for Restart", color: .purple)
+                            .help("Applies right before the Mac restarts. Use Restart and Apply at the bottom.")
+                    } else if pending != nil {
+                        StateBadge(title: "Pending", color: .blue)
                             .help("Waits for an administrator password. Apply it from the bar at the bottom.")
                     } else if isChanged {
                         Circle()
@@ -50,7 +50,11 @@ struct SettingRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(pending != nil ? Text("Pending, waiting for an administrator password") : isChanged ? Text("Changed from the macOS default") : Text(""))
+            .accessibilityValue(
+                queued != nil ? Text("Waiting for a restart")
+                    : pending != nil ? Text("Pending, waiting for an administrator password")
+                    : isChanged ? Text("Changed from the macOS default") : Text("")
+            )
 
             VStack(alignment: .trailing, spacing: Design.spacingXS) {
                 SettingControl(setting: setting, reading: shownReading, blocker: blocker, change: change)
@@ -66,14 +70,29 @@ struct SettingRow: View {
 
     /// What the control shows: a pending change as if it were made.
     private var shownReading: Reading? {
-        guard let pending else { return reading }
-        return pending.value.map { .value($0, isDefault: false) } ?? .action(done: true)
+        guard let held = queued ?? pending else { return reading }
+        return held.value.map { .value($0, isDefault: false) } ?? .action(done: true)
     }
 
     /// Sammy's suggestion, when the Mac isn't set that way.
     private var suggestion: String? {
         guard case .value(let value, _) = shownReading, let suggested = setting.suggested, !value.matches(suggested) else { return nil }
         return ValueLabel.text(suggested, for: setting)
+    }
+}
+
+/// A short state beside the title: Pending or Waits for Restart.
+private struct StateBadge: View {
+    let title: LocalizedStringKey
+    let color: Color
+
+    var body: some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.14), in: .capsule)
     }
 }
 
@@ -137,6 +156,11 @@ private struct SettingControl: View {
     let change: (Value?) -> Void
 
     @State private var confirmsAction = false
+    @State private var typesCustom = false
+    @State private var customText = ""
+
+    /// The menu item that opens the field for typing your own value.
+    private static let customTag = Value.string("sammy.custom")
 
     var body: some View {
         Group {
@@ -182,17 +206,34 @@ private struct SettingControl: View {
             ))
             .toggleStyle(.switch)
             .labelsHidden()
-        case .choice(let choices, _):
-            Picker(setting.title, selection: Binding(get: { value }, set: { change($0) })) {
+        case .choice(let choices, let allowsOther):
+            Picker(setting.title, selection: Binding(get: { value }, set: { picked in
+                if picked == Self.customTag {
+                    customText = ValueLabel.text(value, for: setting)
+                    typesCustom = true
+                } else {
+                    change(picked)
+                }
+            })) {
                 ForEach(choices, id: \.value) { choice in
                     Text(choice.label).tag(choice.value)
                 }
                 if !choices.contains(where: { $0.value.matches(value) }) {
                     Text(ValueLabel.text(value, for: setting)).tag(value)
                 }
+                if allowsOther {
+                    Divider()
+                    Text("Custom…").tag(Self.customTag)
+                }
             }
             .labelsHidden()
             .fixedSize()
+            .popover(isPresented: $typesCustom, arrowEdge: .bottom) {
+                CustomAddresses(text: $customText) { addresses in
+                    typesCustom = false
+                    change(.strings(addresses))
+                }
+            }
         case .number(let range, let step, let unit):
             NumberControl(title: setting.title, value: value.number ?? 0, range: range, step: step, unit: unit) { change(.double($0)) }
         case .text(let kind):
@@ -276,5 +317,38 @@ private struct TextControl: View {
         panel.prompt = String(localized: "Choose")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         commit(url.path)
+    }
+}
+
+/// Type your own DNS servers, separated by spaces.
+private struct CustomAddresses: View {
+    @Binding var text: String
+    let commit: ([String]) -> Void
+
+    private var addresses: [String]? {
+        AdminCommand.dnsAddresses(from: text).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Design.spacingS) {
+            Text("DNS Servers")
+                .font(.headline)
+            TextField("9.9.9.9 149.112.112.112", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 260)
+                .onSubmit { if let addresses { commit(addresses) } }
+            Text(addresses == nil && !text.isEmpty ? "Use IPv4 or IPv6 addresses, separated by spaces." : "Separate addresses with spaces.")
+                .font(.caption)
+                .foregroundStyle(addresses == nil && !text.isEmpty ? .red : .secondary)
+            HStack {
+                Spacer()
+                Button("Set") { if let addresses { commit(addresses) } }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(addresses == nil)
+            }
+        }
+        .padding(Design.spacingL)
+        .capsuleControls()
     }
 }

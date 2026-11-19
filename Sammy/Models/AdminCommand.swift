@@ -14,6 +14,10 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The name people see, and the name on the local network (letters, digits, hyphens).
     case computerName(String, localHostName: String)
     case deleteApp(AppleApp)
+    /// Gatekeeper's check of apps before they open.
+    case gatekeeper(Bool)
+    /// Wi-Fi's DNS servers; empty goes back to the router's.
+    case wifiDNS([String])
 
     /// The program and its arguments. Paths and values come from the catalog or are checked first.
     var arguments: [[String]] {
@@ -35,7 +39,25 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [[Tool.scutil.rawValue, "--set", "ComputerName", name], [Tool.scutil.rawValue, "--set", "LocalHostName", localHostName]]
         case .deleteApp(let app):
             return [["/bin/rm", "-rf"] + app.paths]
+        case .gatekeeper(let on):
+            return [[Tool.spctl.rawValue, on ? "--master-enable" : "--master-disable"]]
+        case .wifiDNS(let servers):
+            return [[Tool.networksetup.rawValue, "-setdnsservers", "Wi-Fi"] + (servers.isEmpty ? ["Empty"] : servers)]
         }
+    }
+
+    /// DNS addresses from what someone typed: IPv4 or IPv6, separated by spaces or commas.
+    /// Nil when any of it isn't an address.
+    static func dnsAddresses(from text: String) -> [String]? {
+        let parts = text.split(whereSeparator: { $0 == " " || $0 == "," || $0.isNewline }).map(String.init)
+        guard parts.allSatisfy(isAddress) else { return nil }
+        return parts
+    }
+
+    static func isAddress(_ text: String) -> Bool {
+        var v4 = in_addr()
+        var v6 = in6_addr()
+        return inet_pton(AF_INET, text, &v4) == 1 || inet_pton(AF_INET6, text, &v6) == 1
     }
 
     private static func typed(_ value: Value) -> [String] {

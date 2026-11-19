@@ -65,9 +65,10 @@ final class AdminTests: XCTestCase {
         XCTAssertEqual(SettingsApplier.support(for: setting("security.guestUser")), .admin)
         XCTAssertEqual(SettingsApplier.support(for: setting("security.firewall")), .admin)
         XCTAssertEqual(SettingsApplier.support(for: setting("appleApps.deleteGarageBand")), .admin)
-        XCTAssertEqual(SettingsApplier.support(for: setting("network.dns")), .later, "Waits for the restart queue")
+        XCTAssertEqual(SettingsApplier.support(for: setting("network.dns")), .admin)
+        XCTAssertEqual(SettingsApplier.support(for: setting("security.downloadWarning")), .direct, "Waits for a restart, but needs no password")
         XCTAssertEqual(SettingsApplier.support(for: setting("privacy.lockImmediately")), .later, "Needs the login password")
-        for setting in Catalog.all where setting.needsAdmin && !setting.waitsForRestart {
+        for setting in Catalog.all where setting.needsAdmin {
             XCTAssertEqual(SettingsApplier.support(for: setting), .admin, setting.id)
         }
     }
@@ -110,6 +111,35 @@ final class AdminTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? ApplyError, .invalidValue)
         }
+    }
+
+    func testGatekeeperAndDNS() async throws {
+        XCTAssertEqual(AdminCommand.gatekeeper(false).arguments, [["/usr/sbin/spctl", "--master-disable"]])
+        XCTAssertEqual(AdminCommand.wifiDNS([]).arguments, [["/usr/sbin/networksetup", "-setdnsservers", "Wi-Fi", "Empty"]])
+        XCTAssertEqual(AdminCommand.wifiDNS(["9.9.9.9", "2620:fe::fe"]).arguments, [["/usr/sbin/networksetup", "-setdnsservers", "Wi-Fi", "9.9.9.9", "2620:fe::fe"]])
+
+        commands.set(.spctl, ["--status"], "assessments enabled")
+        let gatekeeper = try await applier.adminPlan(for: setting("security.gatekeeper"), to: .bool(false))
+        XCTAssertEqual(gatekeeper.commands, [.gatekeeper(false)])
+        XCTAssertEqual(gatekeeper.undo, [.gatekeeper(true)])
+
+        commands.set(.networksetup, ["-getdnsservers", "Wi-Fi"], "There aren't any DNS Servers set on Wi-Fi.")
+        let dns = try await applier.adminPlan(for: setting("network.dns"), to: .strings(["1.1.1.1", "1.0.0.1"]))
+        XCTAssertEqual(dns.commands, [.wifiDNS(["1.1.1.1", "1.0.0.1"])])
+        XCTAssertEqual(dns.undo, [.wifiDNS([])], "Back to the router's")
+        do {
+            _ = try await applier.adminPlan(for: setting("network.dns"), to: .strings(["1.1.1.1; reboot"]))
+            XCTFail("Only addresses are allowed")
+        } catch {
+            XCTAssertEqual(error as? ApplyError, .invalidValue)
+        }
+    }
+
+    func testTypedDNSAddresses() {
+        XCTAssertEqual(AdminCommand.dnsAddresses(from: "9.9.9.9 149.112.112.112"), ["9.9.9.9", "149.112.112.112"])
+        XCTAssertEqual(AdminCommand.dnsAddresses(from: "1.1.1.1, 2606:4700:4700::1111"), ["1.1.1.1", "2606:4700:4700::1111"])
+        XCTAssertNil(AdminCommand.dnsAddresses(from: "dns.quad9.net"))
+        XCTAssertNil(AdminCommand.dnsAddresses(from: "300.1.1.1"))
     }
 
     func testDeletingAnAppHasNoUndo() async throws {

@@ -39,6 +39,8 @@ final class SettingsModel {
     private(set) var appsToReopen: [RelaunchedApp] = []
     /// Admin changes waiting for the administrator password, in the order they were made.
     private(set) var pendingAdmin: [PendingChange] = []
+    /// Changes that can break things, waiting to be applied right before a restart.
+    private(set) var restartQueue: [PendingChange] = []
     private(set) var isApplyingAdmin = false
     var errorMessage: String?
     let isDryRun: Bool
@@ -102,9 +104,6 @@ final class SettingsModel {
         if setting.needs.contains(.fullDiskAccess), !services.reader.hasFullDiskAccess {
             return String(localized: "Sammy needs Full Disk Access to change this.")
         }
-        if setting.waitsForRestart {
-            return String(localized: "Waits for a restart to apply. The restart queue isn't built yet.")
-        }
         if setting.needs.contains(.loginPassword) {
             return String(localized: "Needs your login password, which Sammy doesn't ask for yet.")
         }
@@ -120,23 +119,32 @@ final class SettingsModel {
     /// in the control's stored form, or nil for an action.
     func change(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async {
         guard blocker(for: setting) == nil else { return }
-        if SettingsApplier.support(for: setting) == .admin {
-            stage(setting, value)
+        if setting.waitsForRestart {
+            Self.hold(setting, value, in: &restartQueue, current: readings[setting.id])
             return
         }
-        let applier = services.applier
+        if SettingsApplier.support(for: setting) == .admin {
+            Self.hold(setting, value, in: &pendingAdmin, current: readings[setting.id])
+            return
+        }
         do {
-            let restores = try await Task.detached { try applier.apply(setting, to: value) }.value
-            let entry = HistoryEntry(settingID: setting.id, value: value, summary: Self.summary(of: value, for: setting), restores: restores)
-            history.append(entry)
+            try await applyDirectly(setting, to: value, undoManager: undoManager)
             await services.history.save(history)
-            registerUndo(of: entry, setting: setting, undoManager: undoManager)
-            await reread(setting)
-            scheduleRelaunch(setting.relaunches)
         } catch {
             Log.apply.error("Couldn't change \(setting.id, privacy: .public): \(error.logCode, privacy: .public)")
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Changes a setting that needs no password, and records it. The caller saves the history.
+    private func applyDirectly(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async throws {
+        let applier = services.applier
+        let restores = try await Task.detached { try applier.apply(setting, to: value) }.value
+        let entry = HistoryEntry(settingID: setting.id, value: value, summary: Self.summary(of: value, for: setting), restores: restores)
+        history.append(entry)
+        registerUndo(of: entry, setting: setting, undoManager: undoManager)
+        await reread(setting)
+        scheduleRelaunch(setting.relaunches)
     }
 
     /// Puts back what a change overwrote. Only a setting's latest change can be undone; an admin
@@ -226,15 +234,23 @@ final class SettingsModel {
         pendingAdmin.first { $0.settingID == setting.id }
     }
 
-    /// Holds an admin change until Apply. Setting it back to what the Mac has drops it.
-    private func stage(_ setting: Setting, _ value: Value?) {
-        pendingAdmin.removeAll { $0.settingID == setting.id }
-        if let value, let current = readings[setting.id]?.value, current.matches(value) { return }
-        pendingAdmin.append(PendingChange(settingID: setting.id, value: value))
+    func queued(for setting: Setting) -> PendingChange? {
+        restartQueue.first { $0.settingID == setting.id }
+    }
+
+    /// Holds a change for later. Setting it back to what the Mac has drops it.
+    private static func hold(_ setting: Setting, _ value: Value?, in list: inout [PendingChange], current: Reading?) {
+        list.removeAll { $0.settingID == setting.id }
+        if let value, let current = current?.value, current.matches(value) { return }
+        list.append(PendingChange(settingID: setting.id, value: value))
     }
 
     func discardPending() {
         pendingAdmin = []
+    }
+
+    func discardRestartQueue() {
+        restartQueue = []
     }
 
     /// Applies every pending admin change after one administrator password, and records how to
@@ -243,10 +259,69 @@ final class SettingsModel {
         guard !pendingAdmin.isEmpty, !isApplyingAdmin else { return }
         isApplyingAdmin = true
         defer { isApplyingAdmin = false }
+        guard let result = await runAdmin(pendingAdmin, undoManager: undoManager, prompt: { count, title in
+            count == 1
+                ? String(localized: "Sammy needs an administrator password to change “\(title)”.")
+                : String(localized: "Sammy needs an administrator password to change \(count) settings.")
+        }) else { return }
+        pendingAdmin.removeAll { result.worked.contains($0.settingID) }
+        await services.history.save(history)
+        if !result.failed.isEmpty {
+            errorMessage = String(localized: "Couldn't change: \(result.failed.joined(separator: ", ")).")
+        }
+    }
 
+    /// Applies the restart queue, then restarts the Mac so everything starts fresh with it. The
+    /// admin ones share one password. If the password is refused or anything fails, the Mac
+    /// doesn't restart.
+    func restartAndApply(undoManager: UndoManager?) async {
+        guard !restartQueue.isEmpty, !isApplyingAdmin else { return }
+        isApplyingAdmin = true
+        defer { isApplyingAdmin = false }
+        var failed: [String] = []
+
+        let admin = restartQueue.filter { change in setting(change.settingID).map { SettingsApplier.support(for: $0) == .admin } ?? false }
+        if !admin.isEmpty {
+            guard let result = await runAdmin(admin, undoManager: undoManager, prompt: { count, title in
+                count == 1
+                    ? String(localized: "Sammy needs an administrator password to change “\(title)” and restart.")
+                    : String(localized: "Sammy needs an administrator password to change \(count) settings and restart.")
+            }) else { return }
+            restartQueue.removeAll { result.worked.contains($0.settingID) }
+            failed += result.failed
+        }
+        for change in restartQueue {
+            guard let setting = setting(change.settingID), SettingsApplier.support(for: setting) == .direct else { continue }
+            do {
+                try await applyDirectly(setting, to: change.value, undoManager: undoManager)
+                restartQueue.removeAll { $0.settingID == change.settingID }
+            } catch {
+                failed.append(setting.title)
+            }
+        }
+        await services.history.save(history)
+
+        guard failed.isEmpty else {
+            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")). Sammy didn't restart the Mac.")
+            return
+        }
+        if await !services.restarter.restart() {
+            errorMessage = String(localized: "The changes are made. Restart your Mac from the Apple menu to finish.")
+        }
+    }
+
+    private func setting(_ id: String) -> Setting? {
+        catalog.first { $0.id == id }
+    }
+
+    /// Runs admin changes after one password and records each that worked. Nil when the password
+    /// was refused or the batch couldn't run, with nothing changed.
+    private func runAdmin(
+        _ changes: [PendingChange], undoManager: UndoManager?, prompt: (Int, String) -> String
+    ) async -> (worked: Set<String>, failed: [String])? {
         var plans: [(change: PendingChange, setting: Setting, commands: [AdminCommand], undo: [AdminCommand])] = []
         var failed: [String] = []
-        for change in pendingAdmin {
+        for change in changes {
             guard let setting = catalog.first(where: { $0.id == change.settingID }) else { continue }
             do {
                 let plan = try await services.applier.adminPlan(for: setting, to: change.value)
@@ -255,30 +330,25 @@ final class SettingsModel {
                 failed.append(setting.title)
             }
         }
-        guard !plans.isEmpty else {
-            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")).")
-            return
-        }
+        guard !plans.isEmpty else { return ([], failed) }
 
-        let prompt = plans.count == 1
-            ? String(localized: "Sammy needs an administrator password to change “\(plans[0].setting.title)”.")
-            : String(localized: "Sammy needs an administrator password to change \(plans.count) settings.")
         let results: [Bool]
         do {
-            results = try await services.admin.run(plans.map(\.commands), prompt: prompt)
+            results = try await services.admin.run(plans.map(\.commands), prompt: prompt(plans.count, plans[0].setting.title))
         } catch AdminError.canceled {
-            return
+            return nil
         } catch {
             errorMessage = error.localizedDescription
-            return
+            return nil
         }
 
-        for (plan, worked) in zip(plans, results) {
-            guard worked else {
+        var worked: Set<String> = []
+        for (plan, didWork) in zip(plans, results) {
+            guard didWork else {
                 failed.append(plan.setting.title)
                 continue
             }
-            pendingAdmin.removeAll { $0.settingID == plan.change.settingID }
+            worked.insert(plan.change.settingID)
             let entry = HistoryEntry(
                 settingID: plan.setting.id, value: plan.change.value,
                 summary: Self.summary(of: plan.change.value, for: plan.setting),
@@ -290,10 +360,7 @@ final class SettingsModel {
             readings[plan.setting.id] = plan.change.value.map { .value($0, isDefault: plan.setting.macDefault?.matches($0) ?? false) } ?? .action(done: true)
             if !isDryRun { await reread(plan.setting) }
         }
-        await services.history.save(history)
-        if !failed.isEmpty {
-            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")).")
-        }
+        return (worked, failed)
     }
 
     private static func adminCommands(in entry: HistoryEntry) -> [AdminCommand] {

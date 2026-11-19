@@ -16,12 +16,13 @@ nonisolated struct SettingsApplier: Sendable {
         case direct
         /// Changed in a batch, after an administrator password.
         case admin
-        /// Not yet: the restart queue or the login password.
+        /// Not yet: the login password.
         case later
     }
 
+    /// How a setting is changed. Whether it waits for a restart is separate: `waitsForRestart`.
     static func support(for setting: Setting) -> Support {
-        if setting.waitsForRestart || setting.needs.contains(.loginPassword) { return .later }
+        if setting.needs.contains(.loginPassword) { return .later }
         switch setting.storage {
         case .preference(let key):
             return key.scope == .system ? .admin : .direct
@@ -115,6 +116,15 @@ nonisolated struct SettingsApplier: Sendable {
                 return ([.computerName(name, localHostName: local)], [.computerName(oldName, localHostName: oldLocal)])
             case .deleteApp(let app):
                 return ([.deleteApp(app)], [])
+            case .gatekeeper:
+                let was = await state(.spctl, ["--status"], SettingsReader.gatekeeperIsOn)
+                return ([.gatekeeper(on)], [.gatekeeper(was)])
+            case .wifiDNS:
+                guard case .strings(let servers)? = value, servers.allSatisfy(AdminCommand.isAddress) else { throw ApplyError.invalidValue }
+                guard let output = await commands.run(.networksetup, ["-getdnsservers", "Wi-Fi"]),
+                      let current = SettingsReader.dnsServers(output)
+                else { throw ApplyError.couldNotWrite("Wi-Fi") }
+                return ([.wifiDNS(servers)], [.wifiDNS(current)])
             default:
                 throw ApplyError.notSupportedYet
             }
@@ -260,12 +270,11 @@ nonisolated struct SettingsApplier: Sendable {
 }
 
 nonisolated extension Recipe {
-    /// Recipes Sammy runs as root after an administrator password. Gatekeeper and DNS need one
-    /// too, but they wait for the restart queue.
+    /// Recipes Sammy runs as root after an administrator password.
     var adminRecipe: Bool {
         switch self {
         case .firewall, .stealthMode, .wakeForNetwork, .remoteLogin, .startupChime, .autoSecurityUpdates,
-             .shareAnalytics, .computerName, .deleteApp:
+             .shareAnalytics, .computerName, .deleteApp, .gatekeeper, .wifiDNS:
             true
         default:
             false

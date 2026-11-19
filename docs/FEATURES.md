@@ -15,7 +15,7 @@
 - [~] The settings list window, with the Filter menu and search (shows values; changing them is next)
 - [~] Apply right away, with undo (settings without admin or a restart)
 - [~] Admin changes through one macOS password prompt
-- [ ] The restart queue for settings that can break things
+- [~] The restart queue for settings that can break things
 - [ ] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
 - [ ] Save my setup as a profile and load it on a fresh Mac
 - [ ] Research more settings: telemetry, Spotlight and Siri data, more hidden Dock and Finder tweaks
@@ -46,7 +46,7 @@
 ## Applying
 
 - [~] Most settings apply the moment I flip them, and restart the Dock, Finder, or menu bar when needed
-- [ ] Settings that can break things wait in a restart queue; Restart and Apply applies them and restarts the Mac so everything comes up fresh
+- [~] Settings that can break things wait in a restart queue; Restart and Apply applies them and restarts the Mac so everything comes up fresh
 - [~] Settings that only work after logging out say so (an icon on the row)
 - [~] Undo any change, one at a time or all of them, even after quitting Sammy
 - [~] Admin changes ask once, in the standard macOS password dialog, for the admin account's name and password (I use a Standard account)

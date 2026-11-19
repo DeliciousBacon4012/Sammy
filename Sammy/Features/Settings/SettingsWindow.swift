@@ -16,13 +16,20 @@ struct SettingsWindow: View {
                 SettingsList(model: model)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !model.pendingAdmin.isEmpty {
-                    PendingBar(model: model)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                VStack(spacing: 0) {
+                    if !model.pendingAdmin.isEmpty {
+                        PendingBar(model: model)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if !model.restartQueue.isEmpty {
+                        RestartBar(model: model)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
             }
             .animation(.panel, value: model.appsToReopen)
             .animation(.panel, value: model.pendingAdmin)
+            .animation(.panel, value: model.restartQueue)
         }
         .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") { model.errorMessage = nil }
@@ -55,6 +62,10 @@ struct SettingsWindow: View {
             }
         }
         .task { await model.refresh() }
+        // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
+        .onChange(of: model.restartQueue.count, initial: true) { _, count in
+            NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
+        }
         // Settings may have changed in System Settings or Terminal while Sammy was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refresh() }
@@ -108,7 +119,8 @@ private struct SettingsList: View {
                                 reading: model.reading(of: setting),
                                 isChanged: model.isChanged(setting),
                                 blocker: model.blocker(for: setting),
-                                pending: model.pending(for: setting)
+                                pending: model.pending(for: setting),
+                                queued: model.queued(for: setting)
                             ) { value in
                                 Task { await model.change(setting, to: value, undoManager: undoManager) }
                             }
@@ -314,5 +326,47 @@ private struct PendingBar: View {
         .padding(.vertical, Design.spacingM)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+    }
+}
+
+/// Changes that can break things wait here, then apply right before the Mac restarts.
+private struct RestartBar: View {
+    let model: SettingsModel
+    @Environment(\.undoManager) private var undoManager
+    @State private var confirms = false
+
+    var body: some View {
+        HStack(spacing: Design.spacingM) {
+            Label {
+                Text(model.restartQueue.count == 1
+                    ? "1 change waits for a restart."
+                    : "\(model.restartQueue.count) changes wait for a restart.")
+            } icon: {
+                Image(systemName: "restart.circle")
+            }
+            Spacer()
+            Button("Discard") { model.discardRestartQueue() }
+                .disabled(model.isApplyingAdmin)
+            Button("Restart and Apply…") { confirms = true }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.isApplyingAdmin)
+                .confirmationDialog("Restart your Mac now?", isPresented: $confirms) {
+                    Button("Restart and Apply") {
+                        Task { await model.restartAndApply(undoManager: undoManager) }
+                    }
+                } message: {
+                    Text("Sammy changes \(titles), then restarts the Mac so everything starts fresh with them. Save your work in other apps first.")
+                }
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.vertical, Design.spacingM)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var titles: String {
+        model.restartQueue.compactMap { change in Catalog.setting(change.settingID)?.title }
+            .map { "“\($0)”" }
+            .formatted(.list(type: .and))
     }
 }

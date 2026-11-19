@@ -66,6 +66,12 @@ final class FakeAdminRunner: AdminRunning, @unchecked Sendable {
     }
 }
 
+final class FakeRestarter: MacRestarting, @unchecked Sendable {
+    var restarts = 0
+    var accepts = true
+    func restart() async -> Bool { restarts += 1; return accepts }
+}
+
 final class FakeRelauncher: AppRelaunching, @unchecked Sendable {
     var relaunched: [Set<RelaunchedApp>] = []
     func relaunch(_ processes: Set<RelaunchedApp>) async { relaunched.append(processes) }
