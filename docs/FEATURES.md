@@ -9,17 +9,46 @@
 
 ## Up next
 
-<!-- Move lines here. Claude works top to bottom. -->
-- [~] The settings catalog: every setting from my setup script, as data with titles, notes, ratings, and tags
-- [~] Read each setting's current value on my Mac and show it in the list
-- [~] The settings list window, with the Filter menu and search (shows values; changing them is next)
-- [~] Apply right away, with undo (settings without admin or a restart)
-- [~] Admin changes through one macOS password prompt
-- [~] The restart queue for settings that can break things
+<!-- Move lines here. Claude works top to bottom. One step, one commit. -->
+
+**A. Fix what's there**
+- [ ] A1. Clear rows: "Recommended: Off" always beside the switch (the switch shows the Mac's state), and a one-click Use Recommended
+- [ ] A2. Compatibility audit: check every setting against my macOS; fix or hide what macOS ignores, and say so when a change didn't take
+
+**B. Deeper settings**
+- [ ] B1. Wi-Fi and network: Private Wi-Fi Address to Rotating (the default and every saved network), Limit IP Address Tracking, AirPlay Receiver off, every Sharing service off, firewall block-all and logging, automatic time zone off
+- [ ] B2. FileVault and sleep: drop the FileVault key on standby, Power Nap off
+- [ ] B3. Apple data sharing: Help Apple improve Search, Photos Enhanced Visual Search, crash report dialogs, Siri while locked
+- [ ] B4. Safari and Mail privacy: hide IP from trackers, fingerprinting protection everywhere, ad measurement off, Check for Apple Pay off, Protect Mail Activity, block remote content
+- [ ] B5. Login and lock screen: password hints off, automatic login off, notification previews only when unlocked
+- [ ] B6. Hidden tweaks: menu bar icon spacing, mouse acceleration off, Dock magnification, spring-loading and single-app mode, Mission Control speed, tiling drag options, screenshot names, F-keys as standard keys
+
+**C. Apps (Pearcleaner inside Sammy)**
+- [ ] C1. An Apps section: every app in a list or grid, with sizes, search, and drag and drop
+- [ ] C2. Find an app's leftovers (bundle ID, name, team ID, app groups; three strictness levels), review with sizes, and move them to the Trash (admin for system folders)
+- [ ] C3. Orphaned files from apps already deleted
+- [ ] C4. Watch the Trash: offer to clean up when an app is trashed
+- [ ] C5. Developer and cache cleanup: Xcode DerivedData, old simulators, npm, pip, and Homebrew caches
+- [ ] C6. Installer receipts (.pkg) and plugins (audio, QuickLook, screen savers, Safari extensions)
+
+**D. Menu bar and spoofing**
+- [ ] D1. Sammy's menu bar icon (a preference): what's pending or queued, quick actions, open Sammy
+- [ ] D2. MAC address spoofer like LinkLiar: each interface's address, Randomize (realistic vendor or random), Restore Original, Private Wi-Fi Address; an admin password per change
+- [ ] D3. Hostname spoofer: a random generic name in one click
+
+**E. Opsec tools**
+- [ ] E1. Wipe traces: the download log, recent items, Finder recents, and the clipboard, now or on a schedule
+- [ ] E2. Startup items audit: everything that starts on its own, who signed it, when it appeared, and a way to turn it off
+- [ ] E3. App permissions audit: camera, microphone, screen recording, Accessibility, Full Disk Access, and more, with reset
+- [ ] E4. Metadata scrubber: drop files to strip location, device, and author details
+
+**Then**
 - [ ] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
 - [ ] Save my setup as a profile and load it on a fresh Mac
-- [ ] Research more settings: telemetry, Spotlight and Siri data, more hidden Dock and Finder tweaks
 - [ ] Optional: on-device AI search, like "make the Dock faster"
+- [ ] Release Sammy 1.1
+
+Not planned: stripping architectures or languages out of apps (breaks code signatures), an app updater, a background root helper (needs a paid Developer ID; spoofing asks for the password instead).
 
 ## Rules for Claude
 
@@ -29,7 +58,7 @@
 - Speed: snappy and lightweight. No lag, no crashes.
 - Settings: if it can be a preference, make it customizable, and keep it through restarts and macOS updates.
 - Design: follow Apple's Human Interface Guidelines. Logical, intuitive, clean, not slop.
-- Inspiration: O&O ShutUp10's long list of switches with a colored rating on each, and my own setup script.
+- Inspiration: O&O ShutUp10's long list of switches with a colored rating on each, my own setup script, Pearcleaner (on hold since late 2025), and LinkLiar.
 - Testing: run the real app and click through it, but never change my Mac's settings while doing it.
 - Usage limits: at about 98% of the 5-hour or weekly limit, finish the current step, record a checkpoint, and pause until I say "Continue".
 
