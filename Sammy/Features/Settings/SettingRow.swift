@@ -58,10 +58,10 @@ struct SettingRow: View {
 
             VStack(alignment: .trailing, spacing: Design.spacingXS) {
                 SettingControl(setting: setting, reading: shownReading, blocker: blocker, change: change)
-                if let suggestion {
-                    Text("Suggested: \(suggestion)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if let recommendation = Recommendation(for: setting, shown: shownReading) {
+                    RecommendationLine(recommendation: recommendation, canUse: blocker == nil && shownReading != nil) {
+                        change(recommendation.value)
+                    }
                 }
             }
         }
@@ -74,10 +74,38 @@ struct SettingRow: View {
         return held.value.map { .value($0, isDefault: false) } ?? .action(done: true)
     }
 
-    /// Sammy's suggestion, when the Mac isn't set that way.
-    private var suggestion: String? {
-        guard case .value(let value, _) = shownReading, let suggested = setting.suggested, !value.matches(suggested) else { return nil }
-        return ValueLabel.text(suggested, for: setting)
+}
+
+/// "Recommended: Off", with a checkmark when the Mac already matches, or a Use button when it
+/// doesn't. The same words on every row, so the switch beside it is never a guess.
+private struct RecommendationLine: View {
+    let recommendation: Recommendation
+    let canUse: Bool
+    let use: () -> Void
+
+    var body: some View {
+        HStack(spacing: Design.spacingXS) {
+            Text("Recommended: \(recommendation.text)")
+                .font(.caption)
+                .foregroundStyle(recommendation.isFollowed ? .green : .secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if recommendation.isFollowed {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+            } else {
+                Button("Use", action: use)
+                    .controlSize(.small)
+                    .disabled(!canUse)
+                    .help("Set it to \(recommendation.text)")
+                    .accessibilityLabel(Text("Use the recommended setting, \(recommendation.text)"))
+            }
+        }
+        .frame(maxWidth: 260, alignment: .trailing)
+        .accessibilityElement(children: recommendation.isFollowed ? .combine : .contain)
+        .accessibilityValue(recommendation.isFollowed ? Text("Matches") : Text(""))
     }
 }
 

@@ -12,7 +12,7 @@
 <!-- Move lines here. Claude works top to bottom. One step, one commit. -->
 
 **A. Fix what's there**
-- [ ] A1. Clear rows: "Recommended: Off" always beside the switch (the switch shows the Mac's state), and a one-click Use Recommended
+- [~] A1. Clear rows: "Recommended: Off" always beside the switch (the switch shows the Mac's state), and a one-click Use Recommended
 - [ ] A2. Compatibility audit: check every setting against my macOS; fix or hide what macOS ignores, and say so when a change didn't take
 
 **B. Deeper settings**

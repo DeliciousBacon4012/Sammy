@@ -22,6 +22,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **The restart queue:** Gatekeeper, DNS (with typed custom servers), Wi-Fi login pages, Bonjour, and the download warning wait as Waits for Restart, with a bar and a Dock badge; Restart and Apply applies them (one password for the admin ones) and asks macOS to restart. `SettingsModelTests` covers queuing, one password and one restart, Cancel (no restart, nothing changed), a failed change (no restart), and a refused restart. Checked live only in a dry run: three queued changes, the log showed one prompt for the two admin ones, the direct one, and "would restart the Mac", and the owner's real Gatekeeper, DNS, download warning, and Bonjour values and boot time didn't change. A real restart hasn't been tried; macOS may ask once whether Sammy can control loginwindow.
 
+- **Recommendations on every row:** "Recommended: Off" under each control, green with a checkmark when the Mac matches, or with a Use button when it doesn't; Use takes the normal path (direct, Pending, or the restart queue). Checked in a dry run in light and dark mode and through the accessibility tree ("Recommended: On, Matches"; "Use the recommended setting, 0.25 s"). `-SammyDebugAppearance light|dark` forces an appearance for screenshots in debug builds, since `-AppleInterfaceStyle` stopped applying.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

@@ -310,6 +310,36 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(loaded, [entry])
     }
 
+    /// Every row says what's recommended, and whether the Mac already matches it.
+    func testRecommendationOnEveryRow() {
+        let recents = Catalog.setting("dock.showRecents")!
+        let off = Recommendation(for: recents, shown: .value(.bool(false), isDefault: false))
+        XCTAssertEqual(off?.text, "Off")
+        XCTAssertEqual(off?.isFollowed, true)
+        let on = Recommendation(for: recents, shown: .value(.bool(true), isDefault: true))
+        XCTAssertEqual(on?.isFollowed, false)
+        XCTAssertEqual(on?.value, .bool(false), "Use sets it to the recommendation")
+        XCTAssertEqual(Recommendation(for: recents, shown: .unknown(.needsFullDiskAccess))?.isFollowed, false, "Still shown when unreadable")
+        XCTAssertEqual(Recommendation(for: Catalog.setting("dock.autohideDelay")!, shown: nil)?.text, "0.125 s")
+        XCTAssertNil(Recommendation(for: Catalog.setting("dock.clearApps")!, shown: .action(done: false)), "Actions have nothing to pick between")
+        // An inverted key: "Look Up suggestions" is stored as …Disabled = true for off.
+        let lookUp = Recommendation(for: Catalog.setting("privacy.lookUpSuggestions")!, shown: .value(.bool(true), isDefault: false))
+        XCTAssertEqual(lookUp?.text, "Off")
+        XCTAssertEqual(lookUp?.isFollowed, true)
+    }
+
+    /// Use goes through the normal path: direct settings change, admin ones wait as Pending.
+    func testUseRecommendedFollowsTheUsualPath() async {
+        await model.refresh()
+        let recents = Catalog.setting("dock.showRecents")!
+        await model.change(recents, to: recents.suggested, undoManager: nil)
+        XCTAssertEqual(model.reading(of: recents)?.value, .bool(false))
+        let guest = Catalog.setting("security.guestUser")!
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(guest, to: guest.suggested, undoManager: nil)
+        XCTAssertTrue(model.pendingAdmin.isEmpty, "Already off, as recommended")
+    }
+
     func testValueLabels() {
         let animation = Catalog.setting("dock.autohideAnimation")!
         let effect = Catalog.setting("dock.minimizeEffect")!

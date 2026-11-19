@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 @main
@@ -26,7 +27,13 @@ struct SammyApp: App {
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 #if DEBUG
-                .task { DebugCommands.listen(to: model) }
+                .task {
+                    DebugCommands.listen(to: model)
+                    // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
+                    if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
+                        NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+                    }
+                }
                 #endif
         }
         .defaultSize(width: 1_100, height: 760)
