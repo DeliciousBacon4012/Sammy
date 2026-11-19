@@ -111,17 +111,27 @@ nonisolated enum Recipe: Hashable, Sendable {
     case contentCaching
     /// Home Sharing and sharing media with guests, in Music and TV.
     case mediaSharing
+    /// A switch in the power settings, for every power source.
+    case power(PowerSetting)
 
     var needsAdmin: Bool {
         switch self {
         case .startupChime, .firewall, .stealthMode, .autoSecurityUpdates, .shareAnalytics, .gatekeeper,
              .remoteLogin, .computerName, .wakeForNetwork, .wifiDNS, .deleteApp, .firewallBlockAll,
-             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching:
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power:
             true
         default:
             false
         }
     }
+}
+
+/// Power settings that `pmset` switches on and off.
+nonisolated enum PowerSetting: String, CaseIterable, Hashable, Sendable, Codable {
+    /// Wakes now and then while asleep to fetch mail, iCloud, and updates.
+    case powerNap = "powernap"
+    /// Keeps network connections open during sleep.
+    case tcpKeepAlive = "tcpkeepalive"
 }
 
 /// Sharing services that run as system daemons, on while loaded.

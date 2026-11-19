@@ -70,6 +70,16 @@ nonisolated extension Catalog {
             note: "Location Services checks where you are to keep the time zone right. Off keeps the time zone you set.", owner: false
         ),
         .toggle(
+            "privacy.powerNap", .privacy, "Power Nap", .recipe(.power(.powerNap)),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .opsec],
+            note: "While asleep, the Mac wakes now and then to fetch mail, iCloud, and updates. Off keeps it quiet and off the network until you wake it.", owner: false
+        ),
+        .toggle(
+            "privacy.tcpKeepAlive", .privacy, "Stay connected while asleep", .recipe(.power(.tcpKeepAlive)),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .opsec],
+            note: "Keeps network connections open during sleep, for Find My and messages. Off takes a sleeping Mac off the network, but Find My can't locate it then.", owner: false
+        ),
+        .toggle(
             "privacy.lockImmediately", .privacy, "Ask for the password as soon as the screen locks", .recipe(.screenLockImmediately),
             suggest: true, rating: .recommended, tags: [.security, .opsec],
             note: "No grace period after sleep or the screen saver, when anyone could still open the Mac.",

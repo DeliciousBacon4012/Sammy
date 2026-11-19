@@ -119,6 +119,9 @@ nonisolated struct SettingsApplier: Sendable {
             case .gatekeeper:
                 let was = await state(.spctl, ["--status"], SettingsReader.gatekeeperIsOn)
                 return ([.gatekeeper(on)], [.gatekeeper(was)])
+            case .power(let power):
+                let was = await state(.pmset, ["-g"]) { SettingsReader.powerSwitch(power.rawValue, in: $0) }
+                return ([.power(power, on)], [.power(power, was)])
             case .firewallBlockAll:
                 let was = await state(.socketfilterfw, ["--getblockall"], SettingsReader.blocksAllIncoming)
                 return ([.firewallBlockAll(on)], [.firewallBlockAll(was)])
@@ -294,7 +297,7 @@ nonisolated extension Recipe {
         switch self {
         case .firewall, .stealthMode, .wakeForNetwork, .remoteLogin, .startupChime, .autoSecurityUpdates,
              .shareAnalytics, .computerName, .deleteApp, .gatekeeper, .wifiDNS, .firewallBlockAll,
-             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching:
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power:
             true
         default:
             false

@@ -28,6 +28,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Network and sharing (B1):** 10 more settings and a Sharing category: AirPlay Receiver, the automatic time zone, firewall block-all, Screen Sharing, File Sharing, Remote Apple Events, Printer Sharing, Content Caching, Media Sharing, and a Private Wi-Fi Address row that opens Wi-Fi settings. Readers use macOS 27's real output (`socketfilterfw --getblockall`, `launchctl print` status 0 or 113, `cupsctl`, `AssetCacheManagerUtil isActivated`); a live read on the owner's Mac matched. Admin steps that may fail (stopping a service that isn't running) are grouped so they don't stop the rest. None of these has been changed for real yet.
 
+- **Sleep (B2):** Power Nap and "Stay connected while asleep" (`pmset` powernap and tcpkeepalive), read from `pmset -g` and matched live. FileVault key eviction (`destroyfvkeyonstandby`) isn't in this Apple silicon Mac's `pmset -g cap`, so it's left out.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

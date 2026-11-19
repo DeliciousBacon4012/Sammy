@@ -222,6 +222,8 @@ nonisolated struct SettingsReader: Sendable {
             return await parsed(.cupsctl, [], Self.sharesPrinters, for: setting)
         case .contentCaching:
             return await parsed(.assetCacheManager, ["isActivated"], Self.cachesContent, for: setting)
+        case .power(let power):
+            return await parsed(.pmset, ["-g"], { Self.powerSwitch(power.rawValue, in: $0) }, for: setting)
         case .mediaSharing:
             let keys = ["home-sharing-enabled", "public-sharing-enabled"]
             let on = keys.contains { preferences.value(for: user("com.apple.amp.mediasharingd", $0))?.matches(.bool(true)) == true }
@@ -328,7 +330,14 @@ nonisolated struct SettingsReader: Sendable {
 
     /// The " womp  1" line in `pmset -g`.
     static func wakesForNetwork(_ output: CommandOutput) -> Bool? {
-        guard let line = output.text.split(separator: "\n").first(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("womp") }) else { return nil }
+        powerSwitch("womp", in: output)
+    }
+
+    /// A " powernap  1" line in `pmset -g`. Nil when this Mac doesn't have the setting.
+    static func powerSwitch(_ key: String, in output: CommandOutput) -> Bool? {
+        guard let line = output.text.split(separator: "\n").first(where: {
+            $0.trimmingCharacters(in: .whitespaces).split(separator: " ").first.map(String.init) == key
+        }) else { return nil }
         return line.split(separator: " ").last == "1"
     }
 

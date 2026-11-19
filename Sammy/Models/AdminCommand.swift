@@ -24,6 +24,7 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case remoteAppleEvents(Bool)
     case printerSharing(Bool)
     case contentCaching(Bool)
+    case power(PowerSetting, Bool)
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -80,6 +81,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [[Tool.cupsctl.rawValue, on ? "--share-printers" : "--no-share-printers"]]
         case .contentCaching(let on):
             return [[Tool.assetCacheManager.rawValue, on ? "activate" : "deactivate"]]
+        case .power(let setting, let on):
+            return [[Tool.pmset.rawValue, "-a", setting.rawValue, on ? "1" : "0"]]
         }
     }
 

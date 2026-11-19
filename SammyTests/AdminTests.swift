@@ -181,6 +181,21 @@ final class AdminTests: XCTestCase {
         XCTAssertEqual(timeZone.undo, [.systemDefault(path: "/Library/Preferences/com.apple.timezone.auto", key: "Active", value: nil)])
     }
 
+    /// Power settings, with the `pmset -g` output this Mac really prints.
+    func testPowerSettings() async throws {
+        XCTAssertEqual(AdminCommand.power(.powerNap, false).arguments, [["/usr/bin/pmset", "-a", "powernap", "0"]])
+        let output = CommandOutput(status: 0, text: "System-wide power settings:\nCurrently in use:\n standby              1\n powernap             1\n networkoversleep     0\n tcpkeepalive         0\n womp                 0")
+        XCTAssertEqual(SettingsReader.powerSwitch("powernap", in: output), true)
+        XCTAssertEqual(SettingsReader.powerSwitch("tcpkeepalive", in: output), false)
+        XCTAssertNil(SettingsReader.powerSwitch("destroyfvkeyonstandby", in: output), "Not on this Mac")
+        XCTAssertEqual(SettingsReader.powerSwitch("standby", in: output), true, "Not confused with standbydelay or the like")
+
+        commands.set(.pmset, ["-g"], output.text)
+        let nap = try await applier.adminPlan(for: setting("privacy.powerNap"), to: .bool(false))
+        XCTAssertEqual(nap.commands, [.power(.powerNap, false)])
+        XCTAssertEqual(nap.undo, [.power(.powerNap, true)])
+    }
+
     func testTypedDNSAddresses() {
         XCTAssertEqual(AdminCommand.dnsAddresses(from: "9.9.9.9 149.112.112.112"), ["9.9.9.9", "149.112.112.112"])
         XCTAssertEqual(AdminCommand.dnsAddresses(from: "1.1.1.1, 2606:4700:4700::1111"), ["1.1.1.1", "2606:4700:4700::1111"])
