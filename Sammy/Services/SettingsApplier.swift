@@ -116,6 +116,8 @@ nonisolated struct SettingsApplier: Sendable {
                 return ([.computerName(name, localHostName: local)], [.computerName(oldName, localHostName: oldLocal)])
             case .deleteApp(let app):
                 return ([.deleteApp(app)], [])
+            case .disableAutoLogin:
+                return ([.disableAutoLogin], [])
             case .gatekeeper:
                 let was = await state(.spctl, ["--status"], SettingsReader.gatekeeperIsOn)
                 return ([.gatekeeper(on)], [.gatekeeper(was)])
@@ -273,7 +275,7 @@ nonisolated struct SettingsApplier: Sendable {
             return on ? [.set(keys.column, .string("CPUUsage")), .set(keys.direction, .int(0))] : [.remove(keys.column), .remove(keys.direction)]
         case .mediaSharing:
             return ["home-sharing-enabled", "public-sharing-enabled", "photo-sharing-enabled"].map { .set(user("com.apple.amp.mediasharingd", $0), .bool(on)) }
-        case .openWiFiSettings:
+        case .openSettings:
             return []
         default:
             throw ApplyError.notSupportedYet
@@ -297,7 +299,7 @@ nonisolated extension Recipe {
         switch self {
         case .firewall, .stealthMode, .wakeForNetwork, .remoteLogin, .startupChime, .autoSecurityUpdates,
              .shareAnalytics, .computerName, .deleteApp, .gatekeeper, .wifiDNS, .firewallBlockAll,
-             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power:
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power, .disableAutoLogin:
             true
         default:
             false
@@ -310,7 +312,7 @@ nonisolated extension Recipe {
         case .dockClearApps, .hotCornersOff, .expandedSaveDialog, .expandedPrintDialog, .finderNewWindowsHome,
              .libraryFolderVisible, .controlCenterIcons, .clockDetails, .screenshotFolder, .trackpadClickPressure,
              .tapToClick, .threeFingerDrag, .siri, .handoff, .safariDevelopMenu, .textEditUTF8, .activityMonitorSortsByCPU,
-             .mediaSharing, .openWiFiSettings:
+             .mediaSharing, .openSettings:
             true
         default:
             false

@@ -101,8 +101,10 @@ nonisolated enum Recipe: Hashable, Sendable {
     case textEditUTF8
     case activityMonitorSortsByCPU
     case deleteApp(AppleApp)
-    /// Opens Wi-Fi settings: scripts can't change Private Wi-Fi Address since macOS 15.6.
-    case openWiFiSettings
+    /// Opens a page of System Settings, for settings scripts can't change reliably.
+    case openSettings(SettingsPane)
+    /// Removes automatic login and its stored password.
+    case disableAutoLogin
     /// The firewall refuses every incoming connection, even to sharing services.
     case firewallBlockAll
     case sharingService(SharingService)
@@ -118,12 +120,20 @@ nonisolated enum Recipe: Hashable, Sendable {
         switch self {
         case .startupChime, .firewall, .stealthMode, .autoSecurityUpdates, .shareAnalytics, .gatekeeper,
              .remoteLogin, .computerName, .wakeForNetwork, .wifiDNS, .deleteApp, .firewallBlockAll,
-             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power:
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power, .disableAutoLogin:
             true
         default:
             false
         }
     }
+}
+
+/// Pages of System Settings that a guide row opens.
+nonisolated enum SettingsPane: String, Hashable, Sendable, Codable {
+    case wifi = "com.apple.wifi-settings-extension"
+    case notifications = "com.apple.Notifications-Settings.extension"
+
+    var url: URL? { URL(string: "x-apple.systempreferences:\(rawValue)") }
 }
 
 /// Power settings that `pmset` switches on and off.

@@ -25,6 +25,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case printerSharing(Bool)
     case contentCaching(Bool)
     case power(PowerSetting, Bool)
+    /// Forgets the account that logs in by itself, and the password stored for it.
+    case disableAutoLogin
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -42,6 +44,9 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
                    Invocation(arguments: [launchctl, "bootstrap", "system", service.plist], mayFail: true)]
                 : [Invocation(arguments: [launchctl, "disable", "system/\(service.label)"]),
                    Invocation(arguments: [launchctl, "bootout", "system/\(service.label)"], mayFail: true)]
+        case .disableAutoLogin:
+            return [Invocation(arguments: ["/usr/bin/defaults", "delete", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"], mayFail: true),
+                    Invocation(arguments: ["/bin/rm", "-f", "/etc/kcpassword"])]
         default:
             return arguments.map { Invocation(arguments: $0) }
         }
@@ -50,7 +55,7 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
-        case .sharingService:
+        case .sharingService, .disableAutoLogin:
             return invocations.map(\.arguments)
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }

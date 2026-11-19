@@ -10,7 +10,7 @@ final class SettingsModelTests: XCTestCase {
 
     /// Settings suites named by a full path live in that folder, so the tests never leave files
     /// in ~/Library/Preferences.
-    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SammyModelTests-\(UUID().uuidString)")
+    private nonisolated static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SammyModelTests-\(UUID().uuidString)")
 
     override func setUp() async throws {
         try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
@@ -379,12 +379,15 @@ final class SettingsModelTests: XCTestCase {
     /// "not set as suggested".
     func testGuideRowChangesNothing() async {
         await model.refresh()
-        let wifi = Catalog.setting("network.privateWiFiAddress")!
-        XCTAssertTrue(wifi.isGuide)
-        await model.change(wifi, to: nil, undoManager: nil)
+        for id in ["network.privateWiFiAddress", "privacy.notificationPreviews"] {
+            let guide = Catalog.setting(id)!
+            XCTAssertTrue(guide.isGuide, id)
+            await model.change(guide, to: nil, undoManager: nil)
+            XCTAssertFalse(model.differsFromSuggestion(guide), id)
+        }
         XCTAssertTrue(model.history.isEmpty)
-        XCTAssertFalse(model.differsFromSuggestion(wifi))
         XCTAssertTrue(preferences.storage.isEmpty)
+        XCTAssertEqual(SettingsPane.notifications.url?.absoluteString, "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
     }
 
     func testValueLabels() {

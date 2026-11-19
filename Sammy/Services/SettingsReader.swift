@@ -210,8 +210,11 @@ nonisolated struct SettingsReader: Sendable {
         case .computerName:
             guard let output = await commands.run(.scutil, ["--get", "ComputerName"]), output.status == 0 else { return .unknown(.failed) }
             return .value(.string(output.text.trimmingCharacters(in: .whitespacesAndNewlines)), isDefault: false)
-        case .openWiFiSettings:
+        case .openSettings:
             return .action(done: false)
+        case .disableAutoLogin:
+            let user = preferences.value(for: PreferenceKey(domain: "/Library/Preferences/com.apple.loginwindow", key: "autoLoginUser", scope: .system))
+            return .action(done: user == nil)
         case .firewallBlockAll:
             return await parsed(.socketfilterfw, ["--getblockall"], Self.blocksAllIncoming, for: setting)
         case .sharingService(let service):

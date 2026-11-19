@@ -100,6 +100,12 @@ nonisolated extension Catalog {
             suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .opsec],
             note: "Keeps network connections open during sleep, for Find My and messages. Off takes a sleeping Mac off the network, but Find My can't locate it then.", owner: false
         ),
+        .action(
+            "privacy.notificationPreviews", .privacy, "Notification previews on the lock screen", .openSettings(.notifications), button: "Open Notifications",
+            rating: .recommended, tags: [.privacy, .opsec],
+            note: "Previews show message text to anyone looking at a locked Mac. Set Show Previews to When Unlocked in Notifications settings.",
+            owner: false
+        ),
         .toggle(
             "privacy.lockImmediately", .privacy, "Ask for the password as soon as the screen locks", .recipe(.screenLockImmediately),
             suggest: true, rating: .recommended, tags: [.security, .opsec],
@@ -123,6 +129,17 @@ nonisolated extension Catalog {
             "security.firewallBlockAll", .security, "Firewall blocks all incoming connections", .recipe(.firewallBlockAll),
             suggest: true, defaultOn: false, rating: .optional, tags: [.security, .opsec],
             note: "Nothing on the network can reach your Mac, but AirDrop, screen sharing, and other sharing stop working.", owner: false
+        ),
+        .toggle(
+            "security.passwordHints", .security, "Show password hints after wrong tries", .system("/Library/Preferences/com.apple.loginwindow", "RetriesUntilHint"),
+            on: .int(3), off: .int(0), suggest: false, defaultOn: true, rating: .recommended, tags: [.security, .opsec],
+            note: "After three wrong passwords, the login window shows your hint, which can help someone guess the password.", owner: false
+        ),
+        .action(
+            "security.autoLogin", .security, "Turn off automatic login", .disableAutoLogin, button: "Turn Off",
+            rating: .recommended, tags: [.security],
+            note: "Automatic login opens your account at startup without a password. FileVault already prevents it; this makes sure.",
+            owner: false, needs: [.cannotUndo]
         ),
         .toggle(
             "security.guestUser", .security, "Allow the Guest user", .system("/Library/Preferences/com.apple.loginwindow", "GuestEnabled"),
@@ -167,7 +184,7 @@ nonisolated extension Catalog {
 
     static let network: [Setting] = [
         .action(
-            "network.privateWiFiAddress", .network, "Private Wi-Fi Address", .openWiFiSettings, button: "Open Wi-Fi Settings",
+            "network.privateWiFiAddress", .network, "Private Wi-Fi Address", .openSettings(.wifi), button: "Open Wi-Fi Settings",
             rating: .recommended, tags: [.privacy, .opsec],
             note: "Each network sees a different, changing hardware address, so you can't be followed from one to the next. Rotating is macOS's default for networks you haven't changed. Since macOS 15.6 only Wi-Fi settings can change it: check each saved network's Details.",
             owner: false

@@ -34,6 +34,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Safari (B4):** Safari's settings now read and write its container (`~/Library/Containers/com.apple.Safari/Data/Library/Preferences`), where the CIS benchmark sets them, instead of ~/Library/Preferences, which sandboxed Safari no longer reads. Added privacy-preserving ad measurement (`WebKitPreferences.privateClickMeasurementEnabled`, from the CIS benchmark) and the fraudulent-website warning (`WarnAboutFraudulentWebsites`). Not checked live: it needs Full Disk Access, which the test copy doesn't have. Keys for Mail and the other Safari privacy options weren't confirmed by any trustworthy source, so they're left out rather than guessed.
 
+- **Login and lock screen (B5):** password hints (`RetriesUntilHint`, 3 or 0, from the CIS benchmark), turning off automatic login (removes `autoLoginUser` and /etc/kcpassword; can't be undone), and a notification-previews row that opens Notifications settings. Guide rows are now `Recipe.openSettings(SettingsPane)`. Read live: hints at macOS's default, automatic login already off.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

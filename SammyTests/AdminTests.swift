@@ -196,6 +196,20 @@ final class AdminTests: XCTestCase {
         XCTAssertEqual(nap.undo, [.power(.powerNap, true)])
     }
 
+    func testLoginWindowSettings() async throws {
+        XCTAssertEqual(AdminCommand.disableAutoLogin.arguments, [
+            ["/usr/bin/defaults", "delete", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"],
+            ["/bin/rm", "-f", "/etc/kcpassword"],
+        ])
+        XCTAssertTrue(AdminScript.shell([[.disableAutoLogin]]).hasPrefix("if { '/usr/bin/defaults' 'delete'"), "Already gone is fine")
+        let autoLogin = try await applier.adminPlan(for: setting("security.autoLogin"), to: nil)
+        XCTAssertTrue(autoLogin.undo.isEmpty, "The stored password can't be brought back")
+
+        let hints = try await applier.adminPlan(for: setting("security.passwordHints"), to: .int(0))
+        XCTAssertEqual(hints.commands, [.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "RetriesUntilHint", value: .int(0))])
+        XCTAssertEqual(hints.undo, [.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "RetriesUntilHint", value: nil)])
+    }
+
     func testTypedDNSAddresses() {
         XCTAssertEqual(AdminCommand.dnsAddresses(from: "9.9.9.9 149.112.112.112"), ["9.9.9.9", "149.112.112.112"])
         XCTAssertEqual(AdminCommand.dnsAddresses(from: "1.1.1.1, 2606:4700:4700::1111"), ["1.1.1.1", "2606:4700:4700::1111"])

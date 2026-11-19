@@ -127,10 +127,8 @@ final class SettingsModel {
     /// in the control's stored form, or nil for an action.
     func change(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async {
         guard blocker(for: setting) == nil else { return }
-        if setting.isGuide {
-            if !isDryRun, let url = URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension") {
-                NSWorkspace.shared.open(url)
-            }
+        if case .recipe(.openSettings(let pane)) = setting.storage {
+            if !isDryRun, let url = pane.url { NSWorkspace.shared.open(url) }
             return
         }
         if setting.waitsForRestart {
