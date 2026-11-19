@@ -24,7 +24,7 @@
 - [~] B6. Hidden tweaks: Tahoe's icons in menus, menu bar icon spacing and padding, mouse acceleration, Dock magnification, spring-loading, and single-app mode, Mission Control speed, tiling by edge drag and top drag, F-keys as standard keys. Screenshot names are left to Billy
 
 **C. Apps (Pearcleaner inside Sammy)**
-- [ ] C1. An Apps section: every app in a list or grid, with sizes, search, and drag and drop
+- [x] C1. An Apps section: every app in a list or grid, with sizes, search, and drag and drop
 - [ ] C2. Find an app's leftovers (bundle ID, name, team ID, app groups; three strictness levels), review with sizes, and move them to the Trash (admin for system folders)
 - [ ] C3. Orphaned files from apps already deleted
 - [ ] C4. Watch the Trash: offer to clean up when an app is trashed

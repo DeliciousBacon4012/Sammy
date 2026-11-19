@@ -60,6 +60,10 @@ A setting with `retired` set is one macOS stopped reading (the clock's format ke
 
 Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flipped: they join `SettingsModel.restartQueue`, the row shows Waits for Restart, the Dock icon shows the count, and a bar offers Restart and Apply. After a confirmation that names them, `restartAndApply` runs the admin ones after one password, applies the rest, and asks `LoginWindowRestarter` to restart: an Apple event (`kAERestart`) to loginwindow, the same as the Apple menu's Restart, so apps can save or stop it. A refused password or any failed change means no restart; if macOS doesn't take the request, Sammy says to restart from the Apple menu. The Apple Events entitlement and `NSAppleEventsUsageDescription` let a hardened app send it. In a dry run, `DryRunRestarter` only logs.
 
+## Apps
+
+`AppScanner` (Models/AppInfo) finds app bundles and measures folders; it's plain and nonisolated, so `AppsModel` calls it from `@concurrent` functions. `AppsModel` keeps the list, the sizes by URL, search, sort, layout, and the selection, and rescans whenever Sammy comes to the front once Apps has been opened. `SettingsModel.SidebarItem.apps` picks `AppsView` as the detail; each detail brings its own search field and toolbar. The inspector is where C2's leftover files and Remove button go.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.

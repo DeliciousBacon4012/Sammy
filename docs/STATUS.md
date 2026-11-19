@@ -38,6 +38,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Hidden tweaks (B6):** 11 more: Tahoe's menu icons (`NSMenuEnableActionImages`), menu bar icon spacing and padding (per-host `NSStatusItemSpacing`, `NSStatusItemSelectionPadding`), mouse acceleration (a recipe: any `com.apple.mouse.scaling` but -1 is on, so a custom speed isn't read as off), Dock magnification, spring-loading, and single-app mode, Mission Control speed, tiling by edge drag and by top drag, and F-keys as standard keys. All read live at macOS's defaults on the owner's Mac.
 
+- **Apps (C1):** a Tools section in the sidebar with Apps: every app in /Applications and ~/Applications (and one folder down, skipping links), as icons or a list, sorted by name or size (both kept between launches), with search over names and bundle IDs. Sizes are measured off the main thread, four apps at a time, and arrive in batches. Dropping an app on the window or the sidebar row selects it, adding it to the list if it's elsewhere, like Downloads. A native inspector shows the selected app's icon, version, size, bundle ID, and location, with Show in Finder. `AppScannerTests` and `AppsModelTests` cover finding apps, sizes, sort, search, dropping, and Safari web apps not counting as Apple's. Checked in a dry run in light and dark mode: 47 apps on the owner's Mac, 20.06 GB, no hangs in the log, and the accessibility tree reads each tile as name, size, and selected.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

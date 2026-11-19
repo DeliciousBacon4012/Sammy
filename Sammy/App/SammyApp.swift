@@ -6,6 +6,7 @@ struct SammyApp: App {
     /// `-SammyDryRun 1` reads the real Mac but keeps every change in memory, for checking the
     /// app without changing anything.
     @State private var model = SettingsModel(services: .live(dryRun: UserDefaults.standard.bool(forKey: "SammyDryRun")))
+    @State private var apps = AppsModel()
 
     init() {
         #if DEBUG
@@ -23,12 +24,12 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model)
+            SettingsWindow(model: model, apps: apps)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model)
+                    DebugCommands.listen(to: model, apps: apps)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

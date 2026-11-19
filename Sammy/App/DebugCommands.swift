@@ -3,21 +3,22 @@ import Foundation
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
-/// "applyPending", "discardPending", "restartAndApply", or "dump <path>". It does nothing unless the copy runs with `-SammyDryRun 1`, so a script can
-/// never change the Mac.
+/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|all>",
+/// "openApp <path>", or "layout <grid|list>". It does nothing unless the copy runs with
+/// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model) }
+            Task { @MainActor in await run(command, model: model, apps: apps) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -44,6 +45,13 @@ enum DebugCommands {
                 + model.restartQueue.map { "queued: \($0.settingID) -> \($0.value.map { String(describing: $0) } ?? "action")" }
             let error = model.errorMessage.map { ["error: \($0)"] } ?? []
             try? (readings + history + reopen + pending + error).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("show", 2):
+            model.selection = parts[1] == "apps" ? .apps : .all
+        case ("openApp", 2):
+            model.selection = .apps
+            apps.open([URL(fileURLWithPath: parts[1])])
+        case ("layout", 2):
+            apps.layout = AppsModel.Layout(rawValue: parts[1]) ?? .grid
         default:
             break
         }

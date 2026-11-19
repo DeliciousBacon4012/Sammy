@@ -10,6 +10,8 @@ final class SettingsModel {
     enum SidebarItem: Hashable {
         case all
         case category(Category)
+        /// Installed apps, to see what takes space and remove apps cleanly.
+        case apps
     }
 
     /// Which settings to show by their state on this Mac.
@@ -480,6 +482,7 @@ final class SettingsModel {
         let categories: [Category] = switch selection {
         case .all: Category.allCases
         case .category(let category): [category]
+        case .apps: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

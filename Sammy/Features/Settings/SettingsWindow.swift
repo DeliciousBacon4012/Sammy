@@ -1,43 +1,67 @@
 import AppKit
 import SwiftUI
 
-/// The main window: categories in the sidebar, and the long list of settings beside them.
+/// The main window: the sidebar picks settings or a tool, and the detail shows it.
 struct SettingsWindow: View {
     @Bindable var model: SettingsModel
-    @State private var showsHistory = false
+    let apps: AppsModel
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model)
+            Sidebar(model: model, apps: apps)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
-            VStack(spacing: 0) {
-                Banners(model: model)
-                SettingsList(model: model)
+            switch model.selection {
+            case .apps: AppsView(model: apps)
+            case .all, .category: SettingsDetail(model: model)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    if !model.pendingAdmin.isEmpty {
-                        PendingBar(model: model)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    if !model.restartQueue.isEmpty {
-                        RestartBar(model: model)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-            }
-            .animation(.panel, value: model.appsToReopen)
-            .animation(.panel, value: model.pendingAdmin)
-            .animation(.panel, value: model.restartQueue)
         }
         .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") { model.errorMessage = nil }
         } message: {
             Text(model.errorMessage ?? "")
         }
-        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
         .navigationTitle("Sammy")
+        .task { await model.refresh() }
+        // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
+        .onChange(of: model.restartQueue.count, initial: true) { _, count in
+            NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
+        }
+        // Settings may have changed in System Settings or Terminal while Sammy was in the
+        // background, and apps may have been installed or removed.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.refresh() }
+            if apps.hasScanned { Task { await apps.refresh() } }
+        }
+    }
+}
+
+/// The settings list, with its search, filters, and the bars for changes that wait.
+private struct SettingsDetail: View {
+    @Bindable var model: SettingsModel
+    @State private var showsHistory = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Banners(model: model)
+            SettingsList(model: model)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if !model.pendingAdmin.isEmpty {
+                    PendingBar(model: model)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if !model.restartQueue.isEmpty {
+                    RestartBar(model: model)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+        }
+        .animation(.panel, value: model.appsToReopen)
+        .animation(.panel, value: model.pendingAdmin)
+        .animation(.panel, value: model.restartQueue)
+        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
         .navigationSubtitle(subtitle)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -61,15 +85,6 @@ struct SettingsWindow: View {
                 FilterMenu(model: model)
             }
         }
-        .task { await model.refresh() }
-        // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
-        .onChange(of: model.restartQueue.count, initial: true) { _, count in
-            NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
-        }
-        // Settings may have changed in System Settings or Terminal while Sammy was in the background.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await model.refresh() }
-        }
     }
 
     private var subtitle: String {
@@ -84,12 +99,24 @@ struct SettingsWindow: View {
 
 private struct Sidebar: View {
     @Bindable var model: SettingsModel
+    let apps: AppsModel
 
     var body: some View {
         List(selection: $model.selection) {
             Label("All Settings", systemImage: "switch.2")
                 .badge(model.totalCount)
                 .tag(SettingsModel.SidebarItem.all)
+            Section("Tools") {
+                Label("Apps", systemImage: "shippingbox")
+                    .badge(apps.hasScanned ? apps.apps.count : 0)
+                    .tag(SettingsModel.SidebarItem.apps)
+                    // Dropping an app here opens it in Apps.
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard apps.open(urls) else { return false }
+                        model.selection = .apps
+                        return true
+                    }
+            }
             Section("Categories") {
                 ForEach(Category.allCases, id: \.self) { category in
                     Label(category.title, systemImage: category.symbol)
