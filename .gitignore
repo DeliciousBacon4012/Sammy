@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+
+# Build output
+build/
+DerivedData/
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Secrets and local config
+*.xcconfig.local
+Config/Signing.local.xcconfig
+.env
+*.p12
+*.mobileprovision
+*.provisionprofile
+
+# Claude Code worktrees
+.claude/worktrees/

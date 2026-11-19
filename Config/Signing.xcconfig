@@ -1,0 +1,9 @@
+// Signing for builds from Xcode.
+//
+// With nothing else, Xcode signs Sammy to run locally, which is enough to build and run it.
+// To sign with your own Apple developer team, so macOS keeps Full Disk Access across
+// builds, create Config/Signing.local.xcconfig (it isn't committed) with one line:
+//
+//     DEVELOPMENT_TEAM = YOURTEAMID
+//
+#include? "Signing.local.xcconfig"
