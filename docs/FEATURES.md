@@ -19,7 +19,7 @@
 - [~] B1. Wi-Fi and network: AirPlay Receiver off, Screen Sharing, File Sharing, Remote Apple Events, Printer Sharing, Content Caching, and Media Sharing off, firewall block-all, automatic time zone off, and Private Wi-Fi Address as a guide to Wi-Fi settings (scripts can't change it since macOS 15.6). Left out: per-network Limit IP Address Tracking, firewall logging (gone from macOS 27's tool), Remote Management and Internet Sharing (their state can't be read reliably)
 - [~] B2. Sleep: Power Nap off, network connections off while asleep. Left out: dropping the FileVault key on standby, which Apple silicon Macs don't offer
 - [~] B3. Apple data sharing: Help Apple improve Search, Photos Enhanced Visual Search, crash report dialogs, Siri while locked
-- [ ] B4. Safari and Mail privacy: hide IP from trackers, fingerprinting protection everywhere, ad measurement off, Check for Apple Pay off, Protect Mail Activity, block remote content
+- [~] B4. Safari privacy: every Safari setting now goes to Safari's container, plus privacy-preserving ad measurement and the fraudulent-website warning. Left out until their keys are confirmed: hide IP from trackers, fingerprinting protection everywhere, Check for Apple Pay, and Mail's privacy settings
 - [ ] B5. Login and lock screen: password hints off, automatic login off, notification previews only when unlocked
 - [ ] B6. Hidden tweaks: Tahoe's icons inside menus off (NSMenuEnableActionImages), menu bar icon spacing, mouse acceleration off, Dock magnification, spring-loading and single-app mode, Mission Control speed, tiling drag options, screenshot names, F-keys as standard keys
 

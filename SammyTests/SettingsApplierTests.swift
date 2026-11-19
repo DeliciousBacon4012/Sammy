@@ -160,6 +160,16 @@ final class SettingsApplierTests: XCTestCase {
         XCTAssertThrowsError(try store.write(.bool(true), for: PreferenceKey(domain: "/Library/Preferences/x", key: "y", scope: .system)))
     }
 
+    /// Safari reads its container's preferences, not ~/Library/Preferences.
+    func testSafariGoesToItsContainer() {
+        XCTAssertEqual(SystemPreferences.fileDomain(for: "com.apple.Safari", home: "/Users/test"),
+                       "/Users/test/Library/Containers/com.apple.Safari/Data/Library/Preferences/com.apple.Safari")
+        XCTAssertEqual(SystemPreferences.fileDomain(for: "com.apple.dock", home: "/Users/test"), "com.apple.dock")
+        for setting in Catalog.all where setting.category == .safari {
+            XCTAssertTrue(setting.needs.contains(.fullDiskAccess), setting.id)
+        }
+    }
+
     /// A dry run shows the change in Sammy but never writes it.
     func testDryRunNeverWrites() throws {
         let dryRun = DryRunPreferences()
