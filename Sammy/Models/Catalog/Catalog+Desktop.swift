@@ -7,72 +7,72 @@ nonisolated extension Catalog {
     static let dock: [Setting] = [
         .toggle(
             "dock.autohide", .dock, "Hide the Dock automatically", .user("com.apple.dock", "autohide"),
-            suggest: true, rating: .optional, tags: [.declutter],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.declutter],
             note: "The Dock slides away until you move the pointer to the edge, so windows get the whole screen.",
             relaunches: [.dock]
         ),
         .number(
             "dock.autohideAnimation", .dock, "Dock slide-in time", .user("com.apple.dock", "autohide-time-modifier"),
             range: 0...2, step: 0.05, unit: .seconds, suggest: .double(0.25),
-            rating: .recommended, tags: [.speed, .hidden],
+            default: .double(0.5), rating: .recommended, tags: [.speed, .hidden],
             note: "How long a hidden Dock takes to slide in and out. 0 is instant; macOS uses about 0.5.",
             relaunches: [.dock]
         ),
         .number(
             "dock.autohideDelay", .dock, "Delay before a hidden Dock appears", .user("com.apple.dock", "autohide-delay"),
             range: 0...2, step: 0.025, unit: .seconds, suggest: .double(0.125),
-            rating: .recommended, tags: [.speed, .hidden],
+            default: .double(0.5), rating: .recommended, tags: [.speed, .hidden],
             note: "How long the pointer has to rest at the edge first. 0 is instant; macOS waits 0.5.",
             relaunches: [.dock]
         ),
         .toggle(
             "dock.showRecents", .dock, "Show recent apps in the Dock", .user("com.apple.dock", "show-recents"),
-            suggest: false, rating: .recommended, tags: [.declutter],
+            suggest: false, defaultOn: true, rating: .recommended, tags: [.declutter],
             note: "Apps you opened lately but didn't keep in the Dock get their own section beside the Trash.",
             relaunches: [.dock]
         ),
         .choice(
             "dock.minimizeEffect", .dock, "Minimize animation", .user("com.apple.dock", "mineffect"),
             [Choice(.string("genie"), "Genie"), Choice(.string("scale"), "Scale"), Choice(.string("suck"), "Suck")],
-            suggest: .string("scale"), rating: .optional, tags: [.speed, .looks],
+            suggest: .string("scale"), default: .string("genie"), rating: .optional, tags: [.speed, .looks],
             note: "Scale is quicker and calmer than Genie. Suck is a third effect System Settings doesn't offer.",
             relaunches: [.dock]
         ),
         .toggle(
             "dock.minimizeIntoApp", .dock, "Minimize windows into their app's icon", .user("com.apple.dock", "minimize-to-application"),
-            suggest: true, rating: .recommended, tags: [.declutter],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.declutter],
             note: "Minimized windows stay with their app instead of piling up beside the Trash. Click the app to get them back.",
             relaunches: [.dock]
         ),
         .toggle(
             "dock.bounceOnLaunch", .dock, "Bounce icons while apps open", .user("com.apple.dock", "launchanim"),
-            suggest: false, rating: .optional, tags: [.speed, .looks],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.speed, .looks],
             note: "Without the bounce, the dot under the icon still shows an app is opening.",
             relaunches: [.dock]
         ),
         .toggle(
             "dock.dimHiddenApps", .dock, "Fade the icons of hidden apps", .user("com.apple.dock", "showhidden"),
-            suggest: true, rating: .recommended, tags: [.convenience, .hidden],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience, .hidden],
             note: "Apps you hide with ⌘H look see-through in the Dock, so you can tell they're tucked away.",
             relaunches: [.dock]
         ),
         .number(
             "dock.iconSize", .dock, "Dock icon size", .user("com.apple.dock", "tilesize"),
             range: 16...128, step: 1, unit: .points, suggest: .int(48),
-            rating: .optional, tags: [.looks],
+            default: .int(48), rating: .optional, tags: [.looks],
             note: "From 16 (tiny) to 128 (huge).", owner: false,
             relaunches: [.dock]
         ),
         .choice(
             "dock.position", .dock, "Dock position", .user("com.apple.dock", "orientation"),
             [Choice(.string("bottom"), "Bottom"), Choice(.string("left"), "Left"), Choice(.string("right"), "Right")],
-            suggest: .string("bottom"), rating: .optional, tags: [.looks],
+            suggest: .string("bottom"), default: .string("bottom"), rating: .optional, tags: [.looks],
             note: "On a wide screen, the side keeps more height for windows.", owner: false,
             relaunches: [.dock]
         ),
         .toggle(
             "dock.onlyOpenApps", .dock, "Show only open apps in the Dock", .user("com.apple.dock", "static-only"),
-            suggest: true, rating: .optional, tags: [.declutter, .hidden],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.declutter, .hidden],
             note: "Nothing stays pinned; the Dock lists only the apps that are running.", owner: false,
             relaunches: [.dock]
         ),
@@ -87,7 +87,7 @@ nonisolated extension Catalog {
     static let windows: [Setting] = [
         .toggle(
             "windows.rearrangeSpaces", .windows, "Rearrange Spaces by recent use", .user("com.apple.dock", "mru-spaces"),
-            suggest: false, rating: .recommended, tags: [.convenience],
+            suggest: false, defaultOn: true, rating: .recommended, tags: [.convenience],
             note: "Off keeps your desktops in the order you put them, so each is always in the same place.",
             relaunches: [.dock]
         ),
@@ -99,50 +99,50 @@ nonisolated extension Catalog {
         ),
         .toggle(
             "windows.groupByApp", .windows, "Group windows by app in Mission Control", .user("com.apple.dock", "expose-group-apps"),
-            suggest: true, rating: .optional, tags: [.convenience],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
             note: "Each app's windows sit together instead of spreading across the screen.", owner: false,
             relaunches: [.dock]
         ),
         .toggle(
             "windows.clickWallpaper", .windows, "Click the wallpaper to reveal the desktop", .user("com.apple.WindowManager", "EnableStandardClickToShowDesktop"),
-            suggest: false, rating: .recommended, tags: [.convenience],
+            suggest: false, defaultOn: true, rating: .recommended, tags: [.convenience],
             note: "Off stops every window flying off screen when you miss and click the desktop."
         ),
         .toggle(
             "windows.tiledMargins", .windows, "Leave gaps between tiled windows", .user("com.apple.WindowManager", "EnableTiledWindowMargins"),
-            suggest: false, rating: .optional, tags: [.looks],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.looks],
             note: "Off puts tiled windows edge to edge, using every pixel.", owner: false
         ),
         .number(
             "windows.resizeTime", .windows, "Sheet and dialog animation time", .global("NSWindowResizeTime"),
             range: 0.001...1, step: 0.05, unit: .seconds, suggest: .double(0.001),
-            rating: .recommended, tags: [.speed, .hidden],
+            default: .double(0.2), rating: .recommended, tags: [.speed, .hidden],
             note: "How long sheets and dialogs take to slide open. Near zero makes them snap open."
         ),
         .toggle(
             "windows.openAnimations", .windows, "Animate windows opening and closing", .global("NSAutomaticWindowAnimationsEnabled"),
-            suggest: false, rating: .optional, tags: [.speed, .hidden],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.speed, .hidden],
             note: "Off makes new windows and popovers appear at once."
         ),
         .toggle(
             "windows.expandedSave", .windows, "Always show the full Save dialog", .recipe(.expandedSaveDialog),
-            suggest: true, rating: .recommended, tags: [.convenience, .hidden],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience, .hidden],
             note: "Opens with the folder browser instead of the small box with only a name and a location menu."
         ),
         .toggle(
             "windows.expandedPrint", .windows, "Always show the full Print dialog", .recipe(.expandedPrintDialog),
-            suggest: true, rating: .recommended, tags: [.convenience, .hidden],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience, .hidden],
             note: "Shows every print option right away instead of behind Show Details."
         ),
         .toggle(
             "windows.saveToCloud", .windows, "Save new documents to iCloud Drive", .global("NSDocumentSaveNewDocumentsToCloud"),
-            suggest: false, rating: .optional, tags: [.privacy, .convenience, .hidden],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .convenience, .hidden],
             note: "Off makes Save dialogs start on your Mac instead of in iCloud Drive.", owner: false
         ),
         .choice(
             "windows.scrollBars", .windows, "Show scroll bars", .global("AppleShowScrollBars"),
             [Choice(.string("Automatic"), "Automatically"), Choice(.string("WhenScrolling"), "When Scrolling"), Choice(.string("Always"), "Always")],
-            suggest: .string("Always"), rating: .optional, tags: [.convenience],
+            suggest: .string("Always"), default: .string("Automatic"), rating: .optional, tags: [.convenience],
             note: "Always shows how long a page is and where you are in it.", owner: false
         ),
     ]
@@ -150,148 +150,148 @@ nonisolated extension Catalog {
     static let finder: [Setting] = [
         .toggle(
             "finder.showExtensions", .finder, "Show all file extensions", .global("AppleShowAllExtensions"),
-            suggest: true, rating: .recommended, tags: [.security, .convenience],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.security, .convenience],
             note: "Shows .pdf, .zip, and the rest, so a file called invoice.pdf.app can't pass for a document.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.showHiddenFiles", .finder, "Show hidden files", .user("com.apple.finder", "AppleShowAllFiles"),
-            suggest: true, rating: .optional, tags: [.developer, .hidden],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.developer, .hidden],
             note: "Shows dotfiles and system files, dimmed. ⌘⇧. flips this in any Finder window.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.pathBar", .finder, "Show the path bar", .user("com.apple.finder", "ShowPathbar"),
-            suggest: true, rating: .recommended, tags: [.convenience],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience],
             note: "Shows where the current folder is, and you can drag files onto any folder in it.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.statusBar", .finder, "Show the status bar", .user("com.apple.finder", "ShowStatusBar"),
-            suggest: true, rating: .recommended, tags: [.convenience],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience],
             note: "Shows how many items are in a folder and how much space is left.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.fullPathInTitle", .finder, "Show the full folder path in the title", .user("com.apple.finder", "_FXShowPosixPathInTitle"),
-            suggest: true, rating: .optional, tags: [.convenience, .developer, .hidden],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience, .developer, .hidden],
             note: "Window titles read like /Users/you/Documents instead of just Documents.",
             relaunches: [.finder]
         ),
         .choice(
             "finder.defaultView", .finder, "View for new windows", .user("com.apple.finder", "FXPreferredViewStyle"),
             [Choice(.string("Nlsv"), "List"), Choice(.string("icnv"), "Icons"), Choice(.string("clmv"), "Columns"), Choice(.string("glyv"), "Gallery")],
-            suggest: .string("Nlsv"), rating: .optional, tags: [.convenience],
+            suggest: .string("Nlsv"), default: .string("icnv"), rating: .optional, tags: [.convenience],
             note: "Folders you've set a view for keep it.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.foldersFirst", .finder, "Keep folders on top when sorting", .user("com.apple.finder", "_FXSortFoldersFirst"),
-            suggest: true, rating: .recommended, tags: [.convenience],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience],
             note: "Folders come before files whatever you sort by, like on Windows.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.autoSizeColumns", .finder, "Size columns to fit file names", .user("com.apple.finder", "_FXEnableColumnAutoSizing"),
-            suggest: true, rating: .recommended, tags: [.convenience, .hidden],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience, .hidden],
             note: "In column view, each column widens to show its longest name.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.openInTabs", .finder, "Open folders in tabs instead of new windows", .user("com.apple.finder", "FinderSpawnTab"),
-            suggest: false, rating: .optional, tags: [.convenience],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.convenience],
             note: "Applies when you ⌘-double-click a folder.",
             relaunches: [.finder]
         ),
         .choice(
             "finder.searchScope", .finder, "When searching, look in", .user("com.apple.finder", "FXDefaultSearchScope"),
             [Choice(.string("SCcf"), "The Current Folder"), Choice(.string("SCsp"), "The Previous Search Scope"), Choice(.string("SCev"), "This Mac")],
-            suggest: .string("SCcf"), rating: .recommended, tags: [.convenience],
+            suggest: .string("SCcf"), default: .string("SCev"), rating: .recommended, tags: [.convenience],
             note: "Searching a folder looks in that folder, not the whole Mac.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.emptyTrashAfter30Days", .finder, "Delete Trash items after 30 days", .user("com.apple.finder", "FXRemoveOldTrashItems"),
-            suggest: true, rating: .recommended, tags: [.freesSpace],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.freesSpace],
             note: "The Trash empties itself of anything older than 30 days.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.extensionWarning", .finder, "Warn before changing a file extension", .user("com.apple.finder", "FXEnableExtensionChangeWarning"),
-            suggest: false, rating: .optional, tags: [.convenience],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.convenience],
             note: "Off renames .txt to .md without asking first.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.emptyTrashWarning", .finder, "Warn before emptying the Trash", .user("com.apple.finder", "WarnOnEmptyTrash"),
-            suggest: false, rating: .optional, tags: [.convenience],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.convenience],
             note: "Off empties the Trash straight away. There's no undo either way.", owner: false,
             relaunches: [.finder]
         ),
         .toggle(
             "finder.titleBarIcons", .finder, "Show folder icons in window titles", .user("com.apple.universalaccess", "showWindowTitlebarIcons"),
-            suggest: true, rating: .optional, tags: [.convenience, .looks],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience, .looks],
             note: "Brings back the small icon beside a window's title, which you can drag like the file itself.",
             needs: [.fullDiskAccess], relaunches: [.finder]
         ),
         .number(
             "finder.titleHoverDelay", .finder, "Delay before the title icon appears", .global("NSToolbarTitleViewRolloverDelay"),
             range: 0...2, step: 0.025, unit: .seconds, suggest: .double(0.125),
-            rating: .optional, tags: [.speed, .hidden],
+            default: .double(0.5), rating: .optional, tags: [.speed, .hidden],
             note: "How long you hover over a window's title before its icon shows.",
             relaunches: [.finder]
         ),
         .choice(
             "finder.sidebarIconSize", .finder, "Sidebar icon size", .global("NSTableViewDefaultSizeMode"),
             [Choice(.int(1), "Small"), Choice(.int(2), "Medium"), Choice(.int(3), "Large")],
-            suggest: .int(1), rating: .optional, tags: [.looks],
+            suggest: .int(1), default: .int(2), rating: .optional, tags: [.looks],
             note: "Also changes the sidebar in Mail and other apps.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.recentTags", .finder, "Show recent tags in the sidebar", .user("com.apple.finder", "ShowRecentTags"),
-            suggest: false, rating: .recommended, tags: [.declutter],
+            suggest: false, defaultOn: true, rating: .recommended, tags: [.declutter],
             note: "Hides the list of colored tags at the bottom of the sidebar.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.desktopIcons", .finder, "Show icons on the desktop", .user("com.apple.finder", "CreateDesktop"),
-            suggest: true, rating: .optional, tags: [.declutter, .hidden],
+            suggest: true, defaultOn: true, rating: .optional, tags: [.declutter, .hidden],
             note: "Off keeps the desktop clear; the Desktop folder still opens in Finder.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.internalDrive", .finder, "Show the internal drive on the desktop", .user("com.apple.finder", "ShowHardDrivesOnDesktop"),
-            suggest: false, rating: .recommended, tags: [.declutter],
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.declutter],
             note: "Macintosh HD is always in Finder's sidebar.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.externalDrives", .finder, "Show external drives on the desktop", .user("com.apple.finder", "ShowExternalHardDrivesOnDesktop"),
-            suggest: false, rating: .optional, tags: [.declutter],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
             note: "They still show in Finder's sidebar, with an eject button.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.removableMedia", .finder, "Show USB sticks and SD cards on the desktop", .user("com.apple.finder", "ShowRemovableMediaOnDesktop"),
-            suggest: false, rating: .optional, tags: [.declutter],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
             note: "They still show in Finder's sidebar, with an eject button.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.newWindowsHome", .finder, "New Finder windows open your Home folder", .recipe(.finderNewWindowsHome),
-            suggest: true, rating: .recommended, tags: [.convenience],
+            suggest: true, defaultOn: false, rating: .recommended, tags: [.convenience],
             note: "Instead of Recents, which mixes files from everywhere.",
             relaunches: [.finder]
         ),
         .toggle(
             "finder.showLibrary", .finder, "Show your Library folder", .recipe(.libraryFolderVisible),
-            suggest: true, rating: .optional, tags: [.developer],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.developer],
             note: "~/Library is where apps keep their data and leave things behind when deleted."
         ),
         .toggle(
             "finder.allowQuit", .finder, "Let ⌘Q quit Finder", .user("com.apple.finder", "QuitMenuItem"),
-            suggest: true, rating: .optional, tags: [.convenience, .hidden],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience, .hidden],
             note: "Adds Quit Finder to its menu. Quitting also hides the desktop icons until Finder opens again.", owner: false,
             relaunches: [.finder]
         ),
@@ -300,31 +300,31 @@ nonisolated extension Catalog {
     static let menuBar: [Setting] = [
         .toggle(
             "menuBar.controlCenterIcons", .menuBar, "Show Control Center icons in the menu bar", .recipe(.controlCenterIcons),
-            suggest: false, rating: .optional, tags: [.declutter],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
             note: "Now Playing, Bluetooth, Sound, AirDrop, Display, Focus, Stage Manager, and Screen Mirroring. They stay in Control Center.",
             needs: [.logout], relaunches: [.controlCenter]
         ),
         .toggle(
             "menuBar.wifiIcon", .menuBar, "Show the Wi-Fi icon", .host("com.apple.controlcenter", "NSStatusItem Visible WiFi"),
-            suggest: false, rating: .optional, tags: [.declutter],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
             note: "Wi-Fi stays in Control Center.", owner: false,
             needs: [.logout], relaunches: [.controlCenter]
         ),
         .toggle(
             "menuBar.batteryIcon", .menuBar, "Show the battery icon", .host("com.apple.controlcenter", "NSStatusItem Visible Battery"),
-            suggest: false, rating: .optional, tags: [.declutter],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
             note: "Battery stays in Control Center.", owner: false,
             needs: [.logout], relaunches: [.controlCenter]
         ),
         .toggle(
             "menuBar.spotlightIcon", .menuBar, "Show the Spotlight icon", .host("com.apple.Spotlight", "MenuItemHidden"),
-            on: .int(0), off: .int(1), suggest: false, rating: .optional, tags: [.declutter],
+            on: .int(0), off: .int(1), suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
             note: "⌘Space still opens Spotlight.",
             needs: [.logout]
         ),
         .toggle(
             "menuBar.siriIcon", .menuBar, "Show Siri in the menu bar", .user("com.apple.Siri", "StatusMenuVisible"),
-            suggest: false, rating: .optional, tags: [.declutter],
+            suggest: false, defaultOn: false, rating: .optional, tags: [.declutter],
             note: "Siri still answers its keyboard shortcut and voice.",
             relaunches: [.systemUIServer]
         ),
@@ -337,13 +337,13 @@ nonisolated extension Catalog {
         ),
         .toggle(
             "menuBar.clockDetails", .menuBar, "Clock shows 24-hour time, seconds, weekday, and date", .recipe(.clockDetails),
-            suggest: true, rating: .optional, tags: [.convenience],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
             note: "Newer macOS uses these switches instead of the format above; setting both covers every version.",
             relaunches: [.controlCenter]
         ),
         .toggle(
             "menuBar.autoHide", .menuBar, "Hide the menu bar automatically", .global("_HIHideMenuBar"),
-            suggest: true, rating: .optional, tags: [.declutter],
+            suggest: true, defaultOn: false, rating: .optional, tags: [.declutter],
             note: "The menu bar slides down when the pointer reaches the top of the screen.", owner: false,
             needs: [.logout]
         ),
@@ -353,26 +353,26 @@ nonisolated extension Catalog {
         .text(
             "screenshots.folder", .screenshots, "Save screenshots to", .recipe(.screenshotFolder),
             kind: .folder, suggest: .string("~/Screenshots"),
-            rating: .optional, tags: [.declutter],
+            default: .string("~/Desktop"), rating: .optional, tags: [.declutter],
             note: "Keeps screenshots off the desktop. The folder is created if it isn't there.",
             relaunches: [.systemUIServer]
         ),
         .choice(
             "screenshots.format", .screenshots, "Screenshot file type", .user("com.apple.screencapture", "type"),
             [Choice(.string("png"), "PNG"), Choice(.string("jpg"), "JPEG"), Choice(.string("heic"), "HEIC"), Choice(.string("pdf"), "PDF")],
-            suggest: .string("png"), rating: .optional, tags: [.hidden],
+            suggest: .string("png"), default: .string("png"), rating: .optional, tags: [.hidden],
             note: "JPEG and HEIC make much smaller files; PNG keeps text perfectly sharp.",
             relaunches: [.systemUIServer]
         ),
         .toggle(
             "screenshots.windowShadow", .screenshots, "Add a shadow to window screenshots", .user("com.apple.screencapture", "disable-shadow"),
-            on: .bool(false), off: .bool(true), suggest: false, rating: .optional, tags: [.looks, .hidden],
+            on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .optional, tags: [.looks, .hidden],
             note: "Off saves just the window, without the wide transparent border around it.",
             relaunches: [.systemUIServer]
         ),
         .toggle(
             "screenshots.thumbnail", .screenshots, "Show a thumbnail after taking a screenshot", .user("com.apple.screencapture", "show-thumbnail"),
-            suggest: false, rating: .optional, tags: [.speed],
+            suggest: false, defaultOn: true, rating: .optional, tags: [.speed],
             note: "Off saves the file at once instead of after the thumbnail goes away, about five seconds later.", owner: false,
             relaunches: [.systemUIServer]
         ),

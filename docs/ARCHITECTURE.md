@@ -20,12 +20,20 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 
 `Models/Catalog/` holds the settings themselves, one file per area, in list order. `CatalogTests` checks that IDs are unique, every suggestion fits its control, risky settings wait for a restart, and Safari's settings ask for Full Disk Access.
 
+## Reading
+
+`Services/SettingsReader` reads what every setting is set to, all at once, and never writes. A `Reading` is the current value in its stored form (compare with a switch's "on" value through `Setting.isOn`), marked as macOS's own when nothing was set; or an action's done-ness; or unknown, for example when Safari's settings need Full Disk Access.
+
+- `SystemPreferences` reads user and per-host preferences through CFPreferences, and system preferences straight from their files, which any user can read.
+- `ProcessRunner` runs the status checks (firewall, Gatekeeper, `pmset`, DNS, `nvram`, the screen lock, SSH, the computer name). `Tool` lists the only programs Sammy runs, by full path, with argument lists and no shell. Their output is parsed by small functions tested against what macOS really prints.
+- Every catalog switch stored in preferences carries macOS's own value (`macDefault`), so a key that was never written still shows the right way.
+- Tests use `FakePreferences`, `FakeCommands`, and `FakeFiles`. `-SammyDebugDumpReadings <path>` writes a debug build's readings to a file, for checking against `defaults read`.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.
 
-- **Preferences store:** reads and writes user and per-host preferences with CFPreferences, behind a protocol so tests use an in-memory store.
-- **Command runner:** runs a fixed executable with an argument list, no shell, for state checks and the few commands that need no admin rights.
+- **Writing:** the same preferences store and command runner, extended to write, behind protocols so tests and dry runs never touch the Mac.
 - **Admin batch:** collects the admin commands of one apply into a single script and runs it through the standard macOS administrator prompt, once.
 - **History:** before any write, the old value (or "not set") goes into a journal in Application Support, so every change can be undone, one at a time or all together, across launches.
 - **App restarts:** the Dock, Finder, the menu bar, and other apps are asked to quit and relaunch after the settings they read change.

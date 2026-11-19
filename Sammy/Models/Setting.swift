@@ -15,6 +15,9 @@ nonisolated struct Setting: Identifiable, Hashable, Sendable {
     let storage: Storage
     /// The value Sammy suggests, or nil for a one-time action.
     let suggested: Value?
+    /// What macOS uses when nothing has been set, when that's known. Needed to show a switch
+    /// whose key was never written, and to mark what you've changed.
+    let macDefault: Value?
     /// Whether the owner's setup script made this change by default, for the starter profile.
     let inOwnerSetup: Bool
     let needs: Needs
@@ -24,6 +27,13 @@ nonisolated struct Setting: Identifiable, Hashable, Sendable {
     let waitsForRestart: Bool
 
     var needsAdmin: Bool { storage.needsAdmin }
+
+    /// Whether a switch with this value shows as on. Values are in their stored form, so for a
+    /// setting kept as "…Disabled", true means off. Nil for anything but a switch.
+    func isOn(_ value: Value) -> Bool? {
+        guard case .toggle(let on, _) = control else { return nil }
+        return value.matches(on)
+    }
 }
 
 /// A setting's value, in the type macOS stores it as.

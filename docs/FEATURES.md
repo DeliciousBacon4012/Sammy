@@ -11,7 +11,7 @@
 
 <!-- Move lines here. Claude works top to bottom. -->
 - [~] The settings catalog: every setting from my setup script, as data with titles, notes, ratings, and tags
-- [ ] Read each setting's current value on my Mac and show it in the list
+- [~] Read each setting's current value on my Mac and show it in the list (reading done; the list comes next)
 - [ ] The settings list window, with the Filter menu and search
 - [ ] Apply right away, with undo
 - [ ] Admin changes through one macOS password prompt

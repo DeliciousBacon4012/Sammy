@@ -107,6 +107,15 @@ final class CatalogTests: XCTestCase {
         }
     }
 
+    /// A switch whose key was never written needs macOS's own value to show the right way.
+    func testPreferenceSwitchesKnowMacOSDefault() {
+        for setting in all {
+            guard case .toggle(let on, let off) = setting.control, case .preference = setting.storage else { continue }
+            guard let macDefault = setting.macDefault else { return XCTFail("\(setting.id) has no macOS default") }
+            XCTAssertTrue(macDefault == on || macDefault == off, setting.id)
+        }
+    }
+
     private static func sameKind(_ a: Value, _ b: Value) -> Bool {
         switch (a, b) {
         case (.bool, .bool), (.int, .int), (.double, .double), (.string, .string), (.strings, .strings): true

@@ -1,0 +1,36 @@
+import Foundation
+
+/// Reads preferences. The live one asks macOS; tests use one in memory.
+nonisolated protocol PreferencesReading: Sendable {
+    func value(for key: PreferenceKey) -> Value?
+    /// How many items an array setting holds, like the Dock's apps.
+    func count(for key: PreferenceKey) -> Int?
+}
+
+/// macOS's preferences, through CFPreferences, plus the system files under /Library/Preferences,
+/// which any user can read but only an admin can change.
+nonisolated struct SystemPreferences: PreferencesReading {
+    func value(for key: PreferenceKey) -> Value? {
+        propertyList(for: key).flatMap(Value.init(propertyList:))
+    }
+
+    func count(for key: PreferenceKey) -> Int? {
+        (propertyList(for: key) as? [Any])?.count
+    }
+
+    private func propertyList(for key: PreferenceKey) -> Any? {
+        switch key.scope {
+        case .user, .currentHost:
+            let domain = key.domain == PreferenceKey.globalDomain ? kCFPreferencesAnyApplication : key.domain as CFString
+            let host = key.scope == .user ? kCFPreferencesAnyHost : kCFPreferencesCurrentHost
+            // Another app may have just changed it; this makes sure the read isn't stale.
+            CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, host)
+            return CFPreferencesCopyValue(key.key as CFString, domain, kCFPreferencesCurrentUser, host)
+        case .system:
+            guard let data = FileManager.default.contents(atPath: key.domain + ".plist"),
+                  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            else { return nil }
+            return plist[key.key]
+        }
+    }
+}
