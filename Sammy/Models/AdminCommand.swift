@@ -18,10 +18,39 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case gatekeeper(Bool)
     /// Wi-Fi's DNS servers; empty goes back to the router's.
     case wifiDNS([String])
+    case firewallBlockAll(Bool)
+    /// Enables and starts, or disables and stops, a sharing daemon.
+    case sharingService(SharingService, Bool)
+    case remoteAppleEvents(Bool)
+    case printerSharing(Bool)
+    case contentCaching(Bool)
 
-    /// The program and its arguments. Paths and values come from the catalog or are checked first.
+    /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
+    struct Invocation: Hashable {
+        let arguments: [String]
+        var mayFail = false
+    }
+
+    /// What runs, in order. Paths and values come from the catalog or are checked first.
+    var invocations: [Invocation] {
+        switch self {
+        case .sharingService(let service, let on):
+            let launchctl = Tool.launchctl.rawValue
+            return on
+                ? [Invocation(arguments: [launchctl, "enable", "system/\(service.label)"]),
+                   Invocation(arguments: [launchctl, "bootstrap", "system", service.plist], mayFail: true)]
+                : [Invocation(arguments: [launchctl, "disable", "system/\(service.label)"]),
+                   Invocation(arguments: [launchctl, "bootout", "system/\(service.label)"], mayFail: true)]
+        default:
+            return arguments.map { Invocation(arguments: $0) }
+        }
+    }
+
+    /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
+        case .sharingService:
+            return invocations.map(\.arguments)
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }
             return [["/usr/bin/defaults", "write", path, key] + Self.typed(value)]
@@ -43,6 +72,14 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [[Tool.spctl.rawValue, on ? "--master-enable" : "--master-disable"]]
         case .wifiDNS(let servers):
             return [[Tool.networksetup.rawValue, "-setdnsservers", "Wi-Fi"] + (servers.isEmpty ? ["Empty"] : servers)]
+        case .firewallBlockAll(let on):
+            return [[Tool.socketfilterfw.rawValue, "--setblockall", on ? "on" : "off"]]
+        case .remoteAppleEvents(let on):
+            return [["/usr/sbin/systemsetup", "-f", "-setremoteappleevents", on ? "on" : "off"]]
+        case .printerSharing(let on):
+            return [[Tool.cupsctl.rawValue, on ? "--share-printers" : "--no-share-printers"]]
+        case .contentCaching(let on):
+            return [[Tool.assetCacheManager.rawValue, on ? "activate" : "deactivate"]]
         }
     }
 
@@ -92,7 +129,12 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
 nonisolated enum AdminScript {
     static func shell(_ steps: [[AdminCommand]]) -> String {
         steps.enumerated().map { index, commands in
-            let line = commands.flatMap(\.arguments).map { $0.map(quoted).joined(separator: " ") + " >/dev/null 2>&1" }.joined(separator: " && ")
+            let line = commands.flatMap(\.invocations).map { step in
+                let run = step.arguments.map(quoted).joined(separator: " ") + " >/dev/null 2>&1"
+                // Grouped, so a step allowed to fail doesn't skip the ones after it.
+                return step.mayFail ? "{ \(run) || true; }" : run
+            }
+            .joined(separator: " && ")
             return "if \(line); then echo SAMMY_OK \(index); else echo SAMMY_FAIL \(index); fi"
         }
         .joined(separator: "\n")

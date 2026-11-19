@@ -119,6 +119,21 @@ nonisolated struct SettingsApplier: Sendable {
             case .gatekeeper:
                 let was = await state(.spctl, ["--status"], SettingsReader.gatekeeperIsOn)
                 return ([.gatekeeper(on)], [.gatekeeper(was)])
+            case .firewallBlockAll:
+                let was = await state(.socketfilterfw, ["--getblockall"], SettingsReader.blocksAllIncoming)
+                return ([.firewallBlockAll(on)], [.firewallBlockAll(was)])
+            case .sharingService(let service):
+                let was = await state(.launchctl, ["print", "system/\(service.label)"], SettingsReader.isLoaded)
+                return ([.sharingService(service, on)], [.sharingService(service, was)])
+            case .remoteAppleEvents:
+                let was = await state(.launchctl, ["print", "system/com.apple.AEServer"], SettingsReader.isLoaded)
+                return ([.remoteAppleEvents(on)], [.remoteAppleEvents(was)])
+            case .printerSharing:
+                let was = await state(.cupsctl, [], SettingsReader.sharesPrinters)
+                return ([.printerSharing(on)], [.printerSharing(was)])
+            case .contentCaching:
+                let was = await state(.assetCacheManager, ["isActivated"], SettingsReader.cachesContent)
+                return ([.contentCaching(on)], [.contentCaching(was)])
             case .wifiDNS:
                 guard case .strings(let servers)? = value, servers.allSatisfy(AdminCommand.isAddress) else { throw ApplyError.invalidValue }
                 guard let output = await commands.run(.networksetup, ["-getdnsservers", "Wi-Fi"]),
@@ -253,6 +268,10 @@ nonisolated struct SettingsApplier: Sendable {
         case .activityMonitorSortsByCPU:
             let keys = (column: user("com.apple.ActivityMonitor", "SortColumn"), direction: user("com.apple.ActivityMonitor", "SortDirection"))
             return on ? [.set(keys.column, .string("CPUUsage")), .set(keys.direction, .int(0))] : [.remove(keys.column), .remove(keys.direction)]
+        case .mediaSharing:
+            return ["home-sharing-enabled", "public-sharing-enabled", "photo-sharing-enabled"].map { .set(user("com.apple.amp.mediasharingd", $0), .bool(on)) }
+        case .openWiFiSettings:
+            return []
         default:
             throw ApplyError.notSupportedYet
         }
@@ -274,7 +293,8 @@ nonisolated extension Recipe {
     var adminRecipe: Bool {
         switch self {
         case .firewall, .stealthMode, .wakeForNetwork, .remoteLogin, .startupChime, .autoSecurityUpdates,
-             .shareAnalytics, .computerName, .deleteApp, .gatekeeper, .wifiDNS:
+             .shareAnalytics, .computerName, .deleteApp, .gatekeeper, .wifiDNS, .firewallBlockAll,
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching:
             true
         default:
             false
@@ -286,7 +306,8 @@ nonisolated extension Recipe {
         switch self {
         case .dockClearApps, .hotCornersOff, .expandedSaveDialog, .expandedPrintDialog, .finderNewWindowsHome,
              .libraryFolderVisible, .controlCenterIcons, .clockDetails, .screenshotFolder, .trackpadClickPressure,
-             .tapToClick, .threeFingerDrag, .siri, .handoff, .safariDevelopMenu, .textEditUTF8, .activityMonitorSortsByCPU:
+             .tapToClick, .threeFingerDrag, .siri, .handoff, .safariDevelopMenu, .textEditUTF8, .activityMonitorSortsByCPU,
+             .mediaSharing, .openWiFiSettings:
             true
         default:
             false

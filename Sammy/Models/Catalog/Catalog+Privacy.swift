@@ -2,7 +2,7 @@ import Foundation
 
 // Privacy, security, and the network.
 nonisolated extension Catalog {
-    static let privacyAndSecurity: [Setting] = privacy + security + network
+    static let privacyAndSecurity: [Setting] = privacy + security + network + sharing
 
     static let privacy: [Setting] = [
         .toggle(
@@ -65,6 +65,11 @@ nonisolated extension Catalog {
             needs: [.logout]
         ),
         .toggle(
+            "privacy.autoTimeZone", .privacy, "Set the time zone from your location", .system("/Library/Preferences/com.apple.timezone.auto", "Active"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .opsec],
+            note: "Location Services checks where you are to keep the time zone right. Off keeps the time zone you set.", owner: false
+        ),
+        .toggle(
             "privacy.lockImmediately", .privacy, "Ask for the password as soon as the screen locks", .recipe(.screenLockImmediately),
             suggest: true, rating: .recommended, tags: [.security, .opsec],
             note: "No grace period after sleep or the screen saver, when anyone could still open the Mac.",
@@ -82,6 +87,11 @@ nonisolated extension Catalog {
             "security.stealthMode", .security, "Firewall stealth mode", .recipe(.stealthMode),
             suggest: true, defaultOn: false, rating: .recommended, tags: [.security, .opsec],
             note: "Your Mac ignores pings and port scans, so it's harder to find on public Wi-Fi."
+        ),
+        .toggle(
+            "security.firewallBlockAll", .security, "Firewall blocks all incoming connections", .recipe(.firewallBlockAll),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.security, .opsec],
+            note: "Nothing on the network can reach your Mac, but AirDrop, screen sharing, and other sharing stop working.", owner: false
         ),
         .toggle(
             "security.guestUser", .security, "Allow the Guest user", .system("/Library/Preferences/com.apple.loginwindow", "GuestEnabled"),
@@ -125,6 +135,18 @@ nonisolated extension Catalog {
     ]
 
     static let network: [Setting] = [
+        .action(
+            "network.privateWiFiAddress", .network, "Private Wi-Fi Address", .openWiFiSettings, button: "Open Wi-Fi Settings",
+            rating: .recommended, tags: [.privacy, .opsec],
+            note: "Each network sees a different, changing hardware address, so you can't be followed from one to the next. Rotating is macOS's default for networks you haven't changed. Since macOS 15.6 only Wi-Fi settings can change it: check each saved network's Details.",
+            owner: false
+        ),
+        .toggle(
+            "network.airPlayReceiver", .network, "AirPlay Receiver", .host("com.apple.controlcenter", "AirplayRecieverEnabled"),
+            suggest: false, defaultOn: true, rating: .recommended, tags: [.security, .opsec],
+            note: "Lets nearby devices stream to your Mac, which keeps it listening on the network for them. Off closes that door.", owner: false,
+            relaunches: [.controlCenter]
+        ),
         .text(
             "network.computerName", .network, "This Mac's name on networks", .recipe(.computerName),
             kind: .computerName, suggest: .string("MacBook"),
@@ -159,6 +181,41 @@ nonisolated extension Catalog {
             on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .risky, tags: [.opsec, .privacy],
             note: "Off is more private on public Wi-Fi, but can break AirDrop, AirPlay, and finding printers.", owner: false,
             waits: true
+        ),
+    ]
+
+    /// Services that let other computers in. All off on a new Mac; these make sure they stay off.
+    static let sharing: [Setting] = [
+        .toggle(
+            "sharing.screenSharing", .sharing, "Screen Sharing", .recipe(.sharingService(.screenSharing)),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Lets others see and control your screen over the network.", owner: false
+        ),
+        .toggle(
+            "sharing.fileSharing", .sharing, "File Sharing", .recipe(.sharingService(.fileSharing)),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Shares folders with other computers over the network.", owner: false
+        ),
+        .toggle(
+            "sharing.remoteAppleEvents", .sharing, "Remote Apple Events", .recipe(.remoteAppleEvents),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Lets apps on other Macs send commands to this one.", owner: false,
+            needs: [.fullDiskAccess]
+        ),
+        .toggle(
+            "sharing.printerSharing", .sharing, "Printer Sharing", .recipe(.printerSharing),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Lets others on the network print to your printers.", owner: false
+        ),
+        .toggle(
+            "sharing.contentCaching", .sharing, "Content Caching", .recipe(.contentCaching),
+            suggest: false, defaultOn: false, rating: .optional, tags: [.privacy],
+            note: "Keeps copies of updates and iCloud data for nearby devices, using disk space and announcing your Mac on the network.", owner: false
+        ),
+        .toggle(
+            "sharing.mediaSharing", .sharing, "Media Sharing", .recipe(.mediaSharing),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.privacy],
+            note: "Home Sharing, and sharing your Music and TV libraries with guests on the network.", owner: false
         ),
     ]
 }

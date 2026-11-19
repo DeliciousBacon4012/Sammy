@@ -3,7 +3,7 @@ import Foundation
 /// The categories of the settings list, in the order they're shown.
 nonisolated enum Category: String, CaseIterable, Hashable, Sendable, Codable {
     case dock, windows, finder, menuBar, screenshots, keyboard, trackpad, sound
-    case privacy, security, network
+    case privacy, security, network, sharing
     case safari, textEdit, terminal, activityMonitor, otherApps, appleApps
 
     var title: String {
@@ -19,6 +19,7 @@ nonisolated enum Category: String, CaseIterable, Hashable, Sendable, Codable {
         case .privacy: String(localized: "Privacy")
         case .security: String(localized: "Security")
         case .network: String(localized: "Network")
+        case .sharing: String(localized: "Sharing")
         case .safari: String(localized: "Safari")
         case .textEdit: String(localized: "TextEdit")
         case .terminal: String(localized: "Terminal")
@@ -41,6 +42,7 @@ nonisolated enum Category: String, CaseIterable, Hashable, Sendable, Codable {
         case .privacy: "hand.raised"
         case .security: "lock.shield"
         case .network: "network"
+        case .sharing: "person.2"
         case .safari: "safari"
         case .textEdit: "doc.text"
         case .terminal: "terminal"

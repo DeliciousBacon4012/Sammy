@@ -375,6 +375,18 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(model.pendingAdmin.isEmpty, "Already off, as recommended")
     }
 
+    /// Private Wi-Fi Address only opens Wi-Fi settings: nothing to record or undo, and never
+    /// "not set as suggested".
+    func testGuideRowChangesNothing() async {
+        await model.refresh()
+        let wifi = Catalog.setting("network.privateWiFiAddress")!
+        XCTAssertTrue(wifi.isGuide)
+        await model.change(wifi, to: nil, undoManager: nil)
+        XCTAssertTrue(model.history.isEmpty)
+        XCTAssertFalse(model.differsFromSuggestion(wifi))
+        XCTAssertTrue(preferences.storage.isEmpty)
+    }
+
     func testValueLabels() {
         let animation = Catalog.setting("dock.autohideAnimation")!
         let effect = Catalog.setting("dock.minimizeEffect")!

@@ -17,6 +17,9 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case killall = "/usr/bin/killall"
     /// Runs an admin batch after the standard administrator password dialog.
     case osascript = "/usr/bin/osascript"
+    /// Reads and changes Printer Sharing.
+    case cupsctl = "/usr/sbin/cupsctl"
+    case assetCacheManager = "/usr/bin/AssetCacheManagerUtil"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {

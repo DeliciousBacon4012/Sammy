@@ -101,16 +101,36 @@ nonisolated enum Recipe: Hashable, Sendable {
     case textEditUTF8
     case activityMonitorSortsByCPU
     case deleteApp(AppleApp)
+    /// Opens Wi-Fi settings: scripts can't change Private Wi-Fi Address since macOS 15.6.
+    case openWiFiSettings
+    /// The firewall refuses every incoming connection, even to sharing services.
+    case firewallBlockAll
+    case sharingService(SharingService)
+    case remoteAppleEvents
+    case printerSharing
+    case contentCaching
+    /// Home Sharing and sharing media with guests, in Music and TV.
+    case mediaSharing
 
     var needsAdmin: Bool {
         switch self {
         case .startupChime, .firewall, .stealthMode, .autoSecurityUpdates, .shareAnalytics, .gatekeeper,
-             .remoteLogin, .computerName, .wakeForNetwork, .wifiDNS, .deleteApp:
+             .remoteLogin, .computerName, .wakeForNetwork, .wifiDNS, .deleteApp, .firewallBlockAll,
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching:
             true
         default:
             false
         }
     }
+}
+
+/// Sharing services that run as system daemons, on while loaded.
+nonisolated enum SharingService: String, CaseIterable, Hashable, Sendable, Codable {
+    case screenSharing = "com.apple.screensharing"
+    case fileSharing = "com.apple.smbd"
+
+    var label: String { rawValue }
+    var plist: String { "/System/Library/LaunchDaemons/\(rawValue).plist" }
 }
 
 /// Apple apps that come with the Mac but live in /Applications, so they can be deleted and

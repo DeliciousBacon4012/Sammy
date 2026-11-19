@@ -127,6 +127,12 @@ final class SettingsModel {
     /// in the control's stored form, or nil for an action.
     func change(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async {
         guard blocker(for: setting) == nil else { return }
+        if setting.isGuide {
+            if !isDryRun, let url = URL(string: "x-apple.systempreferences:com.apple.wifi-settings-extension") {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
         if setting.waitsForRestart {
             Self.hold(setting, value, in: &restartQueue, current: readings[setting.id])
             return
@@ -540,7 +546,7 @@ final class SettingsModel {
         case .notSet:
             return setting.suggested != nil
         case .action(let done):
-            return !done
+            return !done && !setting.isGuide
         case .unknown, nil:
             return false
         }

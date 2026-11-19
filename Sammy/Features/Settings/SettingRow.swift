@@ -214,6 +214,8 @@ private struct SettingControl: View {
                 if done {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
+                } else if case .action(let button) = setting.control, setting.isGuide {
+                    Button(button) { change(nil) }
                 } else if case .action(let button) = setting.control {
                     Button(button) { confirmsAction = true }
                         .confirmationDialog(Text("\(setting.title)?"), isPresented: $confirmsAction) {

@@ -210,6 +210,22 @@ nonisolated struct SettingsReader: Sendable {
         case .computerName:
             guard let output = await commands.run(.scutil, ["--get", "ComputerName"]), output.status == 0 else { return .unknown(.failed) }
             return .value(.string(output.text.trimmingCharacters(in: .whitespacesAndNewlines)), isDefault: false)
+        case .openWiFiSettings:
+            return .action(done: false)
+        case .firewallBlockAll:
+            return await parsed(.socketfilterfw, ["--getblockall"], Self.blocksAllIncoming, for: setting)
+        case .sharingService(let service):
+            return await parsed(.launchctl, ["print", "system/\(service.label)"], Self.isLoaded, for: setting)
+        case .remoteAppleEvents:
+            return await parsed(.launchctl, ["print", "system/com.apple.AEServer"], Self.isLoaded, for: setting)
+        case .printerSharing:
+            return await parsed(.cupsctl, [], Self.sharesPrinters, for: setting)
+        case .contentCaching:
+            return await parsed(.assetCacheManager, ["isActivated"], Self.cachesContent, for: setting)
+        case .mediaSharing:
+            let keys = ["home-sharing-enabled", "public-sharing-enabled"]
+            let on = keys.contains { preferences.value(for: user("com.apple.amp.mediasharingd", $0))?.matches(.bool(true)) == true }
+            return result(on, for: setting)
         case .wifiDNS:
             guard let output = await commands.run(.networksetup, ["-getdnsservers", "Wi-Fi"]) else { return .unknown(.failed) }
             guard let servers = Self.dnsServers(output) else { return .unknown(.unavailable) }
@@ -266,6 +282,35 @@ nonisolated struct SettingsReader: Sendable {
 
     static func gatekeeperIsOn(_ output: CommandOutput) -> Bool? {
         flag(output.text, on: ["assessments enabled"], off: ["assessments disabled"])
+    }
+
+    /// "Firewall has block all state set to enabled." on macOS 27.
+    static func blocksAllIncoming(_ output: CommandOutput) -> Bool? {
+        guard output.text.contains("block all") else { return nil }
+        return flag(output.text, on: ["set to enabled"], off: ["set to disabled"])
+    }
+
+    /// A system daemon is on while it's loaded: `launchctl print` succeeds, or fails with 113
+    /// (not found) when it's off.
+    static func isLoaded(_ output: CommandOutput) -> Bool? {
+        switch output.status {
+        case 0: true
+        case 113: false
+        default: nil
+        }
+    }
+
+    /// `cupsctl` lists its settings, among them _share_printers=0 or 1.
+    static func sharesPrinters(_ output: CommandOutput) -> Bool? {
+        guard let line = output.text.split(separator: "\n").first(where: { $0.hasPrefix("_share_printers=") }) else { return nil }
+        return line.hasSuffix("=1")
+    }
+
+    /// "Content caching is activated" or "… is deactivated".
+    static func cachesContent(_ output: CommandOutput) -> Bool? {
+        if output.text.contains("deactivated") { return false }
+        if output.text.contains("activated") { return true }
+        return nil
     }
 
     /// "screenLock delay is immediate", "… is 300 seconds", or "screenLock is off".

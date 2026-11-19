@@ -135,6 +135,52 @@ final class AdminTests: XCTestCase {
         }
     }
 
+    // MARK: Network and sharing
+
+    func testSharingCommands() {
+        XCTAssertEqual(AdminCommand.firewallBlockAll(true).arguments, [["/usr/libexec/ApplicationFirewall/socketfilterfw", "--setblockall", "on"]])
+        XCTAssertEqual(AdminCommand.printerSharing(false).arguments, [["/usr/sbin/cupsctl", "--no-share-printers"]])
+        XCTAssertEqual(AdminCommand.contentCaching(false).arguments, [["/usr/bin/AssetCacheManagerUtil", "deactivate"]])
+        XCTAssertEqual(AdminCommand.sharingService(.screenSharing, false).arguments, [
+            ["/bin/launchctl", "disable", "system/com.apple.screensharing"],
+            ["/bin/launchctl", "bootout", "system/com.apple.screensharing"],
+        ])
+        XCTAssertEqual(AdminCommand.sharingService(.fileSharing, true).arguments.last, ["/bin/launchctl", "bootstrap", "system", "/System/Library/LaunchDaemons/com.apple.smbd.plist"])
+    }
+
+    /// Stopping a service that isn't running fails, which mustn't count as the change failing.
+    func testAStepAllowedToFailDoesntStopTheRest() {
+        let script = AdminScript.shell([[.sharingService(.screenSharing, false), .firewallBlockAll(true)]])
+        XCTAssertTrue(script.contains("{ '/bin/launchctl' 'bootout' 'system/com.apple.screensharing' >/dev/null 2>&1 || true; } && '/usr/libexec/ApplicationFirewall/socketfilterfw'"), script)
+    }
+
+    /// The output macOS 27 really printed for each.
+    func testReadingNetworkAndSharingState() {
+        XCTAssertEqual(SettingsReader.blocksAllIncoming(CommandOutput(status: 0, text: "Firewall has block all state set to disabled.")), false)
+        XCTAssertEqual(SettingsReader.blocksAllIncoming(CommandOutput(status: 0, text: "Firewall has block all state set to enabled.")), true)
+        XCTAssertEqual(SettingsReader.isLoaded(CommandOutput(status: 113, text: "Could not find service")), false)
+        XCTAssertEqual(SettingsReader.isLoaded(CommandOutput(status: 0, text: "system/com.apple.smbd = { … }")), true)
+        XCTAssertNil(SettingsReader.isLoaded(CommandOutput(status: 1, text: "")), "Anything else is unknown, not off")
+        XCTAssertEqual(SettingsReader.sharesPrinters(CommandOutput(status: 0, text: "_debug_logging=0\n_share_printers=0\n_user_cancel_any=0")), false)
+        XCTAssertEqual(SettingsReader.cachesContent(CommandOutput(status: 0, text: "Content caching is deactivated: (no error)")), false)
+        XCTAssertEqual(SettingsReader.cachesContent(CommandOutput(status: 0, text: "Content caching is activated")), true)
+    }
+
+    func testSharingPlansUndoToWhatWasThere() async throws {
+        commands.set(.launchctl, ["print", "system/com.apple.screensharing"], status: 0, "system/com.apple.screensharing = {")
+        let screen = try await applier.adminPlan(for: setting("sharing.screenSharing"), to: .bool(false))
+        XCTAssertEqual(screen.commands, [.sharingService(.screenSharing, false)])
+        XCTAssertEqual(screen.undo, [.sharingService(.screenSharing, true)], "It was running, so undo starts it again")
+
+        commands.set(.cupsctl, [], "_share_printers=1")
+        let printers = try await applier.adminPlan(for: setting("sharing.printerSharing"), to: .bool(false))
+        XCTAssertEqual(printers.undo, [.printerSharing(true)])
+
+        let timeZone = try await applier.adminPlan(for: setting("privacy.autoTimeZone"), to: .bool(false))
+        XCTAssertEqual(timeZone.commands, [.systemDefault(path: "/Library/Preferences/com.apple.timezone.auto", key: "Active", value: .bool(false))])
+        XCTAssertEqual(timeZone.undo, [.systemDefault(path: "/Library/Preferences/com.apple.timezone.auto", key: "Active", value: nil)])
+    }
+
     func testTypedDNSAddresses() {
         XCTAssertEqual(AdminCommand.dnsAddresses(from: "9.9.9.9 149.112.112.112"), ["9.9.9.9", "149.112.112.112"])
         XCTAssertEqual(AdminCommand.dnsAddresses(from: "1.1.1.1, 2606:4700:4700::1111"), ["1.1.1.1", "2606:4700:4700::1111"])

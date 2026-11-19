@@ -30,6 +30,9 @@ nonisolated struct Setting: Identifiable, Hashable, Sendable {
 
     var needsAdmin: Bool { storage.needsAdmin }
 
+    /// A row that guides you to System Settings instead of changing anything itself.
+    var isGuide: Bool { storage == .recipe(.openWiFiSettings) }
+
     /// Whether a switch with this value shows as on. Values are in their stored form, so for a
     /// setting kept as "…Disabled", true means off. Nil for anything but a switch.
     func isOn(_ value: Value) -> Bool? {

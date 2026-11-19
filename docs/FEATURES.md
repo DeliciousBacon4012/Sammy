@@ -16,7 +16,7 @@
 - [~] A2. Compatibility audit: check every setting against my macOS; fix or hide what macOS ignores, and say so when a change didn't take
 
 **B. Deeper settings**
-- [ ] B1. Wi-Fi and network: Private Wi-Fi Address to Rotating (the default and every saved network), Limit IP Address Tracking, AirPlay Receiver off, every Sharing service off, firewall block-all and logging, automatic time zone off
+- [~] B1. Wi-Fi and network: AirPlay Receiver off, Screen Sharing, File Sharing, Remote Apple Events, Printer Sharing, Content Caching, and Media Sharing off, firewall block-all, automatic time zone off, and Private Wi-Fi Address as a guide to Wi-Fi settings (scripts can't change it since macOS 15.6). Left out: per-network Limit IP Address Tracking, firewall logging (gone from macOS 27's tool), Remote Management and Internet Sharing (their state can't be read reliably)
 - [ ] B2. FileVault and sleep: drop the FileVault key on standby, Power Nap off
 - [ ] B3. Apple data sharing: Help Apple improve Search, Photos Enhanced Visual Search, crash report dialogs, Siri while locked
 - [ ] B4. Safari and Mail privacy: hide IP from trackers, fingerprinting protection everywhere, ad measurement off, Check for Apple Pay off, Protect Mail Activity, block remote content
