@@ -12,11 +12,18 @@ Sammy/
 SammyTests/    Unit tests, with fakes for preferences and commands
 ```
 
+## Catalog
+
+`Models/Setting.swift` describes one setting: a stable ID (profiles and the undo history use it), section, title, note, rating, tags, control (switch, choice, number, text, or one-time action), the suggested value, whether the owner's setup script made the change, what it needs (Full Disk Access, a logout, the login password, or "can't be undone"), the apps to relaunch, and whether it waits for the restart queue.
+
+`Models/Storage.swift` says where it lives: one preferences key (for the user, this Mac only, or a system file under /Library/Preferences, which needs admin), or a `Recipe` for settings that span several keys or need a command, like the firewall or DNS. Admin rights follow from the storage, never from a flag.
+
+`Models/Catalog/` holds the settings themselves, one file per area, in list order. `CatalogTests` checks that IDs are unique, every suggestion fits its control, risky settings wait for a restart, and Safari's settings ask for Full Disk Access.
+
 ## The plan
 
-Most of this isn't built yet; docs/STATUS.md says what is.
+The rest isn't built yet; docs/STATUS.md says what is.
 
-- **Catalog:** every setting is data: an ID, a title, a note, a section, tags, a rating, the control (switch, choice, number, or text), and how it's stored. Most are a preferences key (domain, key, type, and whether it's per-host or a system file); the rest are commands with a matching way to read the current state. Flags say what a setting needs: admin rights, Full Disk Access, a logout, a restart of some app, or the restart queue.
 - **Preferences store:** reads and writes user and per-host preferences with CFPreferences, behind a protocol so tests use an in-memory store.
 - **Command runner:** runs a fixed executable with an argument list, no shell, for state checks and the few commands that need no admin rights.
 - **Admin batch:** collects the admin commands of one apply into a single script and runs it through the standard macOS administrator prompt, once.

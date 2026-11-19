@@ -10,7 +10,7 @@
 ## Up next
 
 <!-- Move lines here. Claude works top to bottom. -->
-- [ ] The settings catalog: every setting from my setup script, as data with titles, notes, ratings, and tags
+- [~] The settings catalog: every setting from my setup script, as data with titles, notes, ratings, and tags
 - [ ] Read each setting's current value on my Mac and show it in the list
 - [ ] The settings list window, with the Filter menu and search
 - [ ] Apply right away, with undo
@@ -35,10 +35,10 @@
 
 ## The list
 
-- [ ] Every setting from setup.macos.sh: Dock, Windows and Spaces, Finder, TextEdit, Keyboard, Trackpad, Screenshots, Menu Bar, Privacy, Security, Safari, Terminal, Activity Monitor, other apps, Sound, removing Apple apps, and risky ones
+- [~] Every setting from setup.macos.sh: Dock, Windows and Spaces, Finder, TextEdit, Keyboard, Trackpad, Screenshots, Menu Bar, Privacy, Security, Safari, Terminal, Activity Monitor, other apps, Sound, removing Apple apps, and risky ones
 - [ ] More settings researched on top: no-brainers most people change, privacy and telemetry, and hidden ones only Terminal can change
-- [ ] Each setting has a plain-English title and a note on what it does and what you give up
-- [ ] Each setting is rated Recommended, Optional, or Risky, with the rating's color, like ShutUp10
+- [~] Each setting has a plain-English title and a note on what it does and what you give up
+- [~] Each setting is rated Recommended, Optional, or Risky (the colors come with the list window), like ShutUp10
 - [ ] Each setting is tagged (Convenience, Speed, Looks, Privacy, Opsec, Security, Hidden, Admin, and more), and the Filter menu picks several at once, like Billy's Library
 - [ ] Search by name and note
 - [ ] Each row shows what my Mac is set to now, and marks settings I've changed from macOS's default
