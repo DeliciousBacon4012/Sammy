@@ -42,9 +42,18 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 - `SystemRelauncher` restarts the Dock, Finder, the menu bar, and sharingd with `killall`, once for a burst of changes. Regular apps are never quit for you; a banner offers to reopen them.
 - `SammyServices.live(dryRun:)` puts it together. With `-SammyDryRun 1`, `DryRunPreferences` and `DryRunFiles` read the real Mac but keep changes in memory and log them, the history isn't saved, and restarts are only logged. Debug builds in a dry run also take commands from a distributed notification (`DebugCommands`), so a script can drive them without clicks; they're ignored outside a dry run.
 
+## Admin changes
+
+`SettingsApplier.support(for:)` sorts each setting: changed directly, changed as an admin (system preferences files and the firewall, stealth mode, wake for network, SSH, the startup chime, software updates, analytics, the computer name, and deleting Apple apps), or later (the restart queue and the login password).
+
+- Flipping an admin setting stages it in `SettingsModel.pendingAdmin`; the row shows it as Pending and a bar offers Discard and Apply Changes.
+- `adminPlan(for:to:)` turns each into `AdminCommand`s, plain data for a fixed program with checked arguments, and reads the state it replaces first, so the history can undo it (deleting an app can't be undone).
+- `AdminScript` builds one shell script for the whole batch: every argument single-quoted, one line per setting, each printing SAMMY_OK or SAMMY_FAIL with its number. `PasswordPromptRunner` runs it with `osascript`'s `do shell script … with administrator privileges`, the standard macOS dialog, which takes an admin's name and password from a Standard account. Cancel keeps the changes pending; a setting whose line fails stays pending with a message.
+- Undoing an admin change, or Undo All with admin changes in it, runs the saved inverse commands after one password.
+- In a dry run, `DryRunAdminRunner` logs the prompt and script instead of running them.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.
 
-- **Admin batch:** collects the admin commands of one apply into a single script and runs it through the standard macOS administrator prompt, once.
 - **Restart queue:** settings that can break things are held, then applied together right before the Mac restarts.

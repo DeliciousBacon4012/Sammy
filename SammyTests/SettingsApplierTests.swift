@@ -9,7 +9,7 @@ final class SettingsApplierTests: XCTestCase {
     override func setUp() {
         preferences = FakePreferences()
         files = FakeFiles()
-        applier = SettingsApplier(preferences: preferences, files: files)
+        applier = SettingsApplier(preferences: preferences, files: files, commands: FakeCommands())
     }
 
     private func setting(_ id: String) -> Setting { Catalog.setting(id)! }
@@ -46,8 +46,9 @@ final class SettingsApplierTests: XCTestCase {
         XCTAssertThrowsError(try applier.apply(setting("dock.minimizeEffect"), to: .string("explode")))
     }
 
-    /// Admin settings, the restart queue, and the login password come later.
-    func testLockedSettingsAreRefused() {
+    /// Admin settings go through the admin batch, never straight through; the restart queue and
+    /// the login password come later.
+    func testOnlyDirectSettingsApplyDirectly() {
         for id in ["security.guestUser", "security.firewall", "network.bonjour", "network.dns", "security.downloadWarning", "privacy.lockImmediately", "appleApps.deletePages"] {
             XCTAssertFalse(SettingsApplier.supports(setting(id)), id)
             XCTAssertThrowsError(try applier.apply(setting(id), to: .bool(false)), id)

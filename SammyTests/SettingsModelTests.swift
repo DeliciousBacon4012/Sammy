@@ -25,13 +25,17 @@ final class SettingsModelTests: XCTestCase {
         super.tearDown()
     }
 
+    private var admin = FakeAdminRunner()
+    private var commands = FakeCommands()
+
     private func makeModel() -> SettingsModel {
         let files = FakeFiles()
         let services = SammyServices(
-            reader: SettingsReader(preferences: preferences, commands: FakeCommands(), files: files, hasFullDiskAccess: true),
-            applier: SettingsApplier(preferences: preferences, files: files),
+            reader: SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: true),
+            applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
             history: HistoryFile(url: nil),
             relauncher: FakeRelauncher(),
+            admin: admin,
             isDryRun: false
         )
         return SettingsModel(services: services, defaults: defaults)
@@ -145,10 +149,90 @@ final class SettingsModelTests: XCTestCase {
     func testLockedSettingsSayWhy() async {
         await model.refresh()
         XCTAssertNil(model.blocker(for: Catalog.setting("dock.autohide")!))
-        XCTAssertNotNil(model.blocker(for: Catalog.setting("security.guestUser")!))
-        XCTAssertNotNil(model.blocker(for: Catalog.setting("network.bonjour")!))
-        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        XCTAssertNil(model.blocker(for: Catalog.setting("security.guestUser")!), "Admin settings can be changed now")
+        XCTAssertNotNil(model.blocker(for: Catalog.setting("network.bonjour")!), "Waits for the restart queue")
+        XCTAssertNotNil(model.blocker(for: Catalog.setting("privacy.lockImmediately")!), "Needs the login password")
+    }
+
+    // MARK: Admin changes
+
+    /// An admin change waits for the password instead of applying.
+    func testAdminChangesWaitAsPending() async {
+        await model.refresh()
+        let guest = Catalog.setting("security.guestUser")!
+        await model.change(guest, to: .bool(true), undoManager: nil)
+        XCTAssertEqual(model.pendingAdmin.map(\.settingID), ["security.guestUser"])
+        XCTAssertTrue(admin.calls.isEmpty, "No password asked yet")
         XCTAssertTrue(model.history.isEmpty)
+        // Back to what the Mac has: nothing left to apply.
+        await model.change(guest, to: .bool(false), undoManager: nil)
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+        await model.change(guest, to: .bool(true), undoManager: nil)
+        model.discardPending()
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+    }
+
+    /// Several admin changes ask for the password once, and each can be undone.
+    func testOnePasswordForTheBatchAndUndo() async {
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        await model.refresh()
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.firewall")!, to: .bool(true), undoManager: nil)
+        await model.applyPending(undoManager: nil)
+
+        XCTAssertEqual(admin.calls.count, 1, "One password for both")
+        XCTAssertEqual(admin.calls[0].steps.count, 2)
+        XCTAssertEqual(admin.calls[0].prompt, "Sammy needs an administrator password to change 2 settings.")
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+        XCTAssertEqual(Set(model.history.map(\.settingID)), ["security.guestUser", "security.firewall"])
+
+        let firewall = model.history.first { $0.settingID == "security.firewall" }!
+        XCTAssertEqual(firewall.restores, [.admin(.firewall(false))], "Undo turns it back off")
+        await model.undo(firewall)
+        XCTAssertEqual(admin.calls.count, 2)
+        XCTAssertEqual(admin.calls[1].steps, [[.firewall(false)]])
+        XCTAssertFalse(model.history.contains { $0.id == firewall.id })
+    }
+
+    /// Cancel at the password dialog changes nothing and keeps the changes pending, without an error.
+    func testCancelKeepsChangesPending() async {
+        await model.refresh()
+        admin.answer = .canceled
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.applyPending(undoManager: nil)
+        XCTAssertEqual(model.pendingAdmin.count, 1)
+        XCTAssertTrue(model.history.isEmpty)
+        XCTAssertNil(model.errorMessage)
+    }
+
+    func testPartialFailureKeepsWhatFailed() async {
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        await model.refresh()
+        admin.answer = .results([true, false])
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("security.firewall")!, to: .bool(true), undoManager: nil)
+        await model.applyPending(undoManager: nil)
+        XCTAssertEqual(model.history.map(\.settingID), ["security.guestUser"])
+        XCTAssertEqual(model.pendingAdmin.map(\.settingID), ["security.firewall"])
+        XCTAssertEqual(model.errorMessage, "Couldn't change: Firewall.")
+    }
+
+    /// Undo All puts back direct and admin changes, with one password for the admin ones.
+    func testUndoAllWithAdminChanges() async {
+        await model.refresh()
+        await model.change(Catalog.setting("dock.showRecents")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("appleApps.deletePages")!, to: nil, undoManager: nil)
+        await model.applyPending(undoManager: nil)
+        XCTAssertEqual(model.history.count, 3)
+        let pages = model.history.first { $0.settingID == "appleApps.deletePages" }!
+        XCTAssertFalse(model.canUndo(pages), "Deleting an app can't be undone")
+
+        await model.undoAll()
+        XCTAssertEqual(admin.calls.count, 2, "Apply, then one password for undoing")
+        XCTAssertEqual(admin.calls[1].steps, [[.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "GuestEnabled", value: nil)]])
+        XCTAssertEqual(model.history.map(\.settingID), ["appleApps.deletePages"], "Only the deleted app stays listed")
+        XCTAssertNil(preferences["com.apple.dock", "show-recents"])
     }
 
     /// The history survives quitting, so changes can be undone later.

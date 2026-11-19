@@ -8,6 +8,8 @@ struct SettingRow: View {
     let isChanged: Bool
     /// Why it can't be changed right now, or nil when it can.
     let blocker: String?
+    /// An admin change waiting for the administrator password.
+    let pending: SettingsModel.PendingChange?
     /// Changes the setting: a value in the control's stored form, or nil for an action.
     let change: (Value?) -> Void
 
@@ -17,7 +19,15 @@ struct SettingRow: View {
                 HStack(spacing: 6) {
                     Text(setting.title)
                         .font(.body.weight(.medium))
-                    if isChanged {
+                    if pending != nil {
+                        Text("Pending")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.blue)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.blue.opacity(0.14), in: .capsule)
+                            .help("Waits for an administrator password. Apply it from the bar at the bottom.")
+                    } else if isChanged {
                         Circle()
                             .fill(.tint)
                             .frame(width: 6, height: 6)
@@ -40,10 +50,10 @@ struct SettingRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityValue(isChanged ? Text("Changed from the macOS default") : Text(""))
+            .accessibilityValue(pending != nil ? Text("Pending, waiting for an administrator password") : isChanged ? Text("Changed from the macOS default") : Text(""))
 
             VStack(alignment: .trailing, spacing: Design.spacingXS) {
-                SettingControl(setting: setting, reading: reading, blocker: blocker, change: change)
+                SettingControl(setting: setting, reading: shownReading, blocker: blocker, change: change)
                 if let suggestion {
                     Text("Suggested: \(suggestion)")
                         .font(.caption)
@@ -54,9 +64,15 @@ struct SettingRow: View {
         .padding(.vertical, Design.spacingS)
     }
 
+    /// What the control shows: a pending change as if it were made.
+    private var shownReading: Reading? {
+        guard let pending else { return reading }
+        return pending.value.map { .value($0, isDefault: false) } ?? .action(done: true)
+    }
+
     /// Sammy's suggestion, when the Mac isn't set that way.
     private var suggestion: String? {
-        guard case .value(let value, _) = reading, let suggested = setting.suggested, !value.matches(suggested) else { return nil }
+        guard case .value(let value, _) = shownReading, let suggested = setting.suggested, !value.matches(suggested) else { return nil }
         return ValueLabel.text(suggested, for: setting)
     }
 }

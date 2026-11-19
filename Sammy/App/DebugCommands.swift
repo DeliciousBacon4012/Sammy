@@ -2,8 +2,8 @@
 import Foundation
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
-/// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll", or
-/// "dump <path>". It does nothing unless the copy runs with `-SammyDryRun 1`, so a script can
+/// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
+/// "applyPending", "discardPending", or "dump <path>". It does nothing unless the copy runs with `-SammyDryRun 1`, so a script can
 /// never change the Mac.
 @MainActor
 enum DebugCommands {
@@ -30,12 +30,17 @@ enum DebugCommands {
             if let last = model.history.last { await model.undo(last) }
         case ("undoAll", 1):
             await model.undoAll()
+        case ("applyPending", 1):
+            await model.applyPending(undoManager: nil)
+        case ("discardPending", 1):
+            model.discardPending()
         case ("dump", 2):
             let readings = Catalog.all.map { "\($0.id) = \(model.reading(of: $0).map { String(describing: $0) } ?? "missing")" }
             let history = model.history.map { "history: \($0.settingID) -> \($0.summary)" }
             let reopen = model.appsToReopen.map { "reopen: \($0.rawValue)" }
+            let pending = model.pendingAdmin.map { "pending: \($0.settingID) -> \($0.value.map { String(describing: $0) } ?? "action")" }
             let error = model.errorMessage.map { ["error: \($0)"] } ?? []
-            try? (readings + history + reopen + error).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+            try? (readings + history + reopen + pending + error).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         default:
             break
         }

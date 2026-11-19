@@ -7,6 +7,7 @@ nonisolated struct SammyServices: Sendable {
     var applier: SettingsApplier
     var history: HistoryFile
     var relauncher: any AppRelaunching
+    var admin: any AdminRunning
     var isDryRun: Bool
 
     static func live(dryRun: Bool) -> SammyServices {
@@ -15,9 +16,10 @@ nonisolated struct SammyServices: Sendable {
         let files: any FileStore = dryRun ? DryRunFiles() : LocalFiles()
         return SammyServices(
             reader: SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: FullDiskAccess.isGranted),
-            applier: SettingsApplier(preferences: preferences, files: files),
+            applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
             history: dryRun ? HistoryFile(url: nil) : .live(),
             relauncher: SystemRelauncher(commands: commands, isDryRun: dryRun),
+            admin: dryRun ? DryRunAdminRunner() : PasswordPromptRunner(),
             isDryRun: dryRun
         )
     }

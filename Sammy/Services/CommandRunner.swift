@@ -15,6 +15,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case csrutil = "/usr/bin/csrutil"
     /// Restarts the Dock, Finder, and the menu bar, which macOS relaunches at once.
     case killall = "/usr/bin/killall"
+    /// Runs an admin batch after the standard administrator password dialog.
+    case osascript = "/usr/bin/osascript"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {

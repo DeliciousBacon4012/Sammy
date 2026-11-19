@@ -37,6 +37,9 @@ final class SettingsModel {
     private(set) var history: [HistoryEntry] = []
     /// Regular apps that pick up a change only once they're reopened.
     private(set) var appsToReopen: [RelaunchedApp] = []
+    /// Admin changes waiting for the administrator password, in the order they were made.
+    private(set) var pendingAdmin: [PendingChange] = []
+    private(set) var isApplyingAdmin = false
     var errorMessage: String?
     let isDryRun: Bool
     var searchText = ""
@@ -96,8 +99,8 @@ final class SettingsModel {
         if case .unknown(.needsFullDiskAccess) = readings[setting.id] {
             return String(localized: "Sammy needs Full Disk Access to change this.")
         }
-        if setting.needsAdmin {
-            return String(localized: "Needs an administrator password, which Sammy doesn't ask for yet.")
+        if setting.needs.contains(.fullDiskAccess), !services.reader.hasFullDiskAccess {
+            return String(localized: "Sammy needs Full Disk Access to change this.")
         }
         if setting.waitsForRestart {
             return String(localized: "Waits for a restart to apply. The restart queue isn't built yet.")
@@ -105,7 +108,7 @@ final class SettingsModel {
         if setting.needs.contains(.loginPassword) {
             return String(localized: "Needs your login password, which Sammy doesn't ask for yet.")
         }
-        guard SettingsApplier.supports(setting) else { return String(localized: "Sammy can't change this yet.") }
+        guard SettingsApplier.support(for: setting) != .later else { return String(localized: "Sammy can't change this yet.") }
         switch readings[setting.id] {
         case nil: return String(localized: "Still reading this setting.")
         case .unknown: return String(localized: "Sammy couldn't read this setting.")
@@ -117,6 +120,10 @@ final class SettingsModel {
     /// in the control's stored form, or nil for an action.
     func change(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async {
         guard blocker(for: setting) == nil else { return }
+        if SettingsApplier.support(for: setting) == .admin {
+            stage(setting, value)
+            return
+        }
         let applier = services.applier
         do {
             let restores = try await Task.detached { try applier.apply(setting, to: value) }.value
@@ -132,11 +139,20 @@ final class SettingsModel {
         }
     }
 
-    /// Puts back what a change overwrote. Only a setting's latest change can be undone.
+    /// Puts back what a change overwrote. Only a setting's latest change can be undone; an admin
+    /// change asks for the administrator password again.
     func undo(_ entry: HistoryEntry, undoManager: UndoManager? = nil) async {
         guard canUndo(entry), let setting = catalog.first(where: { $0.id == entry.settingID }) else { return }
         let applier = services.applier
         do {
+            let adminSteps = Self.adminCommands(in: entry)
+            if !adminSteps.isEmpty {
+                let prompt = String(localized: "Sammy needs an administrator password to undo “\(setting.title)”.")
+                guard try await services.admin.run([adminSteps], prompt: prompt).first == true else {
+                    errorMessage = String(localized: "“\(setting.title)” couldn't be put back.")
+                    return
+                }
+            }
             try await Task.detached { try applier.undo(entry.restores) }.value
             history.removeAll { $0.id == entry.id }
             await services.history.save(history)
@@ -147,33 +163,141 @@ final class SettingsModel {
             undoManager?.setActionName(setting.title)
             await reread(setting)
             scheduleRelaunch(setting.relaunches)
+        } catch AdminError.canceled {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
-    /// Undoes every change, newest first.
+    /// Undoes every change, newest first, which puts each setting back as it was before Sammy
+    /// touched it. All the admin ones share one administrator password. Deleted apps stay listed.
     func undoAll() async {
         let applier = services.applier
+        let newestFirst = history.reversed().filter { !$0.restores.isEmpty }
+        var undone: Set<UUID> = []
         var relaunches: Set<RelaunchedApp> = []
-        for entry in history.reversed() {
+
+        let admin = newestFirst.filter { !Self.adminCommands(in: $0).isEmpty }
+        if !admin.isEmpty {
+            let prompt = String(localized: "Sammy needs an administrator password to undo \(admin.count) changes.")
+            do {
+                let results = try await services.admin.run(admin.map(Self.adminCommands), prompt: prompt)
+                for (entry, worked) in zip(admin, results) where worked { undone.insert(entry.id) }
+            } catch AdminError.canceled {
+                // Left in the history, to undo later.
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        for entry in newestFirst where Self.adminCommands(in: entry).isEmpty {
             do {
                 try await Task.detached { try applier.undo(entry.restores) }.value
-                history.removeAll { $0.id == entry.id }
+                undone.insert(entry.id)
                 relaunches.formUnion(catalog.first { $0.id == entry.settingID }?.relaunches ?? [])
             } catch {
                 errorMessage = error.localizedDescription
                 break
             }
         }
+        history.removeAll { undone.contains($0.id) }
         await services.history.save(history)
         await refresh()
         scheduleRelaunch(relaunches)
     }
 
-    /// Each setting's latest change, the only one of its changes that can be undone.
+    /// Each setting's latest change, the only one of its changes that can be undone. Deleting
+    /// an app has nothing to undo.
     func canUndo(_ entry: HistoryEntry) -> Bool {
-        history.last { $0.settingID == entry.settingID }?.id == entry.id
+        !entry.restores.isEmpty && history.last { $0.settingID == entry.settingID }?.id == entry.id
+    }
+
+    // MARK: Admin changes
+
+    /// One admin change waiting for the password.
+    struct PendingChange: Hashable, Identifiable {
+        let settingID: String
+        /// In the control's stored form; nil for an action.
+        let value: Value?
+        var id: String { settingID }
+    }
+
+    func pending(for setting: Setting) -> PendingChange? {
+        pendingAdmin.first { $0.settingID == setting.id }
+    }
+
+    /// Holds an admin change until Apply. Setting it back to what the Mac has drops it.
+    private func stage(_ setting: Setting, _ value: Value?) {
+        pendingAdmin.removeAll { $0.settingID == setting.id }
+        if let value, let current = readings[setting.id]?.value, current.matches(value) { return }
+        pendingAdmin.append(PendingChange(settingID: setting.id, value: value))
+    }
+
+    func discardPending() {
+        pendingAdmin = []
+    }
+
+    /// Applies every pending admin change after one administrator password, and records how to
+    /// undo each. Changes that fail stay pending, with a message.
+    func applyPending(undoManager: UndoManager?) async {
+        guard !pendingAdmin.isEmpty, !isApplyingAdmin else { return }
+        isApplyingAdmin = true
+        defer { isApplyingAdmin = false }
+
+        var plans: [(change: PendingChange, setting: Setting, commands: [AdminCommand], undo: [AdminCommand])] = []
+        var failed: [String] = []
+        for change in pendingAdmin {
+            guard let setting = catalog.first(where: { $0.id == change.settingID }) else { continue }
+            do {
+                let plan = try await services.applier.adminPlan(for: setting, to: change.value)
+                plans.append((change, setting, plan.commands, plan.undo))
+            } catch {
+                failed.append(setting.title)
+            }
+        }
+        guard !plans.isEmpty else {
+            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")).")
+            return
+        }
+
+        let prompt = plans.count == 1
+            ? String(localized: "Sammy needs an administrator password to change “\(plans[0].setting.title)”.")
+            : String(localized: "Sammy needs an administrator password to change \(plans.count) settings.")
+        let results: [Bool]
+        do {
+            results = try await services.admin.run(plans.map(\.commands), prompt: prompt)
+        } catch AdminError.canceled {
+            return
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+
+        for (plan, worked) in zip(plans, results) {
+            guard worked else {
+                failed.append(plan.setting.title)
+                continue
+            }
+            pendingAdmin.removeAll { $0.settingID == plan.change.settingID }
+            let entry = HistoryEntry(
+                settingID: plan.setting.id, value: plan.change.value,
+                summary: Self.summary(of: plan.change.value, for: plan.setting),
+                restores: plan.undo.map(Restore.admin)
+            )
+            history.append(entry)
+            registerUndo(of: entry, setting: plan.setting, undoManager: undoManager)
+            // Shown at once; a dry run never changes the Mac, so reading it again would undo the view.
+            readings[plan.setting.id] = plan.change.value.map { .value($0, isDefault: plan.setting.macDefault?.matches($0) ?? false) } ?? .action(done: true)
+            if !isDryRun { await reread(plan.setting) }
+        }
+        await services.history.save(history)
+        if !failed.isEmpty {
+            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")).")
+        }
+    }
+
+    private static func adminCommands(in entry: HistoryEntry) -> [AdminCommand] {
+        entry.restores.compactMap { if case .admin(let command) = $0 { command } else { nil } }
     }
 
     func setting(for entry: HistoryEntry) -> Setting? {

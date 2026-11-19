@@ -3,16 +3,37 @@ import Foundation
 /// Changes settings, one setting at a time, and undoes them. Every change first copies what it
 /// overwrites, and a change that fails partway puts back what it already did.
 ///
-/// Settings that need an administrator password or wait for a restart aren't handled here.
+/// Settings that need an administrator password become `AdminCommand`s, run in a batch by an
+/// `AdminRunning`. Settings that wait for a restart aren't handled yet.
 nonisolated struct SettingsApplier: Sendable {
     var preferences: any PreferencesStore
     var files: any FileStore
+    /// For reading the state an admin change will replace, like the current computer name.
+    var commands: any CommandRunning
 
-    /// Whether this applier can change the setting at all.
+    nonisolated enum Support: Equatable {
+        /// Changed at once, with no password.
+        case direct
+        /// Changed in a batch, after an administrator password.
+        case admin
+        /// Not yet: the restart queue or the login password.
+        case later
+    }
+
+    static func support(for setting: Setting) -> Support {
+        if setting.waitsForRestart || setting.needs.contains(.loginPassword) { return .later }
+        switch setting.storage {
+        case .preference(let key):
+            return key.scope == .system ? .admin : .direct
+        case .recipe(let recipe):
+            if recipe.isUserLevel { return .direct }
+            return recipe.adminRecipe ? .admin : .later
+        }
+    }
+
+    /// Whether this applier changes the setting directly, with no password.
     static func supports(_ setting: Setting) -> Bool {
-        guard !setting.needsAdmin, !setting.waitsForRestart, !setting.needs.contains(.loginPassword) else { return false }
-        if case .recipe(let recipe) = setting.storage { return recipe.isUserLevel }
-        return true
+        support(for: setting) == .direct
     }
 
     /// Changes the setting and returns how to undo it.
@@ -33,6 +54,7 @@ nonisolated struct SettingsApplier: Sendable {
         }
     }
 
+    /// Puts back the restores that need no password. Admin restores go to an `AdminRunning`.
     func undo(_ restores: [Restore]) throws {
         for restore in restores.reversed() {
             switch restore {
@@ -40,8 +62,82 @@ nonisolated struct SettingsApplier: Sendable {
                 try preferences.restore(stored, for: key)
             case .hidden(let path, let hidden):
                 try files.setHidden(hidden, path: path)
+            case .admin:
+                continue
             }
         }
+    }
+
+    // MARK: Admin changes
+
+    /// What an admin setting runs as root, and how to put it back. Read before anything changes,
+    /// so the undo holds the state it replaces. Deleting an app has no way back.
+    func adminPlan(for setting: Setting, to value: Value?) async throws -> (commands: [AdminCommand], undo: [AdminCommand]) {
+        guard Self.support(for: setting) == .admin else { throw ApplyError.notSupportedYet }
+        let on = value?.matches(.bool(true)) == true
+        switch setting.storage {
+        case .preference(let key):
+            guard let value else { throw ApplyError.invalidValue }
+            let stored = try Self.storedForm(value, for: setting)
+            return ([.systemDefault(path: key.domain, key: key.key, value: stored)],
+                    [.systemDefault(path: key.domain, key: key.key, value: preferences.value(for: key))])
+        case .recipe(let recipe):
+            switch recipe {
+            case .firewall:
+                let was = await state(.socketfilterfw, ["--getglobalstate"], SettingsReader.firewallIsOn)
+                return ([.firewall(on)], [.firewall(was)])
+            case .stealthMode:
+                let was = await state(.socketfilterfw, ["--getstealthmode"], SettingsReader.stealthModeIsOn)
+                return ([.stealthMode(on)], [.stealthMode(was)])
+            case .wakeForNetwork:
+                let was = await state(.pmset, ["-g"], SettingsReader.wakesForNetwork)
+                return ([.wakeForNetwork(on)], [.wakeForNetwork(was)])
+            case .remoteLogin:
+                let was = await state(.launchctl, ["print-disabled", "system"], SettingsReader.remoteLoginIsOn)
+                return ([.remoteLogin(on)], [.remoteLogin(was)])
+            case .startupChime:
+                guard let output = await commands.run(.nvram, ["StartupMute"]) else { throw ApplyError.couldNotWrite("NVRAM") }
+                return ([.startupMute(!on)], [.startupMute(SettingsReader.isStartupMuted(output))])
+            case .autoSecurityUpdates:
+                return systemKeys("/Library/Preferences/com.apple.SoftwareUpdate", ["AutomaticCheckEnabled", "CriticalUpdateInstall", "ConfigDataInstall"], on: on)
+            case .shareAnalytics:
+                return systemKeys("/Library/Application Support/CrashReporter/DiagnosticMessagesHistory", ["AutoSubmit", "ThirdPartyDataSubmit"], on: on)
+            case .computerName:
+                guard case .string(let typed)? = value else { throw ApplyError.invalidValue }
+                let name = typed.trimmingCharacters(in: .whitespaces)
+                let local = AdminCommand.localHostName(from: name)
+                guard !name.isEmpty, name.count <= 63, !local.isEmpty,
+                      name.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) })
+                else { throw ApplyError.invalidValue }
+                guard let oldName = await text(.scutil, ["--get", "ComputerName"]),
+                      let oldLocal = await text(.scutil, ["--get", "LocalHostName"])
+                else { throw ApplyError.couldNotWrite("the computer name") }
+                return ([.computerName(name, localHostName: local)], [.computerName(oldName, localHostName: oldLocal)])
+            case .deleteApp(let app):
+                return ([.deleteApp(app)], [])
+            default:
+                throw ApplyError.notSupportedYet
+            }
+        }
+    }
+
+    /// Several system keys switched together; each goes back to what it was, or away if unset.
+    private func systemKeys(_ path: String, _ keys: [String], on: Bool) -> (commands: [AdminCommand], undo: [AdminCommand]) {
+        let commands = keys.map { AdminCommand.systemDefault(path: path, key: $0, value: .bool(on)) }
+        let undo = keys.map { AdminCommand.systemDefault(path: path, key: $0, value: preferences.value(for: PreferenceKey(domain: path, key: $0, scope: .system))) }
+        return (commands, undo)
+    }
+
+    /// A switch's state from a status command. Unreadable counts as off, since undo then turns it off.
+    private func state(_ tool: Tool, _ arguments: [String], _ parse: (CommandOutput) -> Bool?) async -> Bool {
+        guard let output = await commands.run(tool, arguments) else { return false }
+        return parse(output) ?? false
+    }
+
+    private func text(_ tool: Tool, _ arguments: [String]) async -> String? {
+        guard let output = await commands.run(tool, arguments), output.status == 0 else { return nil }
+        let text = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     private func perform(_ edits: [Edit]) throws -> [Restore] {
@@ -164,6 +260,18 @@ nonisolated struct SettingsApplier: Sendable {
 }
 
 nonisolated extension Recipe {
+    /// Recipes Sammy runs as root after an administrator password. Gatekeeper and DNS need one
+    /// too, but they wait for the restart queue.
+    var adminRecipe: Bool {
+        switch self {
+        case .firewall, .stealthMode, .wakeForNetwork, .remoteLogin, .startupChime, .autoSecurityUpdates,
+             .shareAnalytics, .computerName, .deleteApp:
+            true
+        default:
+            false
+        }
+    }
+
     /// Recipes that change only the current user's preferences or files.
     var isUserLevel: Bool {
         switch self {

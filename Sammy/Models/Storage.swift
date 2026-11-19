@@ -115,7 +115,7 @@ nonisolated enum Recipe: Hashable, Sendable {
 
 /// Apple apps that come with the Mac but live in /Applications, so they can be deleted and
 /// downloaded again from the App Store.
-nonisolated enum AppleApp: String, CaseIterable, Hashable, Sendable {
+nonisolated enum AppleApp: String, CaseIterable, Hashable, Sendable, Codable {
     case garageBand, iMovie, keynote, pages, numbers
 
     var name: String {

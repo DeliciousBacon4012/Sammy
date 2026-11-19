@@ -50,6 +50,22 @@ final class FakeFiles: FileStore, @unchecked Sendable {
     func createFolder(_ path: String) throws { existing.insert(path) }
 }
 
+/// Stands in for the administrator password dialog: no prompt, just the answer a test wants.
+final class FakeAdminRunner: AdminRunning, @unchecked Sendable {
+    enum Answer { case worked, canceled, results([Bool]) }
+    var answer: Answer = .worked
+    var calls: [(steps: [[AdminCommand]], prompt: String)] = []
+
+    func run(_ steps: [[AdminCommand]], prompt: String) async throws -> [Bool] {
+        calls.append((steps, prompt))
+        switch answer {
+        case .worked: return Array(repeating: true, count: steps.count)
+        case .canceled: throw AdminError.canceled
+        case .results(let results): return results
+        }
+    }
+}
+
 final class FakeRelauncher: AppRelaunching, @unchecked Sendable {
     var relaunched: [Set<RelaunchedApp>] = []
     func relaunch(_ processes: Set<RelaunchedApp>) async { relaunched.append(processes) }

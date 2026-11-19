@@ -15,7 +15,14 @@ struct SettingsWindow: View {
                 Banners(model: model)
                 SettingsList(model: model)
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !model.pendingAdmin.isEmpty {
+                    PendingBar(model: model)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .animation(.panel, value: model.appsToReopen)
+            .animation(.panel, value: model.pendingAdmin)
         }
         .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") { model.errorMessage = nil }
@@ -100,7 +107,8 @@ private struct SettingsList: View {
                                 setting: setting,
                                 reading: model.reading(of: setting),
                                 isChanged: model.isChanged(setting),
-                                blocker: model.blocker(for: setting)
+                                blocker: model.blocker(for: setting),
+                                pending: model.pending(for: setting)
                             ) { value in
                                 Task { await model.change(setting, to: value, undoManager: undoManager) }
                             }
@@ -269,5 +277,42 @@ private struct HistoryList: View {
         }
         .frame(width: 380)
         .capsuleControls()
+    }
+}
+
+/// Admin changes wait here for one administrator password, then apply together.
+private struct PendingBar: View {
+    let model: SettingsModel
+    @Environment(\.undoManager) private var undoManager
+
+    var body: some View {
+        HStack(spacing: Design.spacingM) {
+            Label {
+                Text(model.pendingAdmin.count == 1
+                    ? "1 change needs an administrator password."
+                    : "\(model.pendingAdmin.count) changes need an administrator password.")
+            } icon: {
+                Image(systemName: "lock")
+            }
+            Spacer()
+            Button("Discard") { model.discardPending() }
+                .disabled(model.isApplyingAdmin)
+            Button {
+                Task { await model.applyPending(undoManager: undoManager) }
+            } label: {
+                if model.isApplyingAdmin {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text("Apply Changes…")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(model.isApplyingAdmin)
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.vertical, Design.spacingM)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 }

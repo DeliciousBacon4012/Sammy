@@ -52,6 +52,12 @@ nonisolated enum Restore: Hashable, Sendable, Codable {
     /// The value before, or nil when it wasn't set.
     case preference(PreferenceKey, StoredValue?)
     case hidden(path: String, Bool)
+    /// Puts back something only root can change, after an administrator password.
+    case admin(AdminCommand)
+
+    var needsAdmin: Bool {
+        if case .admin = self { true } else { false }
+    }
 }
 
 /// One change in the history, with everything needed to undo it, kept across launches.
