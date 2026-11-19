@@ -25,6 +25,8 @@ nonisolated struct Setting: Identifiable, Hashable, Sendable {
     let relaunches: Set<RelaunchedApp>
     /// Can break things, so it waits in the restart queue instead of applying at once.
     let waitsForRestart: Bool
+    /// Why it's no longer listed: macOS stopped reading it. Kept so History can still undo it.
+    var retired: String? = nil
 
     var needsAdmin: Bool { storage.needsAdmin }
 

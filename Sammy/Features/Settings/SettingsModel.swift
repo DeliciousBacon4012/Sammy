@@ -44,6 +44,8 @@ final class SettingsModel {
     private(set) var isApplyingAdmin = false
     var errorMessage: String?
     let isDryRun: Bool
+    /// Settings macOS changed back right after Sammy set them: this macOS may not support them.
+    private(set) var notKept: Set<String> = []
     var searchText = ""
     var selection: SidebarItem = .all
 
@@ -61,7 +63,12 @@ final class SettingsModel {
 
     @ObservationIgnored private let services: SammyServices
     @ObservationIgnored private let defaults: UserDefaults
+    /// Every setting, retired ones included, so History can still undo them.
     @ObservationIgnored private let catalog: [Setting]
+    /// The settings the list shows: the ones this macOS still reads.
+    @ObservationIgnored private let listed: [Setting]
+    /// How long after a change to read it back, once the Dock or Finder has restarted.
+    @ObservationIgnored var verifyDelay: Duration = .seconds(2)
     @ObservationIgnored private var hasLoadedHistory = false
     @ObservationIgnored private var pendingRelaunch: Set<RelaunchedApp> = []
     @ObservationIgnored private var relaunchTask: Task<Void, Never>?
@@ -77,6 +84,7 @@ final class SettingsModel {
         isDryRun = services.isDryRun
         self.defaults = defaults
         self.catalog = catalog
+        listed = catalog.filter { $0.retired == nil }
         selectedTags = Set((defaults.stringArray(forKey: Keys.tags) ?? []).compactMap(Tag.init(rawValue:)))
         selectedRatings = Set((defaults.stringArray(forKey: Keys.ratings) ?? []).compactMap(Rating.init(rawValue:)))
         show = defaults.string(forKey: Keys.show).flatMap(Show.init(rawValue:)) ?? .everything
@@ -143,8 +151,27 @@ final class SettingsModel {
         let entry = HistoryEntry(settingID: setting.id, value: value, summary: Self.summary(of: value, for: setting), restores: restores)
         history.append(entry)
         registerUndo(of: entry, setting: setting, undoManager: undoManager)
+        notKept.remove(setting.id)
         await reread(setting)
         scheduleRelaunch(setting.relaunches)
+        if let value { scheduleCheck(setting, wrote: value) }
+    }
+
+    /// Reads a change back once its app has restarted. Some keys are rewritten by the app that
+    /// owns them on a macOS that no longer supports them, which is how this notices.
+    private func scheduleCheck(_ setting: Setting, wrote value: Value) {
+        Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: verifyDelay)
+            let reading = await services.reader.reading(of: setting)
+            // A newer change replaced this one; that change checks itself.
+            guard history.last(where: { $0.settingID == setting.id })?.value == value else { return }
+            readings[setting.id] = reading
+            if let read = reading.value, !read.matches(value) {
+                notKept.insert(setting.id)
+                Log.apply.info("\(setting.id, privacy: .public) didn't keep its new value")
+            }
+        }
     }
 
     /// Puts back what a change overwrote. Only a setting's latest change can be undone; an admin
@@ -163,6 +190,7 @@ final class SettingsModel {
             }
             try await Task.detached { try applier.undo(entry.restores) }.value
             history.removeAll { $0.id == entry.id }
+            notKept.remove(setting.id)
             await services.history.save(history)
             // Redo applies the same change again, copying what it overwrites afresh.
             undoManager?.registerUndo(withTarget: self) { model in
@@ -449,7 +477,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .category(let category): [category]
         }
-        let matching = catalog.filter(passes)
+        let matching = listed.filter(passes)
         return categories.compactMap { category in
             let settings = matching.filter { $0.category == category }
             return settings.isEmpty ? nil : (category, settings)
@@ -462,16 +490,19 @@ final class SettingsModel {
 
     /// How many of a category's settings pass the search and filters, for the sidebar.
     func count(in category: Category) -> Int {
-        catalog.filter { $0.category == category && passes($0) }.count
+        listed.filter { $0.category == category && passes($0) }.count
     }
 
     var totalCount: Int {
-        catalog.filter(passes).count
+        listed.filter(passes).count
     }
 
     /// How many settings carry a tag, or a rating, for the Filter menu.
-    func count(of tag: Tag) -> Int { catalog.filter { $0.tags.contains(tag) }.count }
-    func count(of rating: Rating) -> Int { catalog.filter { $0.rating == rating }.count }
+    func count(of tag: Tag) -> Int { listed.filter { $0.tags.contains(tag) }.count }
+    func count(of rating: Rating) -> Int { listed.filter { $0.rating == rating }.count }
+
+    /// All the settings the list can show.
+    var listedCount: Int { listed.count }
 
     func passes(_ setting: Setting) -> Bool {
         guard selectedTags.isEmpty || !setting.tags.isDisjoint(with: selectedTags),

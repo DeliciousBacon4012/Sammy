@@ -33,6 +33,10 @@ SammyTests/    Unit tests, with fakes for preferences and commands
 
 `Features/Settings/SettingsWindow` is a split view: categories in the sidebar, with counts, and the long list beside them. `SettingsModel` holds the readings, reads again on ⌘R and whenever Sammy comes to the front, and applies the search and the Filter menu. Search matches every word against the title, note, category, rating, tags, and the preferences key itself. Filters (show all, changed from the macOS default, or not as suggested; ratings; tags, where ticking several shows settings with any of them) are kept between launches. Each `SettingRow` shows the title, a dot when it differs from macOS's default, the note, the rating badge, tags, requirement icons, the current value, and always Sammy's `Recommendation` beneath it: checked when the Mac matches, with a Use button when it doesn't.
 
+## What this macOS supports
+
+A setting with `retired` set is one macOS stopped reading (the clock's format key, the download-warning key); the list hides it, and History can still undo it. Anything else that doesn't work shows itself: `SettingsModel` reads each direct change back once its app has restarted (`verifyDelay`, two seconds), and a value macOS changed back marks the row Not Kept.
+
 ## Changing settings
 
 `Services/SettingsApplier` turns a setting and a new value into `Edit`s (set or remove a key, show or hide a folder, make a folder), copies everything it's about to overwrite into `Restore`s first, and puts back what it already did if any edit fails. Recipes write the same keys the owner's script did. It handles every setting that needs no admin password, no login password, and no restart; the rest are locked in the list, with the reason on hover.

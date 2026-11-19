@@ -12,6 +12,8 @@ struct SettingRow: View {
     let pending: SettingsModel.PendingChange?
     /// A change waiting in the restart queue.
     let queued: SettingsModel.PendingChange?
+    /// macOS changed it back right after Sammy set it.
+    let notKept: Bool
     /// Changes the setting: a value in the control's stored form, or nil for an action.
     let change: (Value?) -> Void
 
@@ -21,7 +23,10 @@ struct SettingRow: View {
                 HStack(spacing: 6) {
                     Text(setting.title)
                         .font(.body.weight(.medium))
-                    if queued != nil {
+                    if notKept {
+                        StateBadge(title: "Not Kept", color: .red)
+                            .help("macOS changed this back right after Sammy set it, so this macOS probably doesn't support it. Undo puts it back as it was.")
+                    } else if queued != nil {
                         StateBadge(title: "Waits for Restart", color: .purple)
                             .help("Applies right before the Mac restarts. Use Restart and Apply at the bottom.")
                     } else if pending != nil {
@@ -51,7 +56,8 @@ struct SettingRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityValue(
-                queued != nil ? Text("Waiting for a restart")
+                notKept ? Text("Not kept: macOS changed it back")
+                    : queued != nil ? Text("Waiting for a restart")
                     : pending != nil ? Text("Pending, waiting for an administrator password")
                     : isChanged ? Text("Changed from the macOS default") : Text("")
             )

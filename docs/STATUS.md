@@ -24,6 +24,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Recommendations on every row:** "Recommended: Off" under each control, green with a checkmark when the Mac matches, or with a Use button when it doesn't; Use takes the normal path (direct, Pending, or the restart queue). Checked in a dry run in light and dark mode and through the accessibility tree ("Recommended: On, Matches"; "Use the recommended setting, 0.25 s"). `-SammyDebugAppearance light|dark` forces an appearance for screenshots in debug builds, since `-AppleInterfaceStyle` stopped applying.
 
+- **Compatibility on macOS 27.0.1:** the clock's format and the download-warning keys are retired (hidden from the list, still undoable), leaving 133 settings. Every direct change is read back two seconds later and flagged Not Kept if macOS changed it back; tested with a key that silently doesn't stick. Web reports don't settle whether macOS 26+ still reads Control Center's `NSStatusItem Visible` keys, and on macOS 27 Control Center's items aren't in the accessibility tree to check. The owner's first real changes will show which keys this macOS ignores.
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

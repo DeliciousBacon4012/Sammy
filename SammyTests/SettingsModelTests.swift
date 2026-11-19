@@ -49,7 +49,7 @@ final class SettingsModelTests: XCTestCase {
 
     func testShowsEverythingAtFirst() {
         XCTAssertFalse(model.isFiltered)
-        XCTAssertEqual(model.shownCount, Catalog.all.count)
+        XCTAssertEqual(model.shownCount, Catalog.all.filter { $0.retired == nil }.count)
         XCTAssertEqual(model.shownCategories.map(\.category), Category.allCases)
     }
 
@@ -66,11 +66,11 @@ final class SettingsModelTests: XCTestCase {
 
     func testRatingsAndTagsCombine() {
         model.selectedRatings = [.risky]
-        XCTAssertEqual(model.shownCount, 4)
+        XCTAssertEqual(model.shownCount, Catalog.all.filter { $0.rating == .risky && $0.retired == nil }.count)
         model.selectedTags = [.opsec]
         XCTAssertTrue(shownIDs.allSatisfy { Catalog.setting($0)?.rating == .risky && Catalog.setting($0)?.tags.contains(.opsec) == true })
         model.showEverything()
-        XCTAssertEqual(model.shownCount, Catalog.all.count)
+        XCTAssertEqual(model.shownCount, model.listedCount)
     }
 
     func testSidebarNarrowsToOneCategory() {
@@ -114,6 +114,41 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(next.selectedTags, [.privacy, .opsec])
         XCTAssertEqual(next.selectedRatings, [.recommended])
         XCTAssertEqual(next.show, .changed)
+    }
+
+    // MARK: What this macOS supports
+
+    /// Settings macOS stopped reading aren't listed, but History can still undo them.
+    func testRetiredSettingsAreHiddenButUndoable() async {
+        let retired = Catalog.all.filter { $0.retired != nil }
+        XCTAssertEqual(Set(retired.map(\.id)), ["menuBar.clockFormat", "security.downloadWarning"])
+        XCTAssertEqual(model.listedCount, Catalog.all.count - retired.count)
+        model.searchText = "clock format"
+        XCTAssertFalse(model.shownCategories.flatMap(\.settings).contains { $0.id == "menuBar.clockFormat" })
+        model.searchText = ""
+
+        let entry = HistoryEntry(
+            settingID: "menuBar.clockFormat", value: .string("HH:mm"), summary: "HH:mm",
+            restores: [.preference(PreferenceKey(domain: "com.apple.menuextra.clock", key: "DateFormat", scope: .user), nil)]
+        )
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SammyHistory-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        await HistoryFile(url: url).save([entry])
+        XCTAssertEqual(model.setting(for: entry)?.title, "Clock format", "Still named in History")
+    }
+
+    /// A change macOS doesn't keep is flagged, so a key this macOS ignores shows itself.
+    func testChangesAreReadBackAndFlaggedIfNotKept() async throws {
+        model.verifyDelay = .zero
+        await model.refresh()
+        preferences.ignoredKeys = [PreferenceKey(domain: "com.apple.dock", key: "show-recents", scope: .user)]
+        await model.change(Catalog.setting("dock.showRecents")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("finder.pathBar")!, to: .bool(true), undoManager: nil)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(model.notKept, ["dock.showRecents"])
+
+        await model.undo(model.history.first { $0.settingID == "dock.showRecents" }!)
+        XCTAssertTrue(model.notKept.isEmpty, "Undone, so nothing to flag")
     }
 
     // MARK: Changing and undoing

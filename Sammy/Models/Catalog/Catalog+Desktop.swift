@@ -333,7 +333,8 @@ nonisolated extension Catalog {
             kind: .dateFormat, suggest: .string("EEE d MMM HH:mm:ss"),
             rating: .optional, tags: [.looks, .hidden],
             note: "A date pattern; the suggestion reads like Sun 27 Sep 21:10:05.",
-            relaunches: [.controlCenter]
+            relaunches: [.controlCenter],
+            retired: "macOS 11 and later ignore the clock's format; its switches set it instead."
         ),
         .toggle(
             "menuBar.clockDetails", .menuBar, "Clock shows 24-hour time, seconds, weekday, and date", .recipe(.clockDetails),

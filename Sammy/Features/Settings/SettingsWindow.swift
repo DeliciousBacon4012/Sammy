@@ -73,7 +73,7 @@ struct SettingsWindow: View {
     }
 
     private var subtitle: String {
-        let total = Catalog.all.count
+        let total = model.listedCount
         let shown = model.shownCount
         let count = shown == total
             ? String(localized: "\(total) settings")
@@ -120,7 +120,8 @@ private struct SettingsList: View {
                                 isChanged: model.isChanged(setting),
                                 blocker: model.blocker(for: setting),
                                 pending: model.pending(for: setting),
-                                queued: model.queued(for: setting)
+                                queued: model.queued(for: setting),
+                                notKept: model.notKept.contains(setting.id)
                             ) { value in
                                 Task { await model.change(setting, to: value, undoManager: undoManager) }
                             }

@@ -6,6 +6,8 @@ final class FakePreferences: PreferencesStore, @unchecked Sendable {
     var storage: [PreferenceKey: StoredValue] = [:]
     /// Writes to these domains fail, to test rolling back.
     var failingDomains: Set<String> = []
+    /// Writes to these keys seem to work but don't stick, like a key macOS no longer reads.
+    var ignoredKeys: Set<PreferenceKey> = []
 
     func value(for key: PreferenceKey) -> Value? { storage[key]?.value }
     func count(for key: PreferenceKey) -> Int? { (storage[key]?.propertyList as? [Any])?.count }
@@ -13,6 +15,7 @@ final class FakePreferences: PreferencesStore, @unchecked Sendable {
 
     func write(_ value: Value, for key: PreferenceKey) throws {
         if failingDomains.contains(key.domain) { throw ApplyError.couldNotWrite(key.domain) }
+        if ignoredKeys.contains(key) { return }
         storage[key] = StoredValue(value)
     }
 

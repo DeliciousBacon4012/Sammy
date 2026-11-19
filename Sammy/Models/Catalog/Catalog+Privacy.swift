@@ -119,7 +119,8 @@ nonisolated extension Catalog {
             "security.downloadWarning", .security, "Warn when opening downloaded files", .user("com.apple.LaunchServices", "LSQuarantine"),
             suggest: false, defaultOn: true, rating: .risky, tags: [.convenience],
             note: "The \"downloaded from the internet, are you sure?\" question. Newer macOS may ask anyway.", owner: false,
-            needs: [.logout], waits: true
+            needs: [.logout], waits: true,
+            retired: "Newer macOS ignores this and always asks."
         ),
     ]
 

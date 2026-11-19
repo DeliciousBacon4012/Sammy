@@ -13,7 +13,7 @@
 
 **A. Fix what's there**
 - [~] A1. Clear rows: "Recommended: Off" always beside the switch (the switch shows the Mac's state), and a one-click Use Recommended
-- [ ] A2. Compatibility audit: check every setting against my macOS; fix or hide what macOS ignores, and say so when a change didn't take
+- [~] A2. Compatibility audit: check every setting against my macOS; fix or hide what macOS ignores, and say so when a change didn't take
 
 **B. Deeper settings**
 - [ ] B1. Wi-Fi and network: Private Wi-Fi Address to Rotating (the default and every saved network), Limit IP Address Tracking, AirPlay Receiver off, every Sharing service off, firewall block-all and logging, automatic time zone off
@@ -21,7 +21,7 @@
 - [ ] B3. Apple data sharing: Help Apple improve Search, Photos Enhanced Visual Search, crash report dialogs, Siri while locked
 - [ ] B4. Safari and Mail privacy: hide IP from trackers, fingerprinting protection everywhere, ad measurement off, Check for Apple Pay off, Protect Mail Activity, block remote content
 - [ ] B5. Login and lock screen: password hints off, automatic login off, notification previews only when unlocked
-- [ ] B6. Hidden tweaks: menu bar icon spacing, mouse acceleration off, Dock magnification, spring-loading and single-app mode, Mission Control speed, tiling drag options, screenshot names, F-keys as standard keys
+- [ ] B6. Hidden tweaks: Tahoe's icons inside menus off (NSMenuEnableActionImages), menu bar icon spacing, mouse acceleration off, Dock magnification, spring-loading and single-app mode, Mission Control speed, tiling drag options, screenshot names, F-keys as standard keys
 
 **C. Apps (Pearcleaner inside Sammy)**
 - [ ] C1. An Apps section: every app in a list or grid, with sizes, search, and drag and drop
