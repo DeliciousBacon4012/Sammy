@@ -8,15 +8,21 @@ final class SettingsModelTests: XCTestCase {
     private var preferences: FakePreferences!
     private var model: SettingsModel!
 
+    /// Settings suites named by a full path live in that folder, so the tests never leave files
+    /// in ~/Library/Preferences.
+    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SammyModelTests-\(UUID().uuidString)")
+
     override func setUp() async throws {
-        suiteName = "SammySettingsModelTests-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        suiteName = Self.folder.appendingPathComponent(UUID().uuidString).path
         defaults = UserDefaults(suiteName: suiteName)
         preferences = FakePreferences()
         model = makeModel()
     }
 
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suiteName)
+    override class func tearDown() {
+        try? FileManager.default.removeItem(at: folder)
+        super.tearDown()
     }
 
     private func makeModel() -> SettingsModel {

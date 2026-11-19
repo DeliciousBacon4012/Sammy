@@ -25,6 +25,7 @@ Sammy's whole job is changing system settings, so these rules come first:
 - Every change can be undone. Record the old value, including "not set", before writing, and keep the history across launches.
 - Commands run through one runner with absolute paths and argument lists, never a shell. The one exception is the admin batch, whose script is built only from the catalog's commands with validated, quoted values.
 - Change only what the user flipped. Nothing changes in bulk without showing the list first.
+- Tests never write to ~/Library/Preferences. A settings suite or preferences domain in a test is a full file path in a temporary folder, removed afterwards; the preferences daemon writes a named domain's empty file back even after it's deleted.
 
 ## Building
 
