@@ -162,6 +162,33 @@ final class AppsModelTests: XCTestCase {
         XCTAssertEqual(model.apps.count, 1)
     }
 
+    func testHidingApplesAppsIsKept() async throws {
+        let apps = folder.appendingPathComponent("Applications")
+        try makeApp("Applications/Alpha.app", id: "com.example.alpha", bytes: 1_000)
+        try makeApp("Applications/Pages.app", id: "com.apple.iWork.Pages", bytes: 1_000)
+        let model = AppsModel(services: services, roots: [apps], locations: [], defaults: defaults)
+        await model.refresh()
+        model.selection = model.apps.first { $0.name == "Pages" }?.id
+
+        model.showsAppleApps = false
+        XCTAssertEqual(model.shown.map(\.name), ["Alpha"])
+        XCTAssertNil(model.selection, "A hidden app isn't left selected")
+        XCTAssertFalse(AppsModel(services: services, roots: [apps], locations: [], defaults: defaults).showsAppleApps)
+    }
+
+    func testForgettingRemovalsLeavesTheTrashAlone() async throws {
+        let model = try makeAlphaWithLeftovers()
+        await model.refresh()
+        model.selection = model.apps.first?.id
+        await model.waitForLeftovers()
+        await model.remove()
+        XCTAssertEqual(model.removals.count, 1)
+
+        await model.forgetRemovals()
+        XCTAssertTrue(model.removals.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Trash/Alpha.app").path))
+    }
+
     func testOnlySearchedFoldersGoToTheAdministrator() {
         let roots = [URL(fileURLWithPath: "/Library/Caches")]
         XCTAssertTrue(AppsModel.isSafeToMove(Leftover(url: URL(fileURLWithPath: "/Library/Caches/com.example.app"), kind: .caches), roots: roots))

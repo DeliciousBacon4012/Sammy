@@ -16,6 +16,7 @@ struct SettingRow: View {
     let notKept: Bool
     /// Changes the setting: a value in the control's stored form, or nil for an action.
     let change: (Value?) -> Void
+    @Environment(\.rowDisplay) private var display
 
     var body: some View {
         HStack(alignment: .top, spacing: Design.spacingL) {
@@ -40,15 +41,19 @@ struct SettingRow: View {
                             .accessibilityHidden(true)
                     }
                 }
-                Text(setting.note)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if display.showsNotes {
+                    Text(setting.note)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: Design.spacingS) {
                     RatingBadge(rating: setting.rating)
-                    Text(setting.tags.sorted { $0.rawValue < $1.rawValue }.map(\.title).joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if display.showsTags {
+                        Text(setting.tags.sorted { $0.rawValue < $1.rawValue }.map(\.title).joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     RequirementIcons(setting: setting)
                 }
                 .padding(.top, 2)
@@ -64,7 +69,7 @@ struct SettingRow: View {
 
             VStack(alignment: .trailing, spacing: Design.spacingXS) {
                 SettingControl(setting: setting, reading: shownReading, blocker: blocker, change: change)
-                if let recommendation = Recommendation(for: setting, shown: shownReading) {
+                if display.showsRecommendations, let recommendation = Recommendation(for: setting, shown: shownReading) {
                     RecommendationLine(recommendation: recommendation, canUse: blocker == nil && shownReading != nil) {
                         change(recommendation.value)
                     }

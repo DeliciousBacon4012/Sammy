@@ -1,10 +1,12 @@
 #if DEBUG
-import Foundation
+import AppKit
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
 /// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|all|group|category>",
-/// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", or "putBackLast". It does nothing unless the copy runs with
+/// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "putBackLast",
+/// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
+/// or "snapshot <main|settings> <path>" (draws a window into a PNG, with no screen recording needed). It does nothing unless the copy runs with
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
@@ -64,6 +66,22 @@ enum DebugCommands {
             await apps.remove()
         case ("putBackLast", 1):
             if let last = apps.removals.last { await apps.putBack(last) }
+        case ("settingsTab", 2):
+            UserDefaults.standard.set(parts[1], forKey: AppPreference.settingsTab)
+        case ("settingsBesideMain", 1):
+            let main = NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }
+            let settings = NSApp.windows.first { $0 !== main && $0.isVisible && $0.frame.width > 300 }
+            if let main, let settings {
+                settings.setFrameTopLeftPoint(NSPoint(x: main.frame.minX + 60, y: main.frame.maxY - 60))
+            }
+        case ("snapshot", 3):
+            let main = NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }
+            let window = parts[1] == "main" ? main : NSApp.windows.first { $0 !== main && $0.isVisible && $0.frame.width > 300 }
+            // The frame view includes the title bar and toolbar, not just the content.
+            guard let view = window?.contentView?.superview,
+                  let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: image)
+            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[2]))
         case ("layout", 2):
             apps.layout = AppsModel.Layout(rawValue: parts[1]) ?? .grid
         default:

@@ -64,6 +64,13 @@ final class AppsModel {
     var sort: Sort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
     }
+    /// Apple's own apps in Applications, like Pages and iMovie. Shown unless turned off in Settings.
+    var showsAppleApps: Bool {
+        didSet {
+            defaults.set(showsAppleApps, forKey: Keys.showsAppleApps)
+            if !showsAppleApps, selected?.isApple == true { selection = nil }
+        }
+    }
     var strictness: Strictness {
         didSet {
             defaults.set(strictness.rawValue, forKey: Keys.strictness)
@@ -90,6 +97,7 @@ final class AppsModel {
         static let layout = "apps.layout"
         static let sort = "apps.sort"
         static let strictness = "apps.strictness"
+        static let showsAppleApps = "apps.showsAppleApps"
     }
 
     init(services: AppsServices, roots: [URL] = AppScanner.defaultRoots, locations: [LeftoverLocation] = LeftoverLocation.standard(), defaults: UserDefaults = .standard) {
@@ -100,6 +108,7 @@ final class AppsModel {
         layout = defaults.string(forKey: Keys.layout).flatMap(Layout.init(rawValue:)) ?? .grid
         sort = defaults.string(forKey: Keys.sort).flatMap(Sort.init(rawValue:)) ?? .name
         strictness = defaults.string(forKey: Keys.strictness).flatMap(Strictness.init(rawValue:)) ?? .enhanced
+        showsAppleApps = defaults.object(forKey: Keys.showsAppleApps) as? Bool ?? true
     }
 
     /// Finds the apps again, then measures the ones not measured yet, or all of them when
@@ -107,10 +116,7 @@ final class AppsModel {
     func refresh(remeasure: Bool = false) async {
         guard !isScanning else { return }
         isScanning = true
-        if !hasLoadedRemovals {
-            hasLoadedRemovals = true
-            removals = await services.log.load()
-        }
+        await loadRemovals()
         let found = await Self.scan(roots).filter { !dryRunRemoved.contains($0.url.path) }
         let foundURLs = Set(found.map(\.url))
         dropped.removeAll { foundURLs.contains($0.url) || !FileManager.default.fileExists(atPath: $0.url.path) }
@@ -142,7 +148,7 @@ final class AppsModel {
     /// The apps the search leaves, in the chosen order. Apps not measured yet sort last by size.
     var shown: [AppInfo] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        let matching = query.isEmpty ? apps : apps.filter {
+        let matching = query.isEmpty ? listed : listed.filter {
             $0.name.localizedStandardContains(query) || $0.bundleID?.localizedStandardContains(query) == true
         }
         switch sort {
@@ -153,6 +159,11 @@ final class AppsModel {
         }
     }
 
+    /// The apps the list shows before searching: every app, or all but Apple's.
+    var listed: [AppInfo] {
+        showsAppleApps ? apps : apps.filter { !$0.isApple }
+    }
+
     var selected: AppInfo? {
         selection.flatMap { id in apps.first { $0.id == id } }
     }
@@ -161,7 +172,20 @@ final class AppsModel {
 
     /// Every listed app's size together, once all are measured.
     var totalSize: Int64? {
-        apps.allSatisfy { sizes[$0.url] != nil } ? apps.reduce(0) { $0 + (sizes[$1.url] ?? 0) } : nil
+        listed.allSatisfy { sizes[$0.url] != nil } ? listed.reduce(0) { $0 + (sizes[$1.url] ?? 0) } : nil
+    }
+
+    /// Reads what Sammy moved to the Trash before, once.
+    func loadRemovals() async {
+        guard !hasLoadedRemovals else { return }
+        hasLoadedRemovals = true
+        removals = await services.log.load()
+    }
+
+    /// Stops keeping track of past removals. What's in the Trash stays there.
+    func forgetRemovals() async {
+        removals = []
+        await services.log.save(removals)
     }
 
     /// Waits for the sizes being measured, for tests.

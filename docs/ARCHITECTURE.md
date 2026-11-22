@@ -66,6 +66,10 @@ Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flip
 
 `LeftoverFinder` (Models/Leftover) matches file names in `LeftoverLocation.standard()` against an `AppIdentity` (bundle IDs, app groups, team ID, name), never reading what's inside. Removal goes through `Trashing` (`FileManager.trashItem`, or logging in a dry run) and, for what the user can't move, `AdminCommand.moveToTrash` in one admin batch; `AppsModel.isSafeToMove` keeps anything outside the searched folders out of it. Each Move to Trash is a `Removal` in Removals.json beside History.json, which Put Back reverses (`AdminCommand.putBack` for admin items, restoring the owner).
 
+## Sammy's own settings
+
+`Features/AppSettings` holds the Settings scene (`AppSettingsView`, one tab per area), the preference keys (`AppPreference`), and `LoginItem` over `SMAppService.mainApp` (`DryRunLoginItem` in a dry run). Row display options reach `SettingRow` through the `rowDisplay` environment value, set once by the list. Preferences a model acts on, like leftovers' strictness or showing Apple's apps, live in that model so the window and the Settings tab share one value.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.

@@ -44,6 +44,8 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - **Organized sidebar (O1):** the sidebar is in sections like System Settings: Settings (All Settings, then Desktop, Input, Privacy & Security, and Apps, each opening to its categories, closed at first so the tools fit below), then Clean Up with Applications. Choosing a group shows its categories together; choosing a category opens its group. Sections and groups remember whether they're open. `CatalogTests` checks the groups hold every category in order; `SettingsModelTests` checks a group's list and counts. Checked in a dry run in light and dark mode and through the accessibility tree.
 
+- **Sammy's Settings window (O2):** ⌘, opens Apple's tabbed Settings window, reopening on the last tab. General: Open Sammy at login (macOS's own login item; a dry run only pretends), whether rows show the recommendation, the note, and the tags, reading everything again when Sammy comes to the front, and the Dock badge for the restart queue. Clean Up: how hard to look for leftovers (the same choice as the inspector's), showing Apple's apps in Applications, and forgetting the Put Back list (the Trash is left alone). `LoginItemTests` covers turning it on and off and a refusal; `AppsModelTests` covers hiding Apple's apps and forgetting removals. Checked in a dry run in light and dark mode through the app's own `snapshot` debug command, since this Mac stopped letting the terminal capture the screen; that also slowed accessibility reads too much to check the labels this time (they're standard labeled switches).
+
 ## Not built yet
 
 Everything in docs/FEATURES.md.

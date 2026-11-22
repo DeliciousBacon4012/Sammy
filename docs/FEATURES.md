@@ -13,7 +13,7 @@
 
 **O. Organize it the way Apple would**
 - [~] O1. Sidebar like System Settings: Settings grouped into Desktop, Input, Privacy & Security, and Apps (each opens to its categories), then a section per kind of tool: Clean Up, Privacy, and Files. Sections and groups remember whether they're open, and a section shows only once it has a tool in it
-- [ ] O2. Sammy's own Settings window (⌘,), with tabs as segmented toolbar items: General (menu bar icon, open at login), Clean Up (how hard to look for leftovers), Files (where compressed files go). Every choice kept between launches
+- [~] O2. Sammy's own Settings window (⌘,), with Apple's tabs: General (open at login, what each row shows, reading again, the Dock badge) and Clean Up (how hard to look for leftovers, Apple's apps, the Put Back list). Menu Bar, Files, and Privacy tabs arrive with their tools. Every choice kept between launches
 
 **C. Clean Up (Pearcleaner inside Sammy)**
 - [x] C1. Applications: every app in a grid or list, with sizes, search, and drag and drop

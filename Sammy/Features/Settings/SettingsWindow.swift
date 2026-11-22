@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsWindow: View {
     @Bindable var model: SettingsModel
     let apps: AppsModel
+    @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
+    @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
@@ -24,15 +26,22 @@ struct SettingsWindow: View {
         .navigationTitle("Sammy")
         .task { await model.refresh() }
         // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
-        .onChange(of: model.restartQueue.count, initial: true) { _, count in
-            NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
-        }
+        .onChange(of: model.restartQueue.count, initial: true) { updateDockBadge() }
+        .onChange(of: showsDockBadge) { updateDockBadge() }
         // Settings may have changed in System Settings or Terminal while Sammy was in the
         // background, and apps may have been installed or removed.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard readsWhenActive else { return }
             Task { await model.refresh() }
             if apps.hasScanned { Task { await apps.refresh() } }
         }
+    }
+}
+
+extension SettingsWindow {
+    private func updateDockBadge() {
+        let count = model.restartQueue.count
+        NSApp.dockTile.badgeLabel = showsDockBadge && count > 0 ? count.formatted() : nil
     }
 }
 
@@ -129,7 +138,7 @@ private struct Sidebar: View {
             }
             Section("Clean Up", isExpanded: $cleanUpOpen) {
                 Label("Applications", systemImage: "shippingbox")
-                    .badge(apps.hasScanned ? apps.apps.count : 0)
+                    .badge(apps.hasScanned ? apps.listed.count : 0)
                     .tag(SettingsModel.SidebarItem.apps)
                     // Dropping an app here opens it in Applications.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -162,6 +171,9 @@ private struct Sidebar: View {
 private struct SettingsList: View {
     let model: SettingsModel
     @Environment(\.undoManager) private var undoManager
+    @AppStorage(AppPreference.showsRecommendations) private var showsRecommendations = true
+    @AppStorage(AppPreference.showsNotes) private var showsNotes = true
+    @AppStorage(AppPreference.showsTags) private var showsTags = true
 
     var body: some View {
         let categories = model.shownCategories
@@ -190,6 +202,7 @@ private struct SettingsList: View {
                 }
             }
             .listStyle(.inset)
+            .environment(\.rowDisplay, RowDisplay(showsRecommendations: showsRecommendations, showsNotes: showsNotes, showsTags: showsTags))
         }
     }
 

@@ -5,8 +5,10 @@ import SwiftUI
 struct SammyApp: App {
     /// `-SammyDryRun 1` reads the real Mac but keeps every change in memory, for checking the
     /// app without changing anything.
-    @State private var model = SettingsModel(services: .live(dryRun: UserDefaults.standard.bool(forKey: "SammyDryRun")))
-    @State private var apps = AppsModel(services: .live(dryRun: UserDefaults.standard.bool(forKey: "SammyDryRun")))
+    private static let isDryRun = UserDefaults.standard.bool(forKey: "SammyDryRun")
+    @State private var model = SettingsModel(services: .live(dryRun: isDryRun))
+    @State private var apps = AppsModel(services: .live(dryRun: isDryRun))
+    @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
 
     init() {
         #if DEBUG
@@ -39,5 +41,9 @@ struct SammyApp: App {
         }
         .defaultSize(width: 1_100, height: 760)
         .windowToolbarStyle(.unified)
+
+        Settings {
+            AppSettingsView(apps: apps, loginItem: loginItem)
+        }
     }
 }

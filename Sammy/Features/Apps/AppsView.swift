@@ -111,7 +111,7 @@ struct AppsView: View {
     }
 
     private var subtitle: String {
-        let count = String(localized: "\(model.apps.count) apps")
+        let count = String(localized: "\(model.listed.count) apps")
         guard let total = model.totalSize else {
             return model.hasScanned ? String(localized: "\(count) · Measuring…") : count
         }

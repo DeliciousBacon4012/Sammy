@@ -1,0 +1,132 @@
+import SwiftUI
+
+/// The Settings window's tabs. Each tool adds its tab once it's built.
+enum SettingsTab: String {
+    case general, cleanUp
+}
+
+/// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
+struct AppSettingsView: View {
+    @Bindable var apps: AppsModel
+    let loginItem: LoginItem
+    @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("General", systemImage: "gearshape", value: .general) {
+                GeneralTab(loginItem: loginItem)
+            }
+            Tab("Clean Up", systemImage: "shippingbox", value: .cleanUp) {
+                CleanUpTab(apps: apps)
+            }
+        }
+        .frame(width: 540)
+        .fixedSize(horizontal: false, vertical: true)
+        .capsuleControls()
+    }
+}
+
+private struct GeneralTab: View {
+    let loginItem: LoginItem
+    @AppStorage(AppPreference.showsRecommendations) private var showsRecommendations = true
+    @AppStorage(AppPreference.showsNotes) private var showsNotes = true
+    @AppStorage(AppPreference.showsTags) private var showsTags = true
+    @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
+    @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.setEnabled($0) })) {
+                    Text("Open Sammy at login")
+                    if loginItem.needsApproval {
+                        Text("Waiting for your OK in Login Items.")
+                    }
+                }
+                if loginItem.needsApproval {
+                    Button("Open Login Items Settings…") { loginItem.openLoginItemsSettings() }
+                }
+            }
+
+            Section("Settings List") {
+                Toggle(isOn: $showsRecommendations) {
+                    Text("Show the recommended setting")
+                    Text("\u{201C}Recommended: Off\u{201D} under each control, with a Use button when your Mac differs.")
+                }
+                Toggle(isOn: $showsNotes) {
+                    Text("Show what each setting does")
+                    Text("The note under each title, and what you give up.")
+                }
+                Toggle(isOn: $showsTags) {
+                    Text("Show tags")
+                    Text("Privacy, Speed, Declutter, and the rest, beside each rating.")
+                }
+                Toggle(isOn: $readsWhenActive) {
+                    Text("Read settings again when Sammy comes to the front")
+                    Text("Catches changes made in System Settings or Terminal in the meantime.")
+                }
+            }
+
+            Section("Dock Icon") {
+                Toggle(isOn: $showsDockBadge) {
+                    Text("Count changes waiting for a restart")
+                    Text("A badge on Sammy's Dock icon, so they aren't forgotten.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { loginItem.refresh() }
+        .alert("Couldn't Change Login Items", isPresented: Binding(get: { loginItem.errorMessage != nil }, set: { if !$0 { loginItem.errorMessage = nil } })) {
+            Button("OK") { loginItem.errorMessage = nil }
+        } message: {
+            Text(loginItem.errorMessage ?? "")
+        }
+    }
+}
+
+private struct CleanUpTab: View {
+    @Bindable var apps: AppsModel
+    @State private var confirmsForget = false
+
+    var body: some View {
+        Form {
+            Section("Leftovers") {
+                Picker(selection: $apps.strictness) {
+                    ForEach(Strictness.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
+                } label: {
+                    Text("How hard to look")
+                    Text(apps.strictness.detail)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section("Applications") {
+                Toggle(isOn: $apps.showsAppleApps) {
+                    Text("Show Apple's apps")
+                    Text("Pages, iMovie, and the other apps Apple makes that live in Applications.")
+                }
+            }
+
+            Section("Removed") {
+                LabeledContent {
+                    Button("Forget…") { confirmsForget = true }
+                        .disabled(apps.removals.isEmpty)
+                } label: {
+                    Text("Put Back list")
+                    Text(apps.removals.isEmpty
+                        ? String(localized: "Nothing to put back.")
+                        : String(localized: "\(apps.removals.count) removals can be put back from the Applications toolbar."))
+                }
+                .confirmationDialog("Forget what Sammy moved to the Trash?", isPresented: $confirmsForget) {
+                    Button("Forget", role: .destructive) { Task { await apps.forgetRemovals() } }
+                } message: {
+                    Text("Everything stays in the Trash, but Sammy can no longer put it back for you. Finder can still put back what it moved itself.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task { await apps.loadRemovals() }
+    }
+}
