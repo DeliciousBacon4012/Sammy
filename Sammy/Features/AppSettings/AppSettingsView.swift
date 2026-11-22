@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Settings window's tabs. Each tool adds its tab once it's built.
 enum SettingsTab: String {
-    case general, cleanUp
+    case general, menuBar, cleanUp
 }
 
 /// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
@@ -15,6 +15,9 @@ struct AppSettingsView: View {
         TabView(selection: $tab) {
             Tab("General", systemImage: "gearshape", value: .general) {
                 GeneralTab(loginItem: loginItem)
+            }
+            Tab("Menu Bar", systemImage: "menubar.rectangle", value: .menuBar) {
+                MenuBarTab()
             }
             Tab("Clean Up", systemImage: "shippingbox", value: .cleanUp) {
                 CleanUpTab(apps: apps)
@@ -81,6 +84,28 @@ private struct GeneralTab: View {
         } message: {
             Text(loginItem.errorMessage ?? "")
         }
+    }
+}
+
+private struct MenuBarTab: View {
+    @AppStorage(AppPreference.showsMenuBarIcon) private var showsIcon = true
+    @AppStorage(AppPreference.menuBarAlerts) private var showsAlerts = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $showsIcon) {
+                    Text("Show Sammy in the menu bar")
+                    Text("See what's waiting, undo the last change, and open Sammy. Closing Sammy's window leaves it running there.")
+                }
+                Toggle(isOn: $showsAlerts) {
+                    Text("Mark the icon when changes wait")
+                    Text("An orange badge while changes need a password or a restart.")
+                }
+                .disabled(!showsIcon)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

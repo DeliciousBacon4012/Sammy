@@ -1,12 +1,16 @@
 #if DEBUG
 import AppKit
+import SwiftUI
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
 /// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|all|group|category>",
 /// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "putBackLast",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
-/// or "snapshot <main|settings> <path>" (draws a window into a PNG, with no screen recording needed). It does nothing unless the copy runs with
+/// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
+/// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
+/// "menuBarIcon <on|off>" (as the Settings switch does), or "closeMain".
+/// It does nothing unless the copy runs with
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
@@ -74,19 +78,58 @@ enum DebugCommands {
             if let main, let settings {
                 settings.setFrameTopLeftPoint(NSPoint(x: main.frame.minX + 60, y: main.frame.maxY - 60))
             }
+        case ("snapshot", 3) where parts[1] == "menuBar":
+            // The real panel's glass can't be drawn this way, so a window background stands in.
+            let host = NSHostingView(rootView: MenuBarPanel(model: model).background(.background))
+            host.frame.size = host.fittingSize
+            host.appearance = NSApp.effectiveAppearance
+            host.layoutSubtreeIfNeeded()
+            write(host, to: parts[2])
+        case ("statusItem", 2):
+            let windows = NSApp.windows.filter { String(describing: type(of: $0)).contains("StatusBar") }
+            func all(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(all) }
+            let buttons = windows.compactMap(\.contentView).flatMap(all).compactMap { $0 as? NSButton }
+            let notes = buttons.map { button in
+                let image = button.image
+                let kind = image === MenuBarIcon.alert ? "alert" : image === MenuBarIcon.plain ? "plain" : "other"
+                return "button: \(kind) template=\(image?.isTemplate ?? false) appearance=\(button.effectiveAppearance.name.rawValue) size=\(image?.size ?? .zero)"
+            }
+            try? notes.joined(separator: "\n").write(toFile: parts[1] + ".txt", atomically: true, encoding: .utf8)
+            // The badged icon as the light and dark menu bars draw it, eight times larger.
+            let scale: CGFloat = 8, side = 18 * scale
+            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(side * 2), pixelsHigh: Int(side), bitsPerSample: 8,
+                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            else { return }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            for (index, name) in [NSAppearance.Name.vibrantLight, .vibrantDark].enumerated() {
+                let rect = NSRect(x: CGFloat(index) * side, y: 0, width: side, height: side)
+                (index == 0 ? NSColor(white: 0.93, alpha: 1) : NSColor(white: 0.12, alpha: 1)).setFill()
+                rect.fill()
+                NSAppearance(named: name)?.performAsCurrentDrawingAppearance { MenuBarIcon.alert.draw(in: rect) }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[1]))
+        case ("menuBarIcon", 2):
+            UserDefaults.standard.set(parts[1] == "on", forKey: AppPreference.showsMenuBarIcon)
+        case ("closeMain", 1):
+            NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }?.close()
         case ("snapshot", 3):
             let main = NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }
             let window = parts[1] == "main" ? main : NSApp.windows.first { $0 !== main && $0.isVisible && $0.frame.width > 300 }
             // The frame view includes the title bar and toolbar, not just the content.
-            guard let view = window?.contentView?.superview,
-                  let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-            view.cacheDisplay(in: view.bounds, to: image)
-            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[2]))
+            if let view = window?.contentView?.superview { write(view, to: parts[2]) }
         case ("layout", 2):
             apps.layout = AppsModel.Layout(rawValue: parts[1]) ?? .grid
         default:
             break
         }
+    }
+
+    private static func write(_ view: NSView, to path: String) {
+        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: image)
+        try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 
     /// "on" and "off" pick a switch's stored values; numbers and text pass through.

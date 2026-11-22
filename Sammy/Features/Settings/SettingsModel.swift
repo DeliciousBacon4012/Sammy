@@ -467,6 +467,29 @@ final class SettingsModel {
         return ""
     }
 
+    // MARK: For the menu bar
+
+    /// Changes waiting for a password or a restart.
+    var waitingCount: Int { pendingAdmin.count + restartQueue.count }
+
+    /// The newest change that can still be undone.
+    var latestUndoable: HistoryEntry? { history.last(where: canUndo) }
+
+    /// Settings not set the way Sammy suggests, whatever the list's search and filters.
+    var notSuggestedCount: Int { listed.filter(differsFromSuggestion).count }
+
+    var hasRead: Bool { !readings.isEmpty }
+
+    /// Lists every setting not set as suggested, clearing the search and other filters so the
+    /// list matches the count the menu bar showed.
+    func showNotSuggested() {
+        selection = .all
+        searchText = ""
+        selectedTags = []
+        selectedRatings = []
+        show = .notSuggested
+    }
+
     // MARK: What's shown
 
     var isFiltered: Bool {

@@ -13,7 +13,7 @@
 
 **O. Organize it the way Apple would**
 - [~] O1. Sidebar like System Settings: Settings grouped into Desktop, Input, Privacy & Security, and Apps (each opens to its categories), then a section per kind of tool: Clean Up, Privacy, and Files. Sections and groups remember whether they're open, and a section shows only once it has a tool in it
-- [~] O2. Sammy's own Settings window (⌘,), with Apple's tabs: General (open at login, what each row shows, reading again, the Dock badge) and Clean Up (how hard to look for leftovers, Apple's apps, the Put Back list). Menu Bar, Files, and Privacy tabs arrive with their tools. Every choice kept between launches
+- [~] O2. Sammy's own Settings window (⌘,), with Apple's tabs: General (open at login, what each row shows, reading again, the Dock badge) and Clean Up (how hard to look for leftovers, Apple's apps, the Put Back list). Files and Privacy tabs arrive with their tools. Every choice kept between launches
 
 **C. Clean Up (Pearcleaner inside Sammy)**
 - [x] C1. Applications: every app in a grid or list, with sizes, search, and drag and drop
@@ -24,7 +24,7 @@
 - [ ] C6. Installer receipts (.pkg) and plug-ins (audio, QuickLook, screen savers, Safari extensions)
 
 **D. Menu bar and spoofing**
-- [ ] D1. Sammy's menu bar icon, using my Sammy-MenuBar icons (the alert one when something waits): what's pending or queued, quick actions, open Sammy. On by default, off in Settings
+- [~] D1. Sammy's menu bar icon, using my Sammy-MenuBar icons (the alert one when something waits): what's pending or queued, quick actions, open Sammy. On by default, off in Settings
 - [ ] D2. MAC address spoofer like LinkLiar: each interface's address, Randomize (realistic vendor or random), Restore Original, Private Wi-Fi Address; an admin password per change
 - [ ] D3. Hostname spoofer: a random generic name in one click
 

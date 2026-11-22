@@ -9,6 +9,8 @@ struct SammyApp: App {
     @State private var model = SettingsModel(services: .live(dryRun: isDryRun))
     @State private var apps = AppsModel(services: .live(dryRun: isDryRun))
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
 
     init() {
         #if DEBUG
@@ -22,6 +24,15 @@ struct SammyApp: App {
             }
         }
         #endif
+    }
+
+    /// The status item reports its visibility back on every update. Writing only real changes
+    /// keeps that from feeding another update, which otherwise never stops.
+    private var menuBarIconShown: Binding<Bool> {
+        Binding(
+            get: { showsMenuBarIcon },
+            set: { shown in if shown != showsMenuBarIcon { showsMenuBarIcon = shown } }
+        )
     }
 
     var body: some Scene {
@@ -45,5 +56,12 @@ struct SammyApp: App {
         Settings {
             AppSettingsView(apps: apps, loginItem: loginItem)
         }
+
+        MenuBarExtra(isInserted: menuBarIconShown) {
+            MenuBarPanel(model: model)
+        } label: {
+            MenuBarLabel(model: model)
+        }
+        .menuBarExtraStyle(.window)
     }
 }

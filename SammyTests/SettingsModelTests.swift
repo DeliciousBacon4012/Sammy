@@ -408,4 +408,48 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(ValueLabel.text(.strings(["8.8.8.8"]), for: dns), "8.8.8.8")
         XCTAssertEqual(ValueLabel.text(.strings([]), for: dns), "Automatic, from the router")
     }
+
+    // MARK: Menu bar
+
+    /// The menu bar's count ignores the list's search and filters, and Show lists exactly those settings.
+    func testMenuBarCountMatchesWhatShowLists() async {
+        XCTAssertFalse(model.hasRead)
+        preferences["com.apple.dock", "autohide"] = .bool(false)
+        await model.refresh()
+        XCTAssertTrue(model.hasRead)
+        let count = model.notSuggestedCount
+        XCTAssertGreaterThan(count, 0)
+
+        model.searchText = "recents"
+        model.selectedTags = [.privacy]
+        model.selection = .category(.dock)
+        XCTAssertEqual(model.notSuggestedCount, count, "Search and filters don't change it")
+
+        model.showNotSuggested()
+        XCTAssertEqual(model.selection, .all)
+        XCTAssertTrue(model.searchText.isEmpty)
+        XCTAssertEqual(model.shownCount, count)
+        XCTAssertTrue(shownIDs.contains("dock.autohide"))
+    }
+
+    func testMenuBarOffersTheNewestChangeToUndo() async {
+        await model.refresh()
+        XCTAssertNil(model.latestUndoable)
+        await model.change(Catalog.setting("dock.showRecents")!, to: .bool(false), undoManager: nil)
+        await model.change(Catalog.setting("dock.autohide")!, to: .bool(true), undoManager: nil)
+        XCTAssertEqual(model.latestUndoable?.settingID, "dock.autohide")
+
+        await model.undo(model.latestUndoable!)
+        XCTAssertEqual(model.latestUndoable?.settingID, "dock.showRecents", "Then the one before")
+    }
+
+    func testMenuBarCountsEverythingWaiting() async {
+        await model.refresh()
+        XCTAssertEqual(model.waitingCount, 0)
+        await model.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await model.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        XCTAssertEqual(model.waitingCount, 2, "One for the password, one for a restart")
+        model.discardPending()
+        XCTAssertEqual(model.waitingCount, 1)
+    }
 }

@@ -8,6 +8,13 @@ enum AppPreference {
     static let readsWhenActive = "list.readsWhenActive"
     static let dockBadge = "dock.countsRestartQueue"
     static let settingsTab = "settings.tab"
+    static let showsMenuBarIcon = "menuBar.showsIcon"
+    static let menuBarAlerts = "menuBar.showsAlertBadge"
+
+    /// Whether Sammy's icon is in the menu bar. On unless turned off.
+    static var showsMenuBarIconNow: Bool {
+        UserDefaults.standard.object(forKey: showsMenuBarIcon) as? Bool ?? true
+    }
 }
 
 /// What each settings row shows besides its title, rating, and control.

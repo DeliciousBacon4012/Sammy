@@ -68,6 +68,8 @@ Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flip
 
 ## Sammy's own settings
 
+`Features/MenuBar` holds the menu bar scene's pieces: `MenuBarIcon` draws the owner's icons from `Resources/Assets.xcassets` (the plain face is a template; the badged one paints the face in the label color at draw time and keeps the badge's color), `MenuBarLabel` picks one from `SettingsModel.waitingCount`, and `MenuBarPanel` is the window-style panel. It reads only `SettingsModel`'s menu bar summaries (`waitingCount`, `latestUndoable`, `notSuggestedCount`, `showNotSuggested()`) and its existing actions. `MenuBarExtra(isInserted:)` is bound through a binding that writes only real changes, because the status item reports its visibility on every update and an `@AppStorage` write would start another. `AppDelegate` keeps Sammy running after its window closes while the icon shows.
+
 `Features/AppSettings` holds the Settings scene (`AppSettingsView`, one tab per area), the preference keys (`AppPreference`), and `LoginItem` over `SMAppService.mainApp` (`DryRunLoginItem` in a dry run). Row display options reach `SettingRow` through the `rowDisplay` environment value, set once by the list. Preferences a model acts on, like leftovers' strictness or showing Apple's apps, live in that model so the window and the Settings tab share one value.
 
 ## The plan
