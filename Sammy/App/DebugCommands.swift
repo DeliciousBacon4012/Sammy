@@ -4,9 +4,10 @@ import SwiftUI
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
-/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|orphans|developer|plugins|all|group|category>",
+/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|orphans|developer|plugins|packages|all|group|category>",
 /// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "removeOrphans", "dumpOrphans <path>", "appsChanged", "putBackLast",
 /// "removeDeveloper", "dumpDeveloper <path>", "removePlugins" (ticks every plug-in first), "dumpPlugins <path>",
+/// "removePackages" (ticks every row first), "dumpPackages <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
@@ -15,17 +16,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -61,6 +62,8 @@ enum DebugCommands {
                 model.selection = .developer
             } else if parts[1] == "plugins" {
                 model.selection = .plugins
+            } else if parts[1] == "packages" {
+                model.selection = .packages
             } else if let group = CategoryGroup(rawValue: parts[1]) {
                 model.selection = .group(group)
             } else if let category = Category(rawValue: parts[1]) {
@@ -103,11 +106,23 @@ enum DebugCommands {
                 "\(plugins.chosen.contains(item.url) ? "[x]" : "[ ]") \(item.kind.title) · \(item.name) · \(item.detail) · admin=\(item.needsAdmin) · \(plugins.sizes[item.url].map(String.init) ?? "?"): \(item.url.path)"
             }
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("removePackages", 1):
+            packages.chosen = Set(packages.files.map(\.url))
+            await packages.remove()
+        case ("dumpPackages", 2):
+            await packages.waitForFinding()
+            let lines = packages.packages.flatMap { package in
+                ["package: \(package.id) \(package.version ?? "?")"] + package.files.map { file in
+                    "  \(packages.chosen.contains(file.url) ? "[x]" : "[ ]") \(file.isReceipt ? "receipt" : "file") admin=\(file.needsAdmin) \(packages.size(of: file).map(String.init) ?? "?"): \(file.url.path)"
+                }
+            }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("putBackLast", 1):
             if let last = apps.removals.last { await apps.putBack(last) }
             if orphans.hasFound { orphans.find() }
             if developer.hasFound { developer.find() }
             if plugins.hasFound { plugins.find() }
+            if packages.hasFound { packages.find() }
         case ("settingsTab", 2):
             UserDefaults.standard.set(parts[1], forKey: AppPreference.settingsTab)
         case ("settingsBesideMain", 1):

@@ -8,12 +8,13 @@ struct SettingsWindow: View {
     let orphans: OrphansModel
     let developer: DeveloperFilesModel
     let plugins: PluginsModel
+    let packages: PackagesModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -21,6 +22,7 @@ struct SettingsWindow: View {
             case .orphans: OrphansView(model: orphans)
             case .developer: DeveloperFilesView(model: developer)
             case .plugins: PluginsView(model: plugins)
+            case .packages: PackagesView(model: packages)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -120,6 +122,7 @@ private struct Sidebar: View {
     let orphans: OrphansModel
     let developer: DeveloperFilesModel
     let plugins: PluginsModel
+    let packages: PackagesModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     /// The groups showing their categories, by raw value. They start closed, so the tools fit below.
@@ -164,6 +167,9 @@ private struct Sidebar: View {
                 Label("Plug-ins", systemImage: "puzzlepiece.extension")
                     .badge(plugins.hasFound ? plugins.items.count : 0)
                     .tag(SettingsModel.SidebarItem.plugins)
+                Label("Installer Packages", systemImage: "archivebox")
+                    .badge(packages.hasFound ? packages.packages.count : 0)
+                    .tag(SettingsModel.SidebarItem.packages)
             }
         }
         // Choosing a category opens its group, so the selection is never hidden.

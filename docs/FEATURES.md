@@ -21,7 +21,7 @@
 - [~] C3. Orphaned files: leftovers of apps already deleted
 - [~] C4. Watch the Trash: offer to clean up when an app is trashed
 - [~] C5. Developer and cache cleanup: Xcode DerivedData, old simulators, npm, pip, and Homebrew caches
-- [ ] C6. Installer receipts (.pkg) and plug-ins (audio, QuickLook, screen savers, Safari extensions)
+- [~] C6. Installer receipts (.pkg) and plug-ins (audio, QuickLook, screen savers, Safari extensions)
 
 **D. Menu bar and spoofing**
 - [~] D1. Sammy's menu bar icon, using my Sammy-MenuBar icons (the alert one when something waits): what's pending or queued, quick actions, open Sammy. On by default, off in Settings

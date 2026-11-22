@@ -11,6 +11,7 @@ struct SammyApp: App {
     @State private var orphans: OrphansModel
     @State private var developer: DeveloperFilesModel
     @State private var plugins: PluginsModel
+    @State private var packages: PackagesModel
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
@@ -32,6 +33,7 @@ struct SammyApp: App {
         ))
         _developer = State(initialValue: DeveloperFilesModel(apps: apps))
         _plugins = State(initialValue: PluginsModel(apps: apps))
+        _packages = State(initialValue: PackagesModel(apps: apps))
         #if DEBUG
         // `-SammyDebugDumpReadings <path>` writes what every setting reads as, for checking the
         // reader against `defaults read`. It only reads.
@@ -56,13 +58,13 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task { appDelegate.settings = model }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

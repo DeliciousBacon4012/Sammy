@@ -25,6 +25,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case simctl = "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl"
     /// Lists app extensions, like Safari's.
     case pluginkit = "/usr/bin/pluginkit"
+    /// Lists the files an installer package put on the Mac.
+    case pkgutil = "/usr/sbin/pkgutil"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {
