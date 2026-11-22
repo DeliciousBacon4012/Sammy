@@ -58,9 +58,12 @@ final class FakeAdminRunner: AdminRunning, @unchecked Sendable {
     enum Answer { case worked, canceled, results([Bool]) }
     var answer: Answer = .worked
     var calls: [(steps: [[AdminCommand]], prompt: String)] = []
+    /// Runs as the password is accepted, so a test can change what the fake Mac reads afterwards.
+    var onRun: (([[AdminCommand]]) -> Void)?
 
     func run(_ steps: [[AdminCommand]], prompt: String) async throws -> [Bool] {
         calls.append((steps, prompt))
+        if case .worked = answer { onRun?(steps) }
         switch answer {
         case .worked: return Array(repeating: true, count: steps.count)
         case .canceled: throw AdminError.canceled

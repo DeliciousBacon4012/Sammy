@@ -9,6 +9,7 @@ struct SettingsWindow: View {
     let developer: DeveloperFilesModel
     let plugins: PluginsModel
     let packages: PackagesModel
+    let network: NetworkIdentityModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -23,6 +24,7 @@ struct SettingsWindow: View {
             case .developer: DeveloperFilesView(model: developer)
             case .plugins: PluginsView(model: plugins)
             case .packages: PackagesView(model: packages)
+            case .network: NetworkIdentityView(model: network)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -125,6 +127,7 @@ private struct Sidebar: View {
     let packages: PackagesModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
+    @AppStorage("sidebar.privacyOpen") private var privacyOpen = true
     /// The groups showing their categories, by raw value. They start closed, so the tools fit below.
     @AppStorage("sidebar.openGroups") private var openGroups = ""
 
@@ -170,6 +173,10 @@ private struct Sidebar: View {
                 Label("Installer Packages", systemImage: "archivebox")
                     .badge(packages.hasFound ? packages.packages.count : 0)
                     .tag(SettingsModel.SidebarItem.packages)
+            }
+            Section("Privacy", isExpanded: $privacyOpen) {
+                Label("Network Identity", systemImage: "network.badge.shield.half.filled")
+                    .tag(SettingsModel.SidebarItem.network)
             }
         }
         // Choosing a category opens its group, so the selection is never hidden.

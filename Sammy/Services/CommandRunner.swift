@@ -27,6 +27,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case pluginkit = "/usr/bin/pluginkit"
     /// Lists the files an installer package put on the Mac.
     case pkgutil = "/usr/sbin/pkgutil"
+    /// Reads, and as root changes, a network interface's hardware address.
+    case ifconfig = "/sbin/ifconfig"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {

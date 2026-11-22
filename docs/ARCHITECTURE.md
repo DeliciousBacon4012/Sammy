@@ -72,6 +72,8 @@ Developer Files (`Features/DeveloperFiles`) works the same way. `DeveloperFiles`
 
 Plug-ins (`Features/Plugins`) is the same shape: `PluginFinder` (Models/Plugin) reads the plug-in folders of a home and a system Library (both injectable for tests) and parses `pluginkit` for Safari extensions, and `PluginsModel` moves through `moveToTrash(_:label:prompt:safeFolders:)` with the system plug-in folders as the only extra places an administrator may move from. Installer Packages (`Features/Packages`) reads receipts with `PackageFinder` (Models/InstallerPackage), runs `Tool.pkgutil --files` through a `CommandRunning`, and `PackageFinder.owned` decides what can go, against a root folder that tests replace with a temporary one. `PackagesModel` moves each row's own folder as the administrator's only safe folder, and a receipt as its .plist and .bom together.
 
+Network Identity (`Features/Network`) reads ports with `NetworkInterfaces` (Models/NetworkInterface) through `CommandRunning` (`networksetup`, `ifconfig`), makes addresses with `MACAddress`, and changes them with `AdminCommand.macAddress`, whose last invocation reads the address back as root. `NetworkIdentityModel` takes its own `AdminRunning` (the dry-run one in a dry run, which keeps addresses in memory), and remembers what it set with the boot time, so a restart forgets it.
+
 Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`, and `.cleanUpToolbar` (Features/Apps/CleanUpRows).
 
 ## Sammy's own settings

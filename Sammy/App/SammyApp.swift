@@ -12,6 +12,11 @@ struct SammyApp: App {
     @State private var developer: DeveloperFilesModel
     @State private var plugins: PluginsModel
     @State private var packages: PackagesModel
+    @State private var network = NetworkIdentityModel(
+        commands: ProcessRunner(),
+        admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(),
+        isDryRun: isDryRun
+    )
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
@@ -58,13 +63,13 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task { appDelegate.settings = model }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

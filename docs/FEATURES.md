@@ -25,7 +25,7 @@
 
 **D. Menu bar and spoofing**
 - [~] D1. Sammy's menu bar icon, using my Sammy-MenuBar icons (the alert one when something waits): what's pending or queued, quick actions, open Sammy. On by default, off in Settings
-- [ ] D2. MAC address spoofer like LinkLiar: each interface's address, Randomize (realistic vendor or random), Restore Original, Private Wi-Fi Address; an admin password per change
+- [~] D2. MAC address spoofer like LinkLiar: each interface's address, Randomize (realistic vendor or random), Restore Original, Private Wi-Fi Address; an admin password per change
 - [ ] D3. Hostname spoofer: a random generic name in one click
 
 **F. Files: Compress and Convert (like Compresto, on Apple's own encoders)**

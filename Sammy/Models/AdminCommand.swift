@@ -32,6 +32,12 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case moveToTrash(path: String, destination: String, user: Int)
     /// Moves a file back from the Trash and gives it its old owner.
     case putBack(path: String, destination: String, owner: Int, group: Int)
+    /// Gives a network interface another hardware address, until the Mac restarts. macOS
+    /// refuses while Wi-Fi is connected, so Wi-Fi is turned off and on first and the address
+    /// set before it joins a network again. The step then reads the address back as root, since
+    /// macOS hides it from apps: it fails when another address is in use, or, for a restore,
+    /// when the one it `replaces` still is. Device and addresses are checked before they get here.
+    case macAddress(device: String, address: String, isWiFi: Bool, replaces: String? = nil)
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -60,6 +66,24 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
                     Invocation(arguments: ["/bin/mv", "-n", path, destination]),
                     Invocation(arguments: ["/usr/sbin/chown", "-R", "\(owner):\(group)", destination], mayFail: true)]
+        case .macAddress(let device, let address, let isWiFi, let replaces):
+            let set = Invocation(arguments: [Tool.ifconfig.rawValue, device, "ether", address])
+            // What's in use now. An address hidden even from root can't be checked, so it passes.
+            let now = "a=$(\(Tool.ifconfig.rawValue) \(device) ether | /usr/bin/awk '/ether /{print $2}'); "
+            let check = Invocation(arguments: ["/bin/sh", "-c", replaces.map { now + "[ \"$a\" != \"\($0)\" ]" }
+                ?? now + "[ \"$a\" = \"\(address)\" ] || [ \"$a\" = \"\(NetworkInterfaces.hiddenAddress)\" ]"])
+            guard isWiFi else { return [set, check] }
+            let networksetup = Tool.networksetup.rawValue
+            return [Invocation(arguments: [networksetup, "-setairportpower", device, "off"]),
+                    Invocation(arguments: ["/bin/sleep", "2"]),
+                    Invocation(arguments: [networksetup, "-setairportpower", device, "on"]),
+                    Invocation(arguments: ["/bin/sleep", "2"]),
+                    set,
+                    // Lets the network settings notice the new address.
+                    Invocation(arguments: [networksetup, "-detectnewhardware"], mayFail: true),
+                    // Long enough for Wi-Fi to join, when macOS may put its private address back.
+                    Invocation(arguments: ["/bin/sleep", "3"]),
+                    check]
         default:
             return arguments.map { Invocation(arguments: $0) }
         }
@@ -68,7 +92,7 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
-        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack:
+        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress:
             return invocations.map(\.arguments)
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }

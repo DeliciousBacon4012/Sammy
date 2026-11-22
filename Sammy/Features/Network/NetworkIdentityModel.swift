@@ -1,0 +1,166 @@
+import Foundation
+import Observation
+
+/// Network Identity: each Wi-Fi and Ethernet port's hardware address, with Randomize and
+/// Restore. Each change asks for an administrator password, lasts until the Mac restarts, and
+/// is read back afterwards, since macOS doesn't always keep a new address. A dry run keeps the
+/// new addresses in memory and changes nothing.
+@Observable
+final class NetworkIdentityModel {
+    private(set) var interfaces: [NetworkInterface] = []
+    private(set) var hasRead = false
+    /// The device being changed, while its administrator batch and read-back run.
+    private(set) var changing: String?
+    var errorMessage: String?
+
+    /// How Randomize makes an address. Kept between launches.
+    var style: AddressStyle {
+        didSet { defaults.set(style.rawValue, forKey: Keys.style) }
+    }
+
+    @ObservationIgnored private let commands: any CommandRunning
+    @ObservationIgnored private let admin: any AdminRunning
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored let isDryRun: Bool
+    /// How long macOS gets to settle, and Wi-Fi to rejoin, before the address is read back.
+    @ObservationIgnored var verifyDelay: Duration = .seconds(5)
+    @ObservationIgnored var makeAddress: (NetworkInterface, AddressStyle) -> String = MACAddress.random
+    /// When the Mac started, in seconds since 1970.
+    @ObservationIgnored var bootTime: TimeInterval = NetworkIdentityModel.systemBootTime
+    /// A dry run's pretend addresses, by device.
+    @ObservationIgnored private var pretend: [String: String] = [:]
+    /// What a dry run pretended Sammy set, kept out of the defaults.
+    @ObservationIgnored private var pretendSet: [String: String] = [:]
+
+    private enum Keys {
+        static let style = "network.addressStyle"
+        /// The addresses Sammy set, by device, to tell them from Private Wi-Fi Addresses.
+        static let setBySammy = "network.setBySammy"
+        /// When the Mac started, as those were set.
+        static let setBySammyBoot = "network.setBySammyBoot"
+    }
+
+    init(commands: any CommandRunning, admin: any AdminRunning, defaults: UserDefaults = .standard, isDryRun: Bool) {
+        self.commands = commands
+        self.admin = admin
+        self.defaults = defaults
+        self.isDryRun = isDryRun
+        style = defaults.string(forKey: Keys.style).flatMap(AddressStyle.init(rawValue:)) ?? .sameMaker
+    }
+
+    /// Reads every port and the address each uses now. Adapters that aren't plugged in are left out.
+    func read() async {
+        guard let output = await commands.run(.networksetup, ["-listallhardwareports"]), output.status == 0 else {
+            interfaces = []
+            hasRead = true
+            return
+        }
+        var found: [NetworkInterface] = []
+        for var port in NetworkInterfaces.ports(fromHardwarePorts: output.text) {
+            // An adapter that isn't plugged in has no address at all.
+            guard let address = await currentAddress(of: port.device) else { continue }
+            port.current = address == NetworkInterfaces.hiddenAddress ? nil : address
+            found.append(port)
+        }
+        interfaces = found
+        hasRead = true
+    }
+
+    func origin(of interface: NetworkInterface) -> AddressOrigin {
+        guard let current = interface.current else { return setBySammy[interface.device] == nil ? .hidden : .sammy }
+        if current == interface.hardware { return .hardware }
+        if setBySammy[interface.device] == current { return .sammy }
+        if interface.isWiFi, MACAddress.isLocallyAdministered(current) { return .privateWiFi }
+        return .other
+    }
+
+    /// Gives the interface a new address, made the chosen way.
+    func randomize(_ interface: NetworkInterface) async {
+        let address = makeAddress(interface, style)
+        await change(interface, to: address, prompt: interface.isWiFi
+            ? String(localized: "Sammy wants to change the Wi-Fi address.")
+            : String(localized: "Sammy wants to change the address of \(interface.name).")) { $0 == address }
+    }
+
+    /// The address shown for an interface: the one in use, or, when macOS hides it, the one Sammy set.
+    func shownAddress(of interface: NetworkInterface) -> String? {
+        interface.current ?? setBySammy[interface.device]
+    }
+
+    /// Goes back to the address the interface came with. On Wi-Fi, macOS may then use its
+    /// Private Wi-Fi Address again, which counts as restored too.
+    func restore(_ interface: NetworkInterface) async {
+        let before = shownAddress(of: interface)
+        await change(interface, to: interface.hardware, replacing: before, prompt: interface.isWiFi
+            ? String(localized: "Sammy wants to restore the Wi-Fi address.")
+            : String(localized: "Sammy wants to restore the address of \(interface.name).")) { $0 == interface.hardware || $0 != before }
+    }
+
+    private func change(_ interface: NetworkInterface, to address: String, replacing: String? = nil, prompt: String, isKept: (String) -> Bool) async {
+        // All of these go into a root script, so they're checked first.
+        guard changing == nil, NetworkInterfaces.isDeviceName(interface.device), MACAddress.normalized(address) == address,
+              replacing.map({ MACAddress.normalized($0) == $0 }) ?? true
+        else { return }
+        changing = interface.device
+        defer { changing = nil }
+        let command = AdminCommand.macAddress(device: interface.device, address: address, isWiFi: interface.isWiFi, replaces: replacing)
+        do {
+            guard try await admin.run([[command]], prompt: prompt).first == true else {
+                errorMessage = interface.isWiFi
+                    ? String(localized: "macOS didn't keep the new Wi-Fi address. With Private Wi-Fi Address on, macOS picks its own address when Wi-Fi joins a network.")
+                    : String(localized: "macOS didn't keep the new address for \(interface.name).")
+                return
+            }
+        } catch {
+            // Canceling the password dialog changes nothing, which needs no message.
+            if (error as? AdminError) != .canceled { errorMessage = error.localizedDescription }
+            return
+        }
+        remember(address == interface.hardware ? nil : address, for: interface.device)
+        if isDryRun {
+            pretend[interface.device] = address
+        } else {
+            try? await Task.sleep(for: verifyDelay)
+        }
+        await read()
+        // When macOS hides the address, the check in the administrator's step is the one that counts.
+        if let now = interfaces.first(where: { $0.device == interface.device })?.current, !isKept(now) {
+            errorMessage = interface.isWiFi
+                ? String(localized: "macOS didn't keep the new Wi-Fi address. With Private Wi-Fi Address on, macOS picks its own address when Wi-Fi joins a network.")
+                : String(localized: "macOS didn't keep the new address for \(interface.name).")
+        }
+    }
+
+    /// The addresses Sammy set since the Mac started; a restart puts every address back.
+    private var setBySammy: [String: String] {
+        if isDryRun { return pretendSet }
+        guard abs(defaults.double(forKey: Keys.setBySammyBoot) - bootTime) < 2 else { return [:] }
+        return defaults.dictionary(forKey: Keys.setBySammy) as? [String: String] ?? [:]
+    }
+
+    private func remember(_ address: String?, for device: String) {
+        var stored = setBySammy
+        stored[device] = address
+        if isDryRun {
+            pretendSet = stored
+        } else {
+            defaults.set(stored, forKey: Keys.setBySammy)
+            defaults.set(bootTime, forKey: Keys.setBySammyBoot)
+        }
+    }
+
+    static var systemBootTime: TimeInterval {
+        var time = timeval()
+        var size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return 0 }
+        return TimeInterval(time.tv_sec)
+    }
+
+    /// The address `ifconfig` gives, which may be macOS's stand-in for a hidden one, or nil when the device isn't there.
+    private func currentAddress(of device: String) async -> String? {
+        guard let output = await commands.run(.ifconfig, [device, "ether"]), output.status == 0,
+              let address = NetworkInterfaces.current(fromIfconfig: output.text)
+        else { return nil }
+        return pretend[device] ?? address
+    }
+}
