@@ -79,7 +79,8 @@ final class AppsModel {
     }
 
     @ObservationIgnored private let services: AppsServices
-    @ObservationIgnored private let locations: [LeftoverLocation]
+    /// The folders searched for leftovers, and the only ones the administrator may move from.
+    @ObservationIgnored let locations: [LeftoverLocation]
     @ObservationIgnored private var identities: [URL: AppIdentity] = [:]
     @ObservationIgnored private var leftoversTask: Task<Void, Never>?
     @ObservationIgnored private var hasLoadedRemovals = false
@@ -90,8 +91,6 @@ final class AppsModel {
     /// Apps dropped from outside the app folders, like one still in Downloads. Listed until Sammy quits.
     @ObservationIgnored private var dropped: [AppInfo] = []
     @ObservationIgnored private var measuring: Task<Void, Never>?
-    /// How many apps are measured at once: enough to finish quickly, few enough to leave the disk to everything else.
-    private static let measuredAtOnce = 4
 
     private enum Keys {
         static let layout = "apps.layout"
@@ -268,6 +267,15 @@ final class AppsModel {
                 return
             }
         }
+        await moveToTrash(items, label: app.name, prompt: String(localized: "Sammy wants to move \(app.name) and its files to the Trash."))
+        await refresh()
+        findLeftovers()
+    }
+
+    /// Moves items to the Trash: what Sammy can move at once, then the rest after one
+    /// administrator password. Records them under `label` for Put Back.
+    func moveToTrash(_ items: [Leftover], label: String, prompt: String) async {
+        guard !items.isEmpty, !isRemoving else { return }
         isRemoving = true
         var moved: [Removal.Item] = []
         var forAdmin: [Leftover] = []
@@ -293,7 +301,7 @@ final class AppsModel {
             let steps = planned.map { [AdminCommand.moveToTrash(path: $0.item.url.path, destination: $0.destination, user: Int(getuid()))] }
             if !steps.isEmpty {
                 do {
-                    let results = try await services.admin.run(steps, prompt: String(localized: "Sammy wants to move \(app.name) and its files to the Trash."))
+                    let results = try await services.admin.run(steps, prompt: prompt)
                     for (plan, worked) in zip(planned, results) {
                         if worked {
                             moved.append(Removal.Item(original: plan.item.url.path, trashed: plan.destination, byAdmin: true, owner: plan.owner.user, group: plan.owner.group))
@@ -308,7 +316,7 @@ final class AppsModel {
             }
         }
         if !moved.isEmpty {
-            removals.append(Removal(appName: app.name, date: .now, items: moved))
+            removals.append(Removal(appName: label, date: .now, items: moved))
             await services.log.save(removals)
             if services.isDryRun { dryRunRemoved.formUnion(moved.map(\.original)) }
         }
@@ -318,8 +326,6 @@ final class AppsModel {
             errorMessage = String(localized: "\(failed) items couldn't be moved to the Trash.")
         }
         isRemoving = false
-        await refresh()
-        findLeftovers()
     }
 
     /// Moves everything from one Move to Trash back where it was.
@@ -408,13 +414,36 @@ final class AppsModel {
     }
 
     @concurrent private static func leftovers(of app: AppInfo, apps: [AppInfo], known: [URL: AppIdentity], strictness: Strictness, locations: [LeftoverLocation]) async -> ([Leftover], [URL: AppIdentity]) {
-        var identities = known
-        for other in apps where identities[other.url] == nil {
-            identities[other.url] = AppIdentity.read(other)
-        }
+        let identities = read(apps, known: known)
         let me = identities[app.url] ?? AppIdentity.read(app)
         let others = apps.compactMap { identities[$0.url] }
         return (LeftoverFinder.find(for: me, among: others, strictness: strictness, locations: locations), identities)
+    }
+
+    /// Every installed app's IDs, team, and groups, read once each, for telling whose files are whose.
+    func installedIdentities() async -> [AppIdentity] {
+        if !hasScanned { await refresh() }
+        let apps = apps
+        let known = identities
+        identities = await Self.identities(of: apps, known: known)
+        return apps.compactMap { identities[$0.url] }
+    }
+
+    /// Whether a dry run pretended to move the item, so it's left out until it's put back.
+    func isHiddenInDryRun(_ url: URL) -> Bool {
+        dryRunRemoved.contains(url.path)
+    }
+
+    @concurrent private static func identities(of apps: [AppInfo], known: [URL: AppIdentity]) async -> [URL: AppIdentity] {
+        read(apps, known: known)
+    }
+
+    private nonisolated static func read(_ apps: [AppInfo], known: [URL: AppIdentity]) -> [URL: AppIdentity] {
+        var identities = known
+        for app in apps where identities[app.url] == nil {
+            identities[app.url] = AppIdentity.read(app)
+        }
+        return identities
     }
 
     // MARK: Sizes
@@ -429,35 +458,12 @@ final class AppsModel {
         }
     }
 
-    /// Measures a few items at a time off the main thread, handing sizes over in small batches
-    /// so the grid redraws a handful of times rather than once per item.
     private func measure(_ urls: [URL], into sizes: ReferenceWritableKeyPath<AppsModel, [URL: Int64]>) async {
-        await withTaskGroup(of: (URL, Int64).self) { group in
-            var queue = urls.makeIterator()
-            for _ in 0..<Self.measuredAtOnce {
-                guard let url = queue.next() else { break }
-                group.addTask { (url, await Self.size(of: url)) }
-            }
-            var batch: [URL: Int64] = [:]
-            for await (url, size) in group {
-                batch[url] = size
-                if batch.count >= 8, !Task.isCancelled {
-                    self[keyPath: sizes].merge(batch) { $1 }
-                    batch.removeAll()
-                }
-                if let next = queue.next() {
-                    group.addTask { (next, await Self.size(of: next)) }
-                }
-            }
-            if !Task.isCancelled { self[keyPath: sizes].merge(batch) { $1 } }
-        }
+        await Measuring.sizes(of: urls) { self[keyPath: sizes].merge($0) { $1 } }
     }
 
     @concurrent private static func scan(_ roots: [URL]) async -> [AppInfo] {
         AppScanner.scan(roots)
     }
 
-    @concurrent private static func size(of url: URL) async -> Int64 {
-        AppScanner.size(of: url)
-    }
 }

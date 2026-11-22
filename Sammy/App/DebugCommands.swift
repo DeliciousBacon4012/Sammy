@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
-/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|all|group|category>",
-/// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "putBackLast",
+/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|orphans|all|group|category>",
+/// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "removeOrphans", "dumpOrphans <path>", "putBackLast",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
@@ -14,17 +14,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -54,6 +54,8 @@ enum DebugCommands {
         case ("show", 2):
             if parts[1] == "apps" {
                 model.selection = .apps
+            } else if parts[1] == "orphans" {
+                model.selection = .orphans
             } else if let group = CategoryGroup(rawValue: parts[1]) {
                 model.selection = .group(group)
             } else if let category = Category(rawValue: parts[1]) {
@@ -68,8 +70,18 @@ enum DebugCommands {
             apps.strictness = Strictness(rawValue: parts[1]) ?? .enhanced
         case ("removeSelected", 1):
             await apps.remove()
+        case ("removeOrphans", 1):
+            await orphans.remove()
+        case ("dumpOrphans", 2):
+            await orphans.waitForFinding()
+            let lines = orphans.groups.flatMap { group in
+                ["group: \(group.id) \(group.doubt.map { String(describing: $0) } ?? "sure")"]
+                    + group.items.map { "  \(orphans.chosen.contains($0.url) ? "[x]" : "[ ]") \($0.kind.title): \($0.url.path)" }
+            }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("putBackLast", 1):
             if let last = apps.removals.last { await apps.putBack(last) }
+            if orphans.hasFound { orphans.find() }
         case ("settingsTab", 2):
             UserDefaults.standard.set(parts[1], forKey: AppPreference.settingsTab)
         case ("settingsBesideMain", 1):

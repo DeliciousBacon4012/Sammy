@@ -5,16 +5,18 @@ import SwiftUI
 struct SettingsWindow: View {
     @Bindable var model: SettingsModel
     let apps: AppsModel
+    let orphans: OrphansModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps)
+            Sidebar(model: model, apps: apps, orphans: orphans)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
             case .apps: AppsView(model: apps)
+            case .orphans: OrphansView(model: orphans)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -111,6 +113,7 @@ private struct SettingsDetail: View {
 private struct Sidebar: View {
     @Bindable var model: SettingsModel
     let apps: AppsModel
+    let orphans: OrphansModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     /// The groups showing their categories, by raw value. They start closed, so the tools fit below.
@@ -146,6 +149,9 @@ private struct Sidebar: View {
                         model.selection = .apps
                         return true
                     }
+                Label("Orphaned Files", systemImage: "questionmark.folder")
+                    .badge(orphans.hasFound ? orphans.groups.count : 0)
+                    .tag(SettingsModel.SidebarItem.orphans)
             }
         }
         // Choosing a category opens its group, so the selection is never hidden.

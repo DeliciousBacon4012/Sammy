@@ -14,6 +14,11 @@ final class SettingsModel {
         case category(Category)
         /// Installed apps, to see what takes space and remove apps cleanly.
         case apps
+        /// What deleted apps left behind.
+        case orphans
+
+        /// A Clean Up tool rather than a list of settings.
+        var isTool: Bool { self == .apps || self == .orphans }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -508,7 +513,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .apps: []
+        case .apps, .orphans: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

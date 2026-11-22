@@ -7,12 +7,16 @@ struct SammyApp: App {
     /// app without changing anything.
     private static let isDryRun = UserDefaults.standard.bool(forKey: "SammyDryRun")
     @State private var model = SettingsModel(services: .live(dryRun: isDryRun))
-    @State private var apps = AppsModel(services: .live(dryRun: isDryRun))
+    @State private var apps: AppsModel
+    @State private var orphans: OrphansModel
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
 
     init() {
+        let apps = AppsModel(services: .live(dryRun: Self.isDryRun))
+        _apps = State(initialValue: apps)
+        _orphans = State(initialValue: OrphansModel(apps: apps))
         #if DEBUG
         // `-SammyDebugDumpReadings <path>` writes what every setting reads as, for checking the
         // reader against `defaults read`. It only reads.
@@ -37,12 +41,12 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps)
+            SettingsWindow(model: model, apps: apps, orphans: orphans)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

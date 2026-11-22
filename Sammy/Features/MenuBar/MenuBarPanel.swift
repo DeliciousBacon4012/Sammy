@@ -95,7 +95,7 @@ struct MenuBarPanel: View {
 
     /// Brings the main window forward, which also closes this panel.
     private func openSammy() {
-        if model.selection == .apps { model.selection = .all }
+        if model.selection.isTool { model.selection = .all }
         openWindow(id: "main")
         NSApp.activate()
     }
