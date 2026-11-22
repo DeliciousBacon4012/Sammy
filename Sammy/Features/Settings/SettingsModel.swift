@@ -18,9 +18,11 @@ final class SettingsModel {
         case orphans
         /// Build products, caches, and downloaded packages developer tools keep.
         case developer
+        /// What apps added to macOS: audio plug-ins, Quick Look, screen savers, Safari extensions.
+        case plugins
 
         /// A Clean Up tool rather than a list of settings.
-        var isTool: Bool { self == .apps || self == .orphans || self == .developer }
+        var isTool: Bool { [.apps, .orphans, .developer, .plugins].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -515,7 +517,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .apps, .orphans, .developer: []
+        case .apps, .orphans, .developer, .plugins: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

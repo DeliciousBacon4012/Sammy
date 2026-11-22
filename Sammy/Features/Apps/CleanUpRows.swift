@@ -123,3 +123,124 @@ struct SizeText: View {
         }
     }
 }
+
+/// A Clean Up section's title, notes under it, its size, and a box that ticks the whole
+/// section, showing a dash when only some are ticked.
+struct CleanUpHeader: View {
+    let title: String
+    var notes: [String] = []
+    let size: Int64?
+    let isChosen: [Binding<Bool>]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Design.spacingS) {
+            Toggle(sources: isChosen, isOn: \.self) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.headline)
+                    ForEach(notes, id: \.self) { note in
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .toggleStyle(.checkbox)
+            .disabled(isChosen.isEmpty)
+            Spacer()
+            SizeText(size: size)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, Design.spacingXS)
+    }
+}
+
+/// The bar under a Clean Up list: what's ticked, and Move to Trash, which asks first.
+struct CleanUpBar: View {
+    let summary: String
+    let isBusy: Bool
+    let canMove: Bool
+    let title: String
+    let message: String
+    /// Runs before asking, to check anything the message mentions.
+    var prepare: () async -> Void = {}
+    let move: () async -> Void
+    @State private var confirms = false
+
+    var body: some View {
+        HStack(spacing: Design.spacingM) {
+            if isBusy {
+                ProgressView().controlSize(.small)
+            }
+            Text(summary)
+                .foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+            Spacer()
+            Button("Move to Trash…", role: .destructive) {
+                Task {
+                    await prepare()
+                    confirms = true
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canMove || isBusy)
+            .confirmationDialog(title, isPresented: $confirms) {
+                Button("Move to Trash", role: .destructive) {
+                    Task { await move() }
+                }
+            } message: {
+                Text(message)
+            }
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.vertical, Design.spacingM)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+}
+
+extension View {
+    /// Look Again and Removed in the toolbar, and the alert when a move fails, as every Clean Up list has.
+    func cleanUpToolbar(apps: AppsModel, isFinding: Bool, help: LocalizedStringKey, find: @escaping () -> Void) -> some View {
+        modifier(CleanUpToolbar(apps: apps, isFinding: isFinding, help: help, find: find))
+    }
+}
+
+private struct CleanUpToolbar: ViewModifier {
+    let apps: AppsModel
+    let isFinding: Bool
+    let help: LocalizedStringKey
+    let find: () -> Void
+    @State private var showsRemoved = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button {
+                        find()
+                    } label: {
+                        Label("Look Again", systemImage: "arrow.clockwise")
+                    }
+                    .keyboardShortcut("r")
+                    .disabled(isFinding)
+                    .help(help)
+                    Button {
+                        showsRemoved.toggle()
+                    } label: {
+                        Label("Removed", systemImage: "arrow.uturn.backward.circle")
+                    }
+                    .help("What Sammy moved to the Trash, to put it back")
+                    .popover(isPresented: $showsRemoved, arrowEdge: .bottom) {
+                        RemovedList(model: apps, afterPutBack: find)
+                    }
+                }
+            }
+            .alert("Couldn't Move Everything", isPresented: Binding(get: { apps.errorMessage != nil }, set: { if !$0 { apps.errorMessage = nil } })) {
+                Button("OK") { apps.errorMessage = nil }
+            } message: {
+                Text(apps.errorMessage ?? "")
+            }
+    }
+}

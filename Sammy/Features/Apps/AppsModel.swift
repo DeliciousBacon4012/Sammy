@@ -275,7 +275,9 @@ final class AppsModel {
 
     /// Moves items to the Trash: what Sammy can move at once, then the rest after one
     /// administrator password. Records them under `label` for Put Back.
-    func moveToTrash(_ items: [Leftover], label: String, prompt: String) async {
+    /// - Parameter safeFolders: more folders an administrator may move things out of, beyond
+    ///   the Library folders searched for leftovers and the app folders.
+    func moveToTrash(_ items: [Leftover], label: String, prompt: String, safeFolders: [URL] = []) async {
         guard !items.isEmpty, !isRemoving else { return }
         isRemoving = true
         var moved: [Removal.Item] = []
@@ -293,7 +295,7 @@ final class AppsModel {
         var canceled = false
         if !forAdmin.isEmpty {
             var taken: Set<String> = []
-            let safeRoots = locations.map(\.url) + roots
+            let safeRoots = locations.map(\.url) + roots + safeFolders
             let planned = forAdmin.filter { Self.isSafeToMove($0, roots: safeRoots) }.map { item in
                 let destination = Self.trashDestination(for: item.url.lastPathComponent, in: services.trash.folder, taken: &taken)
                 return (item: item, destination: destination, owner: Self.owner(of: item.url))

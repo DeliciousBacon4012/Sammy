@@ -7,18 +7,20 @@ struct SettingsWindow: View {
     let apps: AppsModel
     let orphans: OrphansModel
     let developer: DeveloperFilesModel
+    let plugins: PluginsModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
             case .apps: AppsView(model: apps)
             case .orphans: OrphansView(model: orphans)
             case .developer: DeveloperFilesView(model: developer)
+            case .plugins: PluginsView(model: plugins)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -117,6 +119,7 @@ private struct Sidebar: View {
     let apps: AppsModel
     let orphans: OrphansModel
     let developer: DeveloperFilesModel
+    let plugins: PluginsModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     /// The groups showing their categories, by raw value. They start closed, so the tools fit below.
@@ -158,6 +161,9 @@ private struct Sidebar: View {
                 Label("Developer Files", systemImage: "hammer")
                     .badge(developer.hasFound ? developer.items.count : 0)
                     .tag(SettingsModel.SidebarItem.developer)
+                Label("Plug-ins", systemImage: "puzzlepiece.extension")
+                    .badge(plugins.hasFound ? plugins.items.count : 0)
+                    .tag(SettingsModel.SidebarItem.plugins)
             }
         }
         // Choosing a category opens its group, so the selection is never hidden.

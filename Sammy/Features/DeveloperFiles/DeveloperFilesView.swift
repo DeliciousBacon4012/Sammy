@@ -4,43 +4,27 @@ import SwiftUI
 /// tool. What's costly to make again starts unticked and says why.
 struct DeveloperFilesView: View {
     @Bindable var model: DeveloperFilesModel
-    @State private var showsRemoved = false
-    @State private var confirms = false
 
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !model.items.isEmpty { bottomBar }
-            }
-            .animation(.response, value: model.items)
-            .navigationSubtitle(subtitle)
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        model.find()
-                    } label: {
-                        Label("Look Again", systemImage: "arrow.clockwise")
-                    }
-                    .keyboardShortcut("r")
-                    .disabled(model.isFinding)
-                    .help("Look for developer files again (⌘R)")
-                    Button {
-                        showsRemoved.toggle()
-                    } label: {
-                        Label("Removed", systemImage: "arrow.uturn.backward.circle")
-                    }
-                    .help("What Sammy moved to the Trash, to put it back")
-                    .popover(isPresented: $showsRemoved, arrowEdge: .bottom) {
-                        RemovedList(model: model.apps) { model.find() }
+                if !model.items.isEmpty {
+                    CleanUpBar(
+                        summary: summary,
+                        isBusy: model.isFinding || model.apps.isRemoving,
+                        canMove: !model.chosen.isEmpty,
+                        title: title,
+                        message: message,
+                        prepare: { await model.checkXcode() }
+                    ) {
+                        await model.remove()
                     }
                 }
             }
-            .alert("Couldn't Move Everything", isPresented: Binding(get: { model.apps.errorMessage != nil }, set: { if !$0 { model.apps.errorMessage = nil } })) {
-                Button("OK") { model.apps.errorMessage = nil }
-            } message: {
-                Text(model.apps.errorMessage ?? "")
-            }
+            .animation(.response, value: model.items)
+            .navigationSubtitle(subtitle)
+            .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look for developer files again (⌘R)") { model.find() }
             .task {
                 if !model.hasFound { model.find() }
             }
@@ -73,43 +57,12 @@ struct DeveloperFilesView: View {
                             )
                         }
                     } header: {
-                        SectionHeader(model: model, kind: section.kind, isChosen: section.items.map(chosen))
+                        CleanUpHeader(title: section.kind.title, size: model.size(of: section.kind), isChosen: section.items.map(chosen))
                     }
                 }
             }
             .listStyle(.inset)
         }
-    }
-
-    private var bottomBar: some View {
-        HStack(spacing: Design.spacingM) {
-            if model.isFinding || model.apps.isRemoving {
-                ProgressView().controlSize(.small)
-            }
-            Text(summary)
-                .foregroundStyle(.secondary)
-                .contentTransition(.numericText())
-            Spacer()
-            Button("Move to Trash…", role: .destructive) {
-                Task {
-                    await model.checkXcode()
-                    confirms = true
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(model.chosen.isEmpty || model.isFinding || model.apps.isRemoving)
-            .confirmationDialog(title, isPresented: $confirms) {
-                Button("Move to Trash", role: .destructive) {
-                    Task { await model.remove() }
-                }
-            } message: {
-                Text(message)
-            }
-        }
-        .padding(.horizontal, Design.spacingL)
-        .padding(.vertical, Design.spacingM)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
     }
 
     private func chosen(_ item: DeveloperItem) -> Binding<Bool> {
@@ -148,27 +101,5 @@ struct DeveloperFilesView: View {
             parts.append(String(localized: "Xcode is open. Quit it first, so no build is using these."))
         }
         return parts.joined(separator: " ")
-    }
-}
-
-/// A tool's title and size, with a box that ticks all its items, showing a dash when only some are ticked.
-private struct SectionHeader: View {
-    let model: DeveloperFilesModel
-    let kind: DeveloperItem.Kind
-    let isChosen: [Binding<Bool>]
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Design.spacingS) {
-            Toggle(sources: isChosen, isOn: \.self) {
-                Text(kind.title)
-                    .font(.headline)
-            }
-            .toggleStyle(.checkbox)
-            Spacer()
-            SizeText(size: model.size(of: kind))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, Design.spacingXS)
     }
 }

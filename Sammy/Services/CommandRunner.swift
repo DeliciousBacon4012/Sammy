@@ -23,6 +23,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     /// Lists simulators. Xcode installs it; the `simctl` inside Xcode is a script that may run
     /// Xcode's first-launch setup, so Sammy runs this one directly.
     case simctl = "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl"
+    /// Lists app extensions, like Safari's.
+    case pluginkit = "/usr/bin/pluginkit"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {
