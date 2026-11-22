@@ -74,6 +74,8 @@ Plug-ins (`Features/Plugins`) is the same shape: `PluginFinder` (Models/Plugin) 
 
 Network Identity (`Features/Network`) reads ports with `NetworkInterfaces` (Models/NetworkInterface) through `CommandRunning` (`networksetup`, `ifconfig`), makes addresses with `MACAddress`, and changes them with `AdminCommand.macAddress`, whose last invocation reads the address back as root. `NetworkIdentityModel` takes its own `AdminRunning` (the dry-run one in a dry run, which keeps addresses in memory), and remembers what it set with the boot time, so a restart forgets it.
 
+Its names come from `NetworkNamesModel` (owned by `NetworkIdentityModel`, which reads both and allows one change at a time through `isBusy`), with `ComputerNames` and `NetworkNames` in Models/NetworkName, `scutil --get` to read, and `AdminCommand.computerName` plus `.hostName` to change.
+
 Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`, and `.cleanUpToolbar` (Features/Apps/CleanUpRows).
 
 ## Sammy's own settings

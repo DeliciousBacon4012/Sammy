@@ -26,7 +26,7 @@
 **D. Menu bar and spoofing**
 - [~] D1. Sammy's menu bar icon, using my Sammy-MenuBar icons (the alert one when something waits): what's pending or queued, quick actions, open Sammy. On by default, off in Settings
 - [~] D2. MAC address spoofer like LinkLiar: each interface's address, Randomize (realistic vendor or random), Restore Original, Private Wi-Fi Address; an admin password per change
-- [ ] D3. Hostname spoofer: a random generic name in one click
+- [~] D3. Hostname spoofer: a random generic name in one click
 
 **F. Files: Compress and Convert (like Compresto, on Apple's own encoders)**
 - [ ] F1. Videos: HEVC or H.264 on the Mac's hardware encoder; quality as a segmented choice (Smaller, Balanced, Best), resolution, frame rate, remove audio, MP4 or MOV; before and after sizes, progress, and a queue that runs a few at a time

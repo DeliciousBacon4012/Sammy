@@ -9,6 +9,7 @@ import SwiftUI
 /// "removeDeveloper", "dumpDeveloper <path>", "removePlugins" (ticks every plug-in first), "dumpPlugins <path>",
 /// "removePackages" (ticks every row first), "dumpPackages <path>", "randomizeAddress <device>", "restoreAddress <device>",
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
+/// "genericName [name]", "restoreName",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
@@ -124,12 +125,19 @@ enum DebugCommands {
             if !network.hasRead { await network.read() }
             guard let interface = network.interfaces.first(where: { $0.device == parts[1] }) else { return }
             if parts[0] == "randomizeAddress" { await network.randomize(interface) } else { await network.restore(interface) }
+        case ("genericName", _):
+            if !network.hasRead { await network.read() }
+            await network.names.useGeneric(parts.count > 1 ? parts.dropFirst().joined(separator: " ") : network.names.genericName())
+        case ("restoreName", 1):
+            await network.names.restore()
         case ("addressStyle", 2):
             network.style = AddressStyle(rawValue: parts[1]) ?? .sameMaker
         case ("dumpNetwork", 2):
             if !network.hasRead { await network.read() }
+            let names = network.names
             let lines = network.interfaces.map { "\($0.name) \($0.device) current=\($0.current ?? "none") hardware=\($0.hardware) origin=\(network.origin(of: $0))" }
-                + (network.errorMessage.map { ["error: \($0)"] } ?? [])
+                + ["names: \(names.names.map { "\($0.computer) | \($0.local) | \($0.host ?? "none")" } ?? "none") original=\(names.original?.computer ?? "none") canRestore=\(names.canRestore)"]
+                + ((network.errorMessage ?? names.errorMessage).map { ["error: \($0)"] } ?? [])
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("putBackLast", 1):
             if let last = apps.removals.last { await apps.putBack(last) }

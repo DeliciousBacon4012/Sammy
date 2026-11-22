@@ -1,17 +1,26 @@
 import AppKit
 import SwiftUI
 
-/// Network Identity: how the Mac shows itself on a network. Each Wi-Fi and Ethernet port's
-/// address, where it comes from, and Randomize and Restore, each asking first.
+/// Network Identity: how the Mac shows itself on a network. Its names, with a generic one in
+/// one click, and each Wi-Fi and Ethernet port's address, with Randomize and Restore. Every
+/// change asks first.
 struct NetworkIdentityView: View {
     @Bindable var model: NetworkIdentityModel
     @State private var asking: Request?
 
     /// A change waiting for the user to confirm it.
-    private struct Request: Identifiable {
-        let interface: NetworkInterface
-        let restores: Bool
-        var id: String { interface.device + (restores ? "-restore" : "-randomize") }
+    private enum Request: Identifiable {
+        case address(NetworkInterface, restores: Bool)
+        case name(String)
+        case restoreName(NetworkNames)
+
+        var id: String {
+            switch self {
+            case .address(let interface, let restores): interface.device + (restores ? "-restore" : "-randomize")
+            case .name(let name): "name-" + name
+            case .restoreName: "restore-name"
+            }
+        }
     }
 
     var body: some View {
@@ -25,8 +34,8 @@ struct NetworkIdentityView: View {
                         Label("Read Again", systemImage: "arrow.clockwise")
                     }
                     .keyboardShortcut("r")
-                    .disabled(model.changing != nil)
-                    .help("Read the addresses again (⌘R)")
+                    .disabled(model.isBusy)
+                    .help("Read the names and addresses again (⌘R)")
                 }
             }
             .confirmationDialog(
@@ -34,18 +43,26 @@ struct NetworkIdentityView: View {
                 isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
                 presenting: asking
             ) { request in
-                Button(request.restores ? "Restore" : "Randomize") {
+                Button(confirmTitle(for: request)) {
                     Task {
-                        if request.restores { await model.restore(request.interface) } else { await model.randomize(request.interface) }
+                        switch request {
+                        case .address(let interface, true): await model.restore(interface)
+                        case .address(let interface, false): await model.randomize(interface)
+                        case .name(let name): await model.names.useGeneric(name)
+                        case .restoreName: await model.names.restore()
+                        }
                     }
                 }
             } message: { request in
                 Text(message(for: request))
             }
-            .alert("Couldn't Change the Address", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
-                Button("OK") { model.errorMessage = nil }
+            .alert(
+                model.errorMessage == nil ? Text("Couldn't Change the Name") : Text("Couldn't Change the Address"),
+                isPresented: Binding(get: { model.errorMessage != nil || model.names.errorMessage != nil }, set: { if !$0 { clearErrors() } })
+            ) {
+                Button("OK") { clearErrors() }
             } message: {
-                Text(model.errorMessage ?? "")
+                Text(model.errorMessage ?? model.names.errorMessage ?? "")
             }
             .task {
                 if !model.hasRead { await model.read() }
@@ -57,7 +74,7 @@ struct NetworkIdentityView: View {
         if !model.hasRead {
             ProgressView("Reading Network Addresses…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.interfaces.isEmpty {
+        } else if model.interfaces.isEmpty, model.names.names == nil {
             ContentUnavailableView {
                 Label("No Wi-Fi or Ethernet", systemImage: "network.slash")
             } description: {
@@ -67,20 +84,25 @@ struct NetworkIdentityView: View {
             }
         } else {
             Form {
-                Section {
-                    Picker("New Addresses", selection: $model.style) {
-                        ForEach(AddressStyle.allCases) { style in
-                            Text(style.title).tag(style)
+                if let names = model.names.names {
+                    NamesSection(model: model, names: names) { asking = $0 ? model.names.original.map(Request.restoreName) : .name(model.names.genericName()) }
+                }
+                if !model.interfaces.isEmpty {
+                    Section {
+                        Picker("New Addresses", selection: $model.style) {
+                            ForEach(AddressStyle.allCases) { style in
+                                Text(style.title).tag(style)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                    } footer: {
+                        Text(styleNote)
+                            .foregroundStyle(.secondary)
                     }
-                    .pickerStyle(.segmented)
-                } footer: {
-                    Text(styleNote)
-                        .foregroundStyle(.secondary)
                 }
                 ForEach(model.interfaces) { interface in
                     InterfaceSection(model: model, interface: interface) { restores in
-                        asking = Request(interface: interface, restores: restores)
+                        asking = .address(interface, restores: restores)
                     }
                 }
             }
@@ -100,17 +122,102 @@ struct NetworkIdentityView: View {
         return model.interfaces.count == 1 ? String(localized: "1 port") : String(localized: "\(model.interfaces.count) ports")
     }
 
+    private func clearErrors() {
+        model.errorMessage = nil
+        model.names.errorMessage = nil
+    }
+
     private func title(for request: Request) -> String {
-        request.restores
-            ? String(localized: "Restore the \(request.interface.name) Address?")
-            : String(localized: "Give \(request.interface.name) a New Address?")
+        switch request {
+        case .address(let interface, let restores):
+            restores
+                ? String(localized: "Restore the \(interface.name) Address?")
+                : String(localized: "Give \(interface.name) a New Address?")
+        case .name(let name): String(localized: "Call This Mac “\(name)”?")
+        case .restoreName(let names): String(localized: "Call This Mac “\(names.computer)” Again?")
+        }
+    }
+
+    private func confirmTitle(for request: Request) -> String {
+        switch request {
+        case .address(_, let restores): restores ? String(localized: "Restore") : String(localized: "Randomize")
+        case .name: String(localized: "Change Name")
+        case .restoreName: String(localized: "Restore")
+        }
     }
 
     private func message(for request: Request) -> String {
-        let offline = request.interface.isWiFi
-            ? String(localized: "Wi-Fi turns off and on, so you'll be offline for a few seconds.")
-            : String(localized: "The connection may drop for a moment.")
-        return offline + " " + String(localized: "macOS asks for an administrator password.")
+        let password = String(localized: "macOS asks for an administrator password.")
+        switch request {
+        case .address(let interface, _):
+            let offline = interface.isWiFi
+                ? String(localized: "Wi-Fi turns off and on, so you'll be offline for a few seconds.")
+                : String(localized: "The connection may drop for a moment.")
+            return offline + " " + password
+        case .name:
+            let before = model.names.original?.computer ?? model.names.names?.computer ?? ""
+            return String(localized: "AirDrop, Sharing, and networks see the new name, and it stays after a restart. Restore puts “\(before)” back.") + " " + password
+        case .restoreName:
+            return password
+        }
+    }
+}
+
+/// The names the Mac goes by, and a generic one in one click.
+private struct NamesSection: View {
+    let model: NetworkIdentityModel
+    let names: NetworkNames
+    let ask: (_ restores: Bool) -> Void
+
+    var body: some View {
+        Section {
+            LabeledContent("Computer Name") {
+                HStack(spacing: Design.spacingS) {
+                    if ComputerNames.isGeneric(names.computer) {
+                        Badge(title: String(localized: "Generic"), color: .green)
+                    } else if ComputerNames.includesOwner(names.computer) {
+                        Badge(title: String(localized: "Includes a Name"), color: .orange)
+                    }
+                    Text(names.computer)
+                        .textSelection(.enabled)
+                }
+            }
+            LabeledContent("Local Hostname") {
+                Text(names.local + ".local")
+                    .monospaced()
+                    .textSelection(.enabled)
+                    .foregroundStyle(.secondary)
+            }
+            if let host = names.host {
+                LabeledContent("Hostname") {
+                    Text(host)
+                        .monospaced()
+                        .textSelection(.enabled)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: Design.spacingS) {
+                if model.names.isChanging {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Changing…")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Restore…") { ask(true) }
+                    .disabled(!model.names.canRestore || model.isBusy)
+                    .help("Go back to the name this Mac had before")
+                Button("Use a Generic Name…") { ask(false) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.isBusy)
+                    .help("Call this Mac what Macs are called out of the box")
+            }
+        } header: {
+            Text("Names")
+        } footer: {
+            Text("Nearby devices see the computer name in AirDrop and Sharing, and networks you join see the local hostname. A generic name, like the ones Macs come with, says nothing about who owns this Mac.")
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -147,11 +254,11 @@ private struct InterfaceSection: View {
                 }
                 Spacer()
                 Button("Restore…") { ask(true) }
-                    .disabled(!canRestore || model.changing != nil)
+                    .disabled(!canRestore || model.isBusy)
                     .help("Go back to the address it came with")
                 Button("Randomize…") { ask(false) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.changing != nil)
+                    .disabled(model.isBusy)
                     .help("Give it a new address until the Mac restarts")
             }
         } header: {
@@ -185,9 +292,10 @@ private struct InterfaceSection: View {
     }
 }
 
-/// Where the address comes from, in a soft capsule.
-private struct OriginBadge: View {
-    let origin: AddressOrigin
+/// A word in a soft capsule.
+private struct Badge: View {
+    let title: String
+    let color: Color
 
     var body: some View {
         Text(title)
@@ -196,6 +304,15 @@ private struct OriginBadge: View {
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(color.opacity(0.14), in: .capsule)
+    }
+}
+
+/// Where the address comes from.
+private struct OriginBadge: View {
+    let origin: AddressOrigin
+
+    var body: some View {
+        Badge(title: title, color: color)
             .help(origin == .hidden ? String(localized: "macOS doesn't show apps the Wi-Fi address in use. Sammy still checks each change it makes.") : "")
     }
 

@@ -12,6 +12,8 @@ final class NetworkIdentityModel {
     /// The device being changed, while its administrator batch and read-back run.
     private(set) var changing: String?
     var errorMessage: String?
+    /// This Mac's names, which share the screen and the Read Again button.
+    let names: NetworkNamesModel
 
     /// How Randomize makes an address. Kept between launches.
     var style: AddressStyle {
@@ -45,11 +47,17 @@ final class NetworkIdentityModel {
         self.admin = admin
         self.defaults = defaults
         self.isDryRun = isDryRun
+        names = NetworkNamesModel(commands: commands, admin: admin, defaults: defaults, isDryRun: isDryRun)
         style = defaults.string(forKey: Keys.style).flatMap(AddressStyle.init(rawValue:)) ?? .sameMaker
     }
 
-    /// Reads every port and the address each uses now. Adapters that aren't plugged in are left out.
+    /// While an address or a name is changing, nothing else may start: one password at a time.
+    var isBusy: Bool { changing != nil || names.isChanging }
+
+    /// Reads every port and the address each uses now, and the names. Adapters that aren't
+    /// plugged in are left out.
     func read() async {
+        await names.read()
         guard let output = await commands.run(.networksetup, ["-listallhardwareports"]), output.status == 0 else {
             interfaces = []
             hasRead = true
@@ -98,7 +106,7 @@ final class NetworkIdentityModel {
 
     private func change(_ interface: NetworkInterface, to address: String, replacing: String? = nil, prompt: String, isKept: (String) -> Bool) async {
         // All of these go into a root script, so they're checked first.
-        guard changing == nil, NetworkInterfaces.isDeviceName(interface.device), MACAddress.normalized(address) == address,
+        guard !isBusy, NetworkInterfaces.isDeviceName(interface.device), MACAddress.normalized(address) == address,
               replacing.map({ MACAddress.normalized($0) == $0 }) ?? true
         else { return }
         changing = interface.device

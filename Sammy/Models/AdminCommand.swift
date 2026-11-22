@@ -13,6 +13,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case remoteLogin(Bool)
     /// The name people see, and the name on the local network (letters, digits, hyphens).
     case computerName(String, localHostName: String)
+    /// The Unix hostname, which the shell and some network tools show.
+    case hostName(String)
     case deleteApp(AppleApp)
     /// Gatekeeper's check of apps before they open.
     case gatekeeper(Bool)
@@ -109,6 +111,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [["/usr/sbin/systemsetup", "-f", "-setremotelogin", on ? "on" : "off"]]
         case .computerName(let name, let localHostName):
             return [[Tool.scutil.rawValue, "--set", "ComputerName", name], [Tool.scutil.rawValue, "--set", "LocalHostName", localHostName]]
+        case .hostName(let name):
+            return [[Tool.scutil.rawValue, "--set", "HostName", name]]
         case .deleteApp(let app):
             return [["/bin/rm", "-rf"] + app.paths]
         case .gatekeeper(let on):
