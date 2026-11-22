@@ -16,9 +16,11 @@ final class SettingsModel {
         case apps
         /// What deleted apps left behind.
         case orphans
+        /// Build products, caches, and downloaded packages developer tools keep.
+        case developer
 
         /// A Clean Up tool rather than a list of settings.
-        var isTool: Bool { self == .apps || self == .orphans }
+        var isTool: Bool { self == .apps || self == .orphans || self == .developer }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -513,7 +515,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .apps, .orphans: []
+        case .apps, .orphans, .developer: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

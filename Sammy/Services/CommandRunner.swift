@@ -20,6 +20,9 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     /// Reads and changes Printer Sharing.
     case cupsctl = "/usr/sbin/cupsctl"
     case assetCacheManager = "/usr/bin/AssetCacheManagerUtil"
+    /// Lists simulators. Xcode installs it; the `simctl` inside Xcode is a script that may run
+    /// Xcode's first-launch setup, so Sammy runs this one directly.
+    case simctl = "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {

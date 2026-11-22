@@ -9,6 +9,10 @@ struct LeftoverRow: View {
     @Binding var isChosen: Bool
     /// Orphaned Files explains its doubts per group instead.
     var notesPartialMatch = true
+    /// Shown instead of the file name, for folders better known by what they hold.
+    var title: String?
+    /// Shown instead of the kind of folder.
+    var detail: String?
 
     var body: some View {
         Toggle(isOn: $isChosen) {
@@ -18,13 +22,13 @@ struct LeftoverRow: View {
                     .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(item.url.lastPathComponent)
+                    Text(title ?? item.url.lastPathComponent)
                         .lineLimit(2)
                         .truncationMode(.middle)
                     Text(caption)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(detail == nil ? 1 : 2)
                 }
                 Spacer(minLength: Design.spacingXS)
                 if item.needsAdmin {
@@ -52,6 +56,7 @@ struct LeftoverRow: View {
     }
 
     private var caption: String {
+        if let detail { return detail }
         // System folders say so, beside the same kinds in the user's Library.
         var parts = [item.url.path.hasPrefix("/Library/") ? String(localized: "System \(item.kind.title)") : item.kind.title]
         if item.isPartial, notesPartialMatch { parts.append(String(localized: "Partial match")) }

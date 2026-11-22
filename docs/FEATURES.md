@@ -20,7 +20,7 @@
 - [~] C2. Find an app's leftovers (bundle ID, name, team ID, app groups; Strict, Enhanced, Deep), review with sizes, move them to the Trash (admin for system folders), and put them back
 - [~] C3. Orphaned files: leftovers of apps already deleted
 - [~] C4. Watch the Trash: offer to clean up when an app is trashed
-- [ ] C5. Developer and cache cleanup: Xcode DerivedData, old simulators, npm, pip, and Homebrew caches
+- [~] C5. Developer and cache cleanup: Xcode DerivedData, old simulators, npm, pip, and Homebrew caches
 - [ ] C6. Installer receipts (.pkg) and plug-ins (audio, QuickLook, screen savers, Safari extensions)
 
 **D. Menu bar and spoofing**

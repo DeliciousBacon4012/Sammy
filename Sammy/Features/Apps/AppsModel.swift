@@ -440,6 +440,10 @@ final class AppsModel {
     }
 
     /// Whether a dry run pretended to move the item, so it's left out until it's put back.
+    func isRunning(_ bundleID: String) async -> Bool {
+        await services.running.isRunning(bundleID)
+    }
+
     func isHiddenInDryRun(_ url: URL) -> Bool {
         dryRunRemoved.contains(url.path)
     }
