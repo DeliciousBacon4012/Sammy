@@ -134,7 +134,7 @@ nonisolated struct Leftover: Identifiable, Hashable, Sendable {
 
 /// What an app goes by on disk: its bundle IDs (its own and those of the helpers and extensions
 /// inside it), its name, its developer's team ID, and the app groups it shares data through.
-nonisolated struct AppIdentity: Hashable, Sendable {
+nonisolated struct AppIdentity: Hashable, Codable, Sendable {
     let url: URL
     let name: String
     /// The app's own ID first.

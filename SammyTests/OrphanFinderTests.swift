@@ -104,6 +104,34 @@ final class OrphanFinderTests: XCTestCase {
         XCTAssertEqual(find([]).map(\.id), ["org.gone.agent"])
     }
 
+    /// An app updated in place, moved, or still known elsewhere hasn't left.
+    func testDeparturesIgnoreUpdatesAndMoves() {
+        func app(_ path: String, _ id: String?) -> AppInfo {
+            AppInfo(url: URL(fileURLWithPath: path), name: (path as NSString).lastPathComponent, bundleID: id, version: nil)
+        }
+        let before = [app("/Applications/Gone.app", "com.example.gone"), app("/Applications/Moved.app", "com.example.moved"),
+                      app("/Applications/Elsewhere.app", "com.example.elsewhere"), app("/Applications/NoID.app", nil)]
+        let after = [app("/Applications/Tools/Moved.app", "COM.example.moved")]
+        let gone = OrphanFinder.departures(before: before, after: after) { $0 == "com.example.elsewhere" }
+        XCTAssertEqual(gone.map(\.name), ["Gone.app"])
+    }
+
+    /// A departed app's files are found by name too, and each file shows once, under its name.
+    func testDepartedAppsComeFirstWithTheirFiles() throws {
+        try make([
+            "Application Support/Gone App",
+            "Caches/com.example.gone.mac",
+            "Preferences/com.example.gone.mac.plist",
+            "Preferences/org.other.left.plist",
+        ])
+        let gone = identity("Gone App", ["com.example.gone.mac"])
+        let groups = OrphanFinder.merge(find([]), departed: [gone], installed: [], locations: locations)
+        XCTAssertEqual(groups.map(\.id), ["com.example.gone.mac", "org.other.left"])
+        XCTAssertEqual(groups.first?.appName, "Gone App")
+        XCTAssertEqual(groups.first?.items.map(\.url.lastPathComponent), ["Gone App", "com.example.gone.mac.plist", "com.example.gone.mac"])
+        XCTAssertEqual(Set(groups.flatMap(\.items).map(\.url)).count, 4, "No file is listed twice")
+    }
+
     func testOnlyIDsCount() {
         XCTAssertEqual(OrphanFinder.appID(in: "com.example.app.plist", kind: .preferences)?.id, "com.example.app")
         XCTAssertEqual(OrphanFinder.appID(in: "com.example.app.savedState", kind: .savedState)?.id, "com.example.app")
@@ -138,6 +166,56 @@ final class OrphansModelTests: XCTestCase {
     override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// An app removed while Sammy watches is offered once, remembered across launches, and
+    /// forgotten once its files are gone.
+    func testRemovedAppIsOfferedThenForgotten() async throws {
+        let library = folder.appendingPathComponent("Library")
+        for path in ["Application Support/Alpha", "Caches/com.example.alpha"] {
+            try FileManager.default.createDirectory(at: library.appendingPathComponent(path), withIntermediateDirectories: true)
+        }
+        let alpha = folder.appendingPathComponent("Applications/Alpha.app")
+        try FileManager.default.createDirectory(at: alpha.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        let plist: [String: Any] = ["CFBundleIdentifier": "com.example.alpha", "CFBundlePackageType": "APPL"]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: alpha.appendingPathComponent("Contents/Info.plist"))
+
+        let services = AppsServices(trash: FakeTrash(folder: folder.appendingPathComponent("Trash")), admin: admin, running: FakeRunningApps(), log: RemovalLog(url: nil), hasFullDiskAccess: false, isDryRun: false)
+        let locations = LeftoverLocation.standard(home: folder).filter { $0.url.path.hasPrefix(folder.path) }
+        let apps = AppsModel(services: services, roots: [folder.appendingPathComponent("Applications")], locations: locations, defaults: defaults)
+        let watcher = FakeWatcher()
+        let notifier = FakeNotifier()
+        let model = OrphansModel(apps: apps, defaults: defaults, watcher: watcher, notifier: notifier) { _ in false }
+        XCTAssertEqual(watcher.folders, apps.roots, "Watching starts on its own")
+
+        await model.appsChanged()
+        XCTAssertTrue(model.departures.isEmpty, "Nothing left yet")
+
+        try FileManager.default.removeItem(at: alpha)
+        await model.appsChanged()
+        XCTAssertEqual(model.newDepartures.map(\.identity.name), ["Alpha"])
+        XCTAssertEqual(model.departures.first?.fileCount, 2, "Its folder by name and its cache by ID")
+        XCTAssertEqual(notifier.notices, ["Alpha: 2"])
+
+        model.find()
+        await model.waitForFinding()
+        XCTAssertEqual(model.groups.first?.appName, "Alpha")
+        XCTAssertEqual(model.groups.first?.items.count, 2)
+        XCTAssertEqual(model.chosen.count, 2, "The user removed the app, so its files start ticked")
+
+        model.putOff(model.departures)
+        XCTAssertTrue(model.newDepartures.isEmpty)
+        let relaunched = OrphansModel(apps: apps, defaults: defaults) { _ in false }
+        XCTAssertEqual(relaunched.departures.map(\.identity.name), ["Alpha"], "Kept between launches")
+        XCTAssertTrue(relaunched.newDepartures.isEmpty)
+
+        await model.remove()
+        await model.waitForFinding()
+        XCTAssertTrue(model.groups.isEmpty)
+        XCTAssertTrue(model.departures.isEmpty, "Nothing left to offer")
+
+        model.watchesForRemovedApps = false
+        XCTAssertTrue(watcher.folders.isEmpty, "Turning it off stops watching")
     }
 
     func testMovesOrphansToTheTrashAndPutsThemBack() async throws {

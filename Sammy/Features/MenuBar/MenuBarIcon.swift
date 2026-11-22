@@ -40,10 +40,11 @@ enum MenuBarIcon {
 /// they do.
 struct MenuBarLabel: View {
     let model: SettingsModel
+    let orphans: OrphansModel
     @AppStorage(AppPreference.menuBarAlerts) private var showsAlerts = true
 
     var body: some View {
-        let waits = showsAlerts && model.waitingCount > 0
+        let waits = showsAlerts && (model.waitingCount > 0 || !orphans.newDepartures.isEmpty)
         Image(nsImage: waits ? MenuBarIcon.alert : MenuBarIcon.plain)
             .accessibilityLabel(waits ? Text("Sammy, changes waiting") : Text("Sammy"))
     }

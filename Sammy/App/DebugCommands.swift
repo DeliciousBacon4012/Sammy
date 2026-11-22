@@ -5,7 +5,7 @@ import SwiftUI
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
 /// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|orphans|all|group|category>",
-/// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "removeOrphans", "dumpOrphans <path>", "putBackLast",
+/// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "removeOrphans", "dumpOrphans <path>", "appsChanged", "putBackLast",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
@@ -70,6 +70,8 @@ enum DebugCommands {
             apps.strictness = Strictness(rawValue: parts[1]) ?? .enhanced
         case ("removeSelected", 1):
             await apps.remove()
+        case ("appsChanged", 1):
+            await orphans.appsChanged()
         case ("removeOrphans", 1):
             await orphans.remove()
         case ("dumpOrphans", 2):
@@ -92,7 +94,7 @@ enum DebugCommands {
             }
         case ("snapshot", 3) where parts[1] == "menuBar":
             // The real panel's glass can't be drawn this way, so a window background stands in.
-            let host = NSHostingView(rootView: MenuBarPanel(model: model).background(.background))
+            let host = NSHostingView(rootView: MenuBarPanel(model: model, orphans: orphans).background(.background))
             host.frame.size = host.fittingSize
             host.appearance = NSApp.effectiveAppearance
             host.layoutSubtreeIfNeeded()

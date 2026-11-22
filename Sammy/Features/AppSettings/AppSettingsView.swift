@@ -8,6 +8,7 @@ enum SettingsTab: String {
 /// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
 struct AppSettingsView: View {
     @Bindable var apps: AppsModel
+    @Bindable var orphans: OrphansModel
     let loginItem: LoginItem
     @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
 
@@ -20,7 +21,7 @@ struct AppSettingsView: View {
                 MenuBarTab()
             }
             Tab("Clean Up", systemImage: "shippingbox", value: .cleanUp) {
-                CleanUpTab(apps: apps)
+                CleanUpTab(apps: apps, orphans: orphans)
             }
         }
         .frame(width: 540)
@@ -111,6 +112,7 @@ private struct MenuBarTab: View {
 
 private struct CleanUpTab: View {
     @Bindable var apps: AppsModel
+    @Bindable var orphans: OrphansModel
     @State private var confirmsForget = false
 
     var body: some View {
@@ -131,6 +133,10 @@ private struct CleanUpTab: View {
                 Toggle(isOn: $apps.showsAppleApps) {
                     Text("Show Apple's apps")
                     Text("Pages, iMovie, and the other apps Apple makes that live in Applications.")
+                }
+                Toggle(isOn: $orphans.watchesForRemovedApps) {
+                    Text("Offer to clean up after an app is removed")
+                    Text("When an app leaves Applications, Sammy shows what it left behind, in the menu bar and in a notification. Works while Sammy is open.")
                 }
             }
 

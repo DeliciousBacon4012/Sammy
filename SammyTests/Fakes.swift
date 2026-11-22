@@ -117,3 +117,15 @@ final class FakeRunningApps: RunningApps, @unchecked Sendable {
         return quits
     }
 }
+
+/// Never watches anything; tests say when the folders changed by calling `appsChanged()`.
+final class FakeWatcher: AppWatching {
+    private(set) var folders: [URL] = []
+    func start(_ folders: [URL], onChange: @escaping @MainActor () -> Void) { self.folders = folders }
+    func stop() { folders = [] }
+}
+
+final class FakeNotifier: LeftoverNotifying, @unchecked Sendable {
+    private(set) var notices: [String] = []
+    func leftovers(of appName: String, count: Int) async { notices.append("\(appName): \(count)") }
+}

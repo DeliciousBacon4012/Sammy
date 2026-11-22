@@ -162,9 +162,13 @@ private struct GroupHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: Design.spacingS) {
             Toggle(sources: isChosen, isOn: \.self) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(group.id)
+                    Text(group.appName ?? group.id)
                         .font(.headline)
-                        .textSelection(.enabled)
+                    if group.appName != nil {
+                        Text("\(group.id) · Removed while Sammy watched")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     if let doubt {
                         Text(doubt)
                             .font(.caption)

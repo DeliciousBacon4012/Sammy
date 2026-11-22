@@ -86,7 +86,8 @@ final class AppsModel {
     @ObservationIgnored private var hasLoadedRemovals = false
     /// In a dry run nothing really moves, so what "moved" is hidden until it's put back.
     @ObservationIgnored private var dryRunRemoved: Set<String> = []
-    @ObservationIgnored private let roots: [URL]
+    /// The app folders.
+    @ObservationIgnored let roots: [URL]
     @ObservationIgnored private let defaults: UserDefaults
     /// Apps dropped from outside the app folders, like one still in Downloads. Listed until Sammy quits.
     @ObservationIgnored private var dropped: [AppInfo] = []
@@ -423,10 +424,19 @@ final class AppsModel {
     /// Every installed app's IDs, team, and groups, read once each, for telling whose files are whose.
     func installedIdentities() async -> [AppIdentity] {
         if !hasScanned { await refresh() }
-        let apps = apps
+        return await identities(of: apps)
+    }
+
+    /// The identities of these apps, read once each and remembered, so an app's can still be
+    /// looked up after it's gone.
+    func identities(of list: [AppInfo]) async -> [AppIdentity] {
         let known = identities
-        identities = await Self.identities(of: apps, known: known)
-        return apps.compactMap { identities[$0.url] }
+        identities = await Self.identities(of: list, known: known)
+        return list.compactMap { identities[$0.url] }
+    }
+
+    func rememberedIdentity(of app: AppInfo) -> AppIdentity? {
+        identities[app.url]
     }
 
     /// Whether a dry run pretended to move the item, so it's left out until it's put back.

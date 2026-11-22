@@ -14,9 +14,20 @@ struct SammyApp: App {
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
 
     init() {
-        let apps = AppsModel(services: .live(dryRun: Self.isDryRun))
+        var roots = AppScanner.defaultRoots
+        #if DEBUG
+        // `-SammyDebugAppRoot <folder>` adds an app folder, so a dry run can watch a test app leave.
+        if Self.isDryRun, let extra = UserDefaults.standard.string(forKey: "SammyDebugAppRoot") {
+            roots.append(URL(fileURLWithPath: extra))
+        }
+        #endif
+        let apps = AppsModel(services: .live(dryRun: Self.isDryRun), roots: roots)
         _apps = State(initialValue: apps)
-        _orphans = State(initialValue: OrphansModel(apps: apps))
+        _orphans = State(initialValue: OrphansModel(
+            apps: apps,
+            watcher: AppWatcher(),
+            notifier: Self.isDryRun ? DryRunNotifier() : LiveNotifier()
+        ))
         #if DEBUG
         // `-SammyDebugDumpReadings <path>` writes what every setting reads as, for checking the
         // reader against `defaults read`. It only reads.
@@ -44,6 +55,7 @@ struct SammyApp: App {
             SettingsWindow(model: model, apps: apps, orphans: orphans)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
+                .task { appDelegate.settings = model }
                 #if DEBUG
                 .task {
                     DebugCommands.listen(to: model, apps: apps, orphans: orphans)
@@ -58,13 +70,13 @@ struct SammyApp: App {
         .windowToolbarStyle(.unified)
 
         Settings {
-            AppSettingsView(apps: apps, loginItem: loginItem)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem)
         }
 
         MenuBarExtra(isInserted: menuBarIconShown) {
-            MenuBarPanel(model: model)
+            MenuBarPanel(model: model, orphans: orphans)
         } label: {
-            MenuBarLabel(model: model)
+            MenuBarLabel(model: model, orphans: orphans)
         }
         .menuBarExtraStyle(.window)
     }

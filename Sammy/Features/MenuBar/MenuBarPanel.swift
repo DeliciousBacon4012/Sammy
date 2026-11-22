@@ -6,6 +6,7 @@ import SwiftUI
 /// there, so a quiet Mac gets a short panel.
 struct MenuBarPanel: View {
     let model: SettingsModel
+    let orphans: OrphansModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
@@ -20,6 +21,16 @@ struct MenuBarPanel: View {
             if !model.restartQueue.isEmpty {
                 RestartCard(model: model) { openSammy() }
                     .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            ForEach(orphans.newDepartures) { departure in
+                DepartureCard(departure: departure) {
+                    orphans.putOff([departure])
+                } review: {
+                    orphans.putOff([departure])
+                    if orphans.hasFound { orphans.find() }
+                    openSammy(showing: .orphans)
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
             if let entry = model.latestUndoable {
                 LastChangeCard(model: model, entry: entry)
@@ -39,6 +50,7 @@ struct MenuBarPanel: View {
         .animation(.panel, value: model.pendingAdmin)
         .animation(.panel, value: model.restartQueue)
         .animation(.panel, value: model.latestUndoable?.id)
+        .animation(.panel, value: orphans.newDepartures)
         // Counts come from a fresh read, as the main window does when it comes forward.
         .task { if readsWhenActive { await model.refresh() } }
     }
@@ -67,14 +79,16 @@ struct MenuBarPanel: View {
     }
 
     private var status: String {
+        // Changes and removed apps' files alike.
+        let waiting = model.waitingCount + orphans.newDepartures.count
         let state = if model.isReading && !model.hasRead {
             String(localized: "Reading your settings…")
-        } else if model.waitingCount == 0 {
+        } else if waiting == 0 {
             String(localized: "Nothing waiting")
-        } else if model.waitingCount == 1 {
-            String(localized: "1 change waiting")
+        } else if waiting == 1 {
+            String(localized: "1 item waiting")
         } else {
-            String(localized: "\(model.waitingCount) changes waiting")
+            String(localized: "\(waiting) items waiting")
         }
         return model.isDryRun ? String(localized: "Dry Run · \(state)") : state
     }
@@ -93,9 +107,14 @@ struct MenuBarPanel: View {
         }
     }
 
-    /// Brings the main window forward, which also closes this panel.
-    private func openSammy() {
-        if model.selection.isTool { model.selection = .all }
+    /// Brings the main window forward, which also closes this panel. Waiting changes show in
+    /// the settings list, so a tool gives way to it unless one is asked for.
+    private func openSammy(showing item: SettingsModel.SidebarItem? = nil) {
+        if let item {
+            model.selection = item
+        } else if model.selection.isTool {
+            model.selection = .all
+        }
         openWindow(id: "main")
         NSApp.activate()
     }
@@ -191,6 +210,26 @@ private struct RestartCard: View {
         ) {
             Button("Discard") { model.discardRestartQueue() }
                 .disabled(model.isApplyingAdmin)
+            Button("Review…", action: review)
+        }
+    }
+}
+
+/// An app the user removed that left files behind.
+private struct DepartureCard: View {
+    let departure: Departure
+    let putOff: () -> Void
+    let review: () -> Void
+
+    var body: some View {
+        Card(
+            title: departure.fileCount == 1
+                ? String(localized: "\(departure.identity.name) left 1 file behind")
+                : String(localized: "\(departure.identity.name) left \(departure.fileCount) files behind"),
+            detail: String(localized: "Removed \(departure.date.formatted(.relative(presentation: .named)))"),
+            symbol: "trash"
+        ) {
+            Button("Not Now", action: putOff)
             Button("Review…", action: review)
         }
     }

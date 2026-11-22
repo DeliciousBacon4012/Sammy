@@ -7,6 +7,8 @@ nonisolated struct OrphanGroup: Identifiable, Hashable, Sendable {
     var items: [Leftover]
     /// Why these may not be orphaned after all. Doubtful groups start unticked.
     var doubt: Doubt?
+    /// The app's name, when Sammy saw it go.
+    var appName: String?
 
     nonisolated enum Doubt: Hashable, Sendable {
         /// An installed app from the same developer may still use them.
@@ -14,6 +16,19 @@ nonisolated struct OrphanGroup: Identifiable, Hashable, Sendable {
         /// Only caches and logs, which command-line tools write too.
         case onlyCaches
     }
+}
+
+/// An app that left the app folders while Sammy watched, kept so its files can be found by
+/// name too, not only by ID, and offered once.
+nonisolated struct Departure: Identifiable, Hashable, Codable, Sendable {
+    let identity: AppIdentity
+    let date: Date
+    /// How many files it left when it went.
+    var fileCount: Int
+    /// Still offered in the menu bar, until reviewed or put off.
+    var isNew = true
+
+    var id: String { identity.bundleIDs.first ?? identity.url.path }
 }
 
 /// Finds leftovers of deleted apps by their names alone: files and folders named with an app ID
@@ -83,6 +98,47 @@ nonisolated enum OrphanFinder {
                 return group
             }
             .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+    }
+
+    /// Apps that were in the folders and no longer are, under any name: an app updated in place,
+    /// moved to another folder, or still known to macOS elsewhere hasn't left.
+    static func departures(before: [AppInfo], after: [AppInfo], isKnownApp: (String) -> Bool) -> [AppInfo] {
+        let remaining = Set(after.compactMap { $0.bundleID?.lowercased() })
+        return before.filter { app in
+            guard let id = app.bundleID, !remaining.contains(id.lowercased()) else { return false }
+            return !isKnownApp(id)
+        }
+    }
+
+    /// Adds what departed apps left, found by name as well as ID, ahead of the other groups.
+    /// A departed app that's back isn't listed.
+    static func merge(_ groups: [OrphanGroup], departed: [AppIdentity], installed: [AppIdentity], locations: [LeftoverLocation]) -> [OrphanGroup] {
+        var groups = groups
+        var first: [OrphanGroup] = []
+        for identity in departed {
+            let found = LeftoverFinder.find(for: identity, among: installed, strictness: .enhanced, locations: locations)
+            let id = identity.bundleIDs.first ?? identity.name
+            // The ID-named group may be under a shorter form of the ID.
+            let keys = Set(prefixes(of: id).map { $0.lowercased() })
+            var group = groups.firstIndex { keys.contains($0.id.lowercased()) }.map { groups.remove(at: $0) }
+                ?? OrphanGroup(id: id, items: [])
+            let known = Set(group.items.map(\.url))
+            group.items += found.filter { !known.contains($0.url) }
+            guard !group.items.isEmpty else { continue }
+            // Each file shows once, under the app it's known to be from.
+            let taken = Set(group.items.map(\.url))
+            groups = groups.compactMap { other in
+                var other = other
+                other.items.removeAll { taken.contains($0.url) }
+                return other.items.isEmpty ? nil : other
+            }
+            // Listed under the app's own ID and name. The user removed the app, so nothing about these is in doubt.
+            let items = group.items
+                .map { var item = $0; item.isPartial = false; return item }
+                .sorted { ($0.kind, $0.url.path) < ($1.kind, $1.url.path) }
+            first.append(OrphanGroup(id: id, items: items, doubt: nil, appName: identity.name))
+        }
+        return first + groups
     }
 
     /// The app ID a file is named with, or nil when the name isn't one: at least three
