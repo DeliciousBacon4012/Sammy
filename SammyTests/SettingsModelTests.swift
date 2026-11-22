@@ -80,6 +80,13 @@ final class SettingsModelTests: XCTestCase {
     }
 
     /// Search covers titles, notes, and the preference key itself.
+    func testSidebarGroupShowsItsCategories() {
+        model.selection = .group(.input)
+        XCTAssertEqual(model.shownCategories.map(\.category), [.keyboard, .trackpad, .sound])
+        XCTAssertEqual(model.shownCount, model.count(in: .input))
+        XCTAssertEqual(CategoryGroup.allCases.map { model.count(in: $0) }.reduce(0, +), model.totalCount)
+    }
+
     func testSearchFindsByWordsAndKeys() {
         model.searchText = "autohide-delay"
         XCTAssertEqual(shownIDs, ["dock.autohideDelay"])

@@ -9,11 +9,11 @@ struct SettingsWindow: View {
     var body: some View {
         NavigationSplitView {
             Sidebar(model: model, apps: apps)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
             case .apps: AppsView(model: apps)
-            case .all, .category: SettingsDetail(model: model)
+            case .all, .group, .category: SettingsDetail(model: model)
             }
         }
         .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
@@ -97,34 +97,65 @@ private struct SettingsDetail: View {
     }
 }
 
+/// Settings first, grouped like System Settings' panes, then a section per kind of tool.
+/// Which sections and groups are open is kept between launches.
 private struct Sidebar: View {
     @Bindable var model: SettingsModel
     let apps: AppsModel
+    @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
+    @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
+    /// The groups showing their categories, by raw value. They start closed, so the tools fit below.
+    @AppStorage("sidebar.openGroups") private var openGroups = ""
 
     var body: some View {
         List(selection: $model.selection) {
-            Label("All Settings", systemImage: "switch.2")
-                .badge(model.totalCount)
-                .tag(SettingsModel.SidebarItem.all)
-            Section("Tools") {
-                Label("Apps", systemImage: "shippingbox")
+            Section("Settings", isExpanded: $settingsOpen) {
+                Label("All Settings", systemImage: "switch.2")
+                    .badge(model.totalCount)
+                    .tag(SettingsModel.SidebarItem.all)
+                ForEach(CategoryGroup.allCases) { group in
+                    DisclosureGroup(isExpanded: isOpen(group)) {
+                        ForEach(group.categories, id: \.self) { category in
+                            Label(category.title, systemImage: category.symbol)
+                                .badge(model.count(in: category))
+                                .tag(SettingsModel.SidebarItem.category(category))
+                        }
+                    } label: {
+                        Label(group.title, systemImage: group.symbol)
+                            .badge(model.count(in: group))
+                            .tag(SettingsModel.SidebarItem.group(group))
+                    }
+                }
+            }
+            Section("Clean Up", isExpanded: $cleanUpOpen) {
+                Label("Applications", systemImage: "shippingbox")
                     .badge(apps.hasScanned ? apps.apps.count : 0)
                     .tag(SettingsModel.SidebarItem.apps)
-                    // Dropping an app here opens it in Apps.
+                    // Dropping an app here opens it in Applications.
                     .dropDestination(for: URL.self) { urls, _ in
                         guard apps.open(urls) else { return false }
                         model.selection = .apps
                         return true
                     }
             }
-            Section("Categories") {
-                ForEach(Category.allCases, id: \.self) { category in
-                    Label(category.title, systemImage: category.symbol)
-                        .badge(model.count(in: category))
-                        .tag(SettingsModel.SidebarItem.category(category))
-                }
+        }
+        // Choosing a category opens its group, so the selection is never hidden.
+        .onChange(of: model.selection) { _, selection in
+            if case .category(let category) = selection, !isOpen(category.group).wrappedValue {
+                isOpen(category.group).wrappedValue = true
             }
         }
+    }
+
+    private func isOpen(_ group: CategoryGroup) -> Binding<Bool> {
+        Binding(
+            get: { openGroups.split(separator: ",").contains(Substring(group.rawValue)) },
+            set: { open in
+                var groups = Set(openGroups.split(separator: ",").map(String.init))
+                if open { groups.insert(group.rawValue) } else { groups.remove(group.rawValue) }
+                openGroups = groups.sorted().joined(separator: ",")
+            }
+        )
     }
 }
 

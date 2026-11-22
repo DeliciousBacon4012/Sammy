@@ -9,6 +9,8 @@ final class SettingsModel {
     /// The sidebar's choices.
     enum SidebarItem: Hashable {
         case all
+        /// A few categories together, like System Settings' groups of panes.
+        case group(CategoryGroup)
         case category(Category)
         /// Installed apps, to see what takes space and remove apps cleanly.
         case apps
@@ -481,6 +483,7 @@ final class SettingsModel {
     var shownCategories: [(category: Category, settings: [Setting])] {
         let categories: [Category] = switch selection {
         case .all: Category.allCases
+        case .group(let group): group.categories
         case .category(let category): [category]
         case .apps: []
         }
@@ -498,6 +501,10 @@ final class SettingsModel {
     /// How many of a category's settings pass the search and filters, for the sidebar.
     func count(in category: Category) -> Int {
         listed.filter { $0.category == category && passes($0) }.count
+    }
+
+    func count(in group: CategoryGroup) -> Int {
+        listed.filter { $0.category.group == group && passes($0) }.count
     }
 
     var totalCount: Int {

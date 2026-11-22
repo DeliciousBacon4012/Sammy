@@ -11,44 +11,58 @@
 
 <!-- Move lines here. Claude works top to bottom. One step, one commit. -->
 
-**A. Fix what's there**
-- [~] A1. Clear rows: "Recommended: Off" always beside the switch (the switch shows the Mac's state), and a one-click Use Recommended
-- [~] A2. Compatibility audit: check every setting against my macOS; fix or hide what macOS ignores, and say so when a change didn't take
+**O. Organize it the way Apple would**
+- [~] O1. Sidebar like System Settings: Settings grouped into Desktop, Input, Privacy & Security, and Apps (each opens to its categories), then a section per kind of tool: Clean Up, Privacy, and Files. Sections and groups remember whether they're open, and a section shows only once it has a tool in it
+- [ ] O2. Sammy's own Settings window (⌘,), with tabs as segmented toolbar items: General (menu bar icon, open at login), Clean Up (how hard to look for leftovers), Files (where compressed files go). Every choice kept between launches
 
-**B. Deeper settings**
-- [~] B1. Wi-Fi and network: AirPlay Receiver off, Screen Sharing, File Sharing, Remote Apple Events, Printer Sharing, Content Caching, and Media Sharing off, firewall block-all, automatic time zone off, and Private Wi-Fi Address as a guide to Wi-Fi settings (scripts can't change it since macOS 15.6). Left out: per-network Limit IP Address Tracking, firewall logging (gone from macOS 27's tool), Remote Management and Internet Sharing (their state can't be read reliably)
-- [~] B2. Sleep: Power Nap off, network connections off while asleep. Left out: dropping the FileVault key on standby, which Apple silicon Macs don't offer
-- [~] B3. Apple data sharing: Help Apple improve Search, Photos Enhanced Visual Search, crash report dialogs, Siri while locked
-- [~] B4. Safari privacy: every Safari setting now goes to Safari's container, plus privacy-preserving ad measurement and the fraudulent-website warning. Left out until their keys are confirmed: hide IP from trackers, fingerprinting protection everywhere, Check for Apple Pay, and Mail's privacy settings
-- [~] B5. Login and lock screen: password hints off, automatic login off, and notification previews as a guide to Notifications settings (its key isn't readable)
-- [~] B6. Hidden tweaks: Tahoe's icons in menus, menu bar icon spacing and padding, mouse acceleration, Dock magnification, spring-loading, and single-app mode, Mission Control speed, tiling by edge drag and top drag, F-keys as standard keys. Screenshot names are left to Billy
-
-**C. Apps (Pearcleaner inside Sammy)**
-- [x] C1. An Apps section: every app in a list or grid, with sizes, search, and drag and drop
-- [~] C2. Find an app's leftovers (bundle ID, name, team ID, app groups; three strictness levels), review with sizes, and move them to the Trash (admin for system folders)
-- [ ] C3. Orphaned files from apps already deleted
+**C. Clean Up (Pearcleaner inside Sammy)**
+- [x] C1. Applications: every app in a grid or list, with sizes, search, and drag and drop
+- [~] C2. Find an app's leftovers (bundle ID, name, team ID, app groups; Strict, Enhanced, Deep), review with sizes, move them to the Trash (admin for system folders), and put them back
+- [ ] C3. Orphaned files: leftovers of apps already deleted
 - [ ] C4. Watch the Trash: offer to clean up when an app is trashed
 - [ ] C5. Developer and cache cleanup: Xcode DerivedData, old simulators, npm, pip, and Homebrew caches
-- [ ] C6. Installer receipts (.pkg) and plugins (audio, QuickLook, screen savers, Safari extensions)
+- [ ] C6. Installer receipts (.pkg) and plug-ins (audio, QuickLook, screen savers, Safari extensions)
 
 **D. Menu bar and spoofing**
-- [ ] D1. Sammy's menu bar icon (a preference): what's pending or queued, quick actions, open Sammy
+- [ ] D1. Sammy's menu bar icon, using my Sammy-MenuBar icons (the alert one when something waits): what's pending or queued, quick actions, open Sammy. On by default, off in Settings
 - [ ] D2. MAC address spoofer like LinkLiar: each interface's address, Randomize (realistic vendor or random), Restore Original, Private Wi-Fi Address; an admin password per change
 - [ ] D3. Hostname spoofer: a random generic name in one click
 
-**E. Opsec tools**
+**F. Files: Compress and Convert (like Compresto, on Apple's own encoders)**
+- [ ] F1. Videos: HEVC or H.264 on the Mac's hardware encoder; quality as a segmented choice (Smaller, Balanced, Best), resolution, frame rate, remove audio, MP4 or MOV; before and after sizes, progress, and a queue that runs a few at a time
+- [ ] F2. Images: HEIC, JPEG, PNG, WebP where macOS can write it, and TIFF; quality, maximum size, and dropping location and camera details
+- [ ] F3. PDFs (smaller images inside) and GIFs (GIF to video, video to GIF)
+- [ ] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
+
+**E. Privacy tools**
 - [ ] E1. Wipe traces: the download log, recent items, Finder recents, and the clipboard, now or on a schedule
 - [ ] E2. Startup items audit: everything that starts on its own, who signed it, when it appeared, and a way to turn it off
 - [ ] E3. App permissions audit: camera, microphone, screen recording, Accessibility, Full Disk Access, and more, with reset
-- [ ] E4. Metadata scrubber: drop files to strip location, device, and author details
+- [ ] E4. Metadata scrubber (in Files, beside Compress): drop files to strip location, device, and author details
 
 **Then**
+- [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
 - [ ] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
 - [ ] Save my setup as a profile and load it on a fresh Mac
-- [ ] Optional: on-device AI search, like "make the Dock faster"
 - [ ] Release Sammy 1.1
 
-Not planned: stripping architectures or languages out of apps (breaks code signatures), an app updater, a background root helper (needs a paid Developer ID; spoofing asks for the password instead).
+**Suggested by Claude (delete a line to drop it)**
+- [ ] Encrypted DNS: install a DNS-over-HTTPS profile (Quad9, Mullvad, or Cloudflare) through System Settings' own profile window
+- [ ] Clipboard guard: clear anything copied from a password manager after a minute (with E1)
+- [ ] Watch a folder: compress anything new that lands in it, like Compresto's watch folders (with F4)
+- [ ] Trim a video before compressing it (with F1)
+
+**Built, waiting for a real check**
+- [~] A1. Clear rows: "Recommended: Off" always beside the switch (the switch shows the Mac's state), and a one-click Use Recommended
+- [~] A2. Compatibility audit: settings this macOS ignores are hidden, and a change that doesn't stick says so
+- [~] B1. Wi-Fi and network: AirPlay Receiver, Screen Sharing, File Sharing, Remote Apple Events, Printer Sharing, Content Caching, and Media Sharing off, firewall block-all, automatic time zone off, and Private Wi-Fi Address as a guide to Wi-Fi settings (scripts can't change it since macOS 15.6)
+- [~] B2. Sleep: Power Nap off, network connections off while asleep
+- [~] B3. Apple data sharing: Help Apple improve Search, Photos Enhanced Visual Search, crash report dialogs, Siri while locked
+- [~] B4. Safari privacy, in Safari's container, plus privacy-preserving ad measurement and the fraudulent-website warning
+- [~] B5. Login and lock screen: password hints off, automatic login off, notification previews as a guide
+- [~] B6. Hidden tweaks: Tahoe's menu icons, menu bar spacing, mouse acceleration, Dock magnification, spring-loading, and single-app mode, Mission Control speed, tiling, F-keys
+
+Not planned: FFmpeg or any other bundled encoder (Apple's own handle it), stripping architectures or languages out of apps (breaks code signatures), an app updater, a background root helper (needs a paid Developer ID; spoofing asks for the password instead).
 
 ## Rules for Claude
 
@@ -58,7 +72,8 @@ Not planned: stripping architectures or languages out of apps (breaks code signa
 - Speed: snappy and lightweight. No lag, no crashes.
 - Settings: if it can be a preference, make it customizable, and keep it through restarts and macOS updates.
 - Design: follow Apple's Human Interface Guidelines. Logical, intuitive, clean, not slop.
-- Inspiration: O&O ShutUp10's long list of switches with a colored rating on each, my own setup script, Pearcleaner (on hold since late 2025), and LinkLiar.
+- Inspiration: O&O ShutUp10's long list of switches with a colored rating on each, my own setup script, Pearcleaner (on hold since late 2025), LinkLiar, and Compresto. Learn from them, never copy code (CompressO is AGPL, Pearcleaner has the Commons Clause).
+- Organization: logically arranged like Apple's own apps, never jam-packed. Apple's own controls (segmented pickers, Liquid Glass, Apple Intelligence through Foundation Models), nothing imitated.
 - Testing: run the real app and click through it, but never change my Mac's settings while doing it.
 - Usage limits: at about 98% of the 5-hour or weekly limit, finish the current step, record a checkpoint, and pause until I say "Continue".
 

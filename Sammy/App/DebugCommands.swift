@@ -3,7 +3,7 @@ import Foundation
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
-/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|all>",
+/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|all|group|category>",
 /// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", or "putBackLast". It does nothing unless the copy runs with
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
@@ -46,7 +46,15 @@ enum DebugCommands {
             let error = model.errorMessage.map { ["error: \($0)"] } ?? []
             try? (readings + history + reopen + pending + error).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("show", 2):
-            model.selection = parts[1] == "apps" ? .apps : .all
+            if parts[1] == "apps" {
+                model.selection = .apps
+            } else if let group = CategoryGroup(rawValue: parts[1]) {
+                model.selection = .group(group)
+            } else if let category = Category(rawValue: parts[1]) {
+                model.selection = .category(category)
+            } else {
+                model.selection = .all
+            }
         case ("openApp", 2):
             model.selection = .apps
             apps.open([URL(fileURLWithPath: parts[1])])

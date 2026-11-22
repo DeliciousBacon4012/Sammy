@@ -311,14 +311,13 @@ private struct LeftoversSection: View {
                 }
             }
             VStack(alignment: .leading, spacing: Design.spacingXS) {
-                Picker("Look", selection: $model.strictness) {
+                Picker("How Hard to Look", selection: $model.strictness) {
                     ForEach(Strictness.allCases) { level in
                         Text(level.title).tag(level)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .accessibilityLabel("How hard to look")
                 Text(model.strictness.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)

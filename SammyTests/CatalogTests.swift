@@ -26,6 +26,11 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.category)), Set(Category.allCases))
     }
 
+    func testGroupsHoldEveryCategoryInOrder() {
+        XCTAssertEqual(CategoryGroup.allCases.flatMap(\.categories), Category.allCases)
+        XCTAssertTrue(CategoryGroup.allCases.allSatisfy { !$0.categories.isEmpty })
+    }
+
     func testEverySettingIsDescribedAndTagged() {
         for setting in all {
             XCTAssertFalse(setting.title.isEmpty, setting.id)
