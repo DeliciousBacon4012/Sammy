@@ -84,6 +84,10 @@ Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`
 
 `Features/AppSettings` holds the Settings scene (`AppSettingsView`, one tab per area), the preference keys (`AppPreference`), and `LoginItem` over `SMAppService.mainApp` (`DryRunLoginItem` in a dry run). Row display options reach `SettingRow` through the `rowDisplay` environment value, set once by the list. Preferences a model acts on, like leftovers' strictness or showing Apple's apps, live in that model so the window and the Settings tab share one value.
 
+## Files
+
+Compress's video encoder is `VideoCompressor` (Services), a nonisolated `@concurrent` function that takes a source, a destination that mustn't exist, `VideoSettings` (Models/VideoSettings, with the size, frame rate, and bit rate math in `VideoMath`), and a progress callback. It uses `AVAssetReader.outputProvider(for:)` and `AVAssetWriter.inputReceiver(for:)`, which add the outputs and inputs themselves: calling `add` as well throws. Video and sound are copied side by side with `async let`, since the writer interleaves them.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.
