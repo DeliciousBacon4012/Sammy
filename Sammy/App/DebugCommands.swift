@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "compressTab <video|image>", "dumpCompress <path>",
+/// "pdfOption quality <smaller|balanced|best>", "compressTab <video|image|pdf>", "dumpCompress <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
@@ -161,12 +161,14 @@ enum DebugCommands {
             case "camera": compress.imageSettings.removesCameraDetails = value == "remove"
             default: break
             }
+        case ("pdfOption", 3) where parts[1] == "quality":
+            compress.pdfSettings.quality = PDFSettings.Quality(rawValue: parts[2]) ?? .balanced
         case ("compressTab", 2):
             UserDefaults.standard.set(parts[1], forKey: "compress.optionsTab")
         case ("dumpCompress", 2):
             let lines = compress.jobs.map { job in
-                "\(job.source.lastPathComponent) before=\(job.before) estimate=\(compress.estimate(for: job).map(String.init) ?? "?") details=\(job.details.map { "\(Int($0.size.width))x\(Int($0.size.height)) \($0.duration.map { "\($0)s" } ?? "-") \($0.frameRate.map { "\($0)fps" } ?? "-") thumb=\($0.thumbnail != nil)" } ?? "none") kind=\(job.kind) state=\(job.state)"
-            } + ["video: \(compress.videoSettings)", "image: \(compress.imageSettings)"]
+                "\(job.source.lastPathComponent) before=\(job.before) estimate=\(compress.estimate(for: job).map(String.init) ?? "?") details=\(job.details.map { "\(Int($0.size.width))x\(Int($0.size.height)) \($0.duration.map { "\($0)s" } ?? "-") \($0.frameRate.map { "\($0)fps" } ?? "-") pages=\($0.pages.map(String.init) ?? "-") thumb=\($0.thumbnail != nil)" } ?? "none") kind=\(job.kind) state=\(job.state)"
+            } + ["video: \(compress.videoSettings)", "image: \(compress.imageSettings)", "pdf: \(compress.pdfSettings)"]
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("restoreName", 1):
             await network.names.restore()

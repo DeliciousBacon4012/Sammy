@@ -90,7 +90,9 @@ Compress's video encoder is `VideoCompressor` (Services), a nonisolated `@concur
 
 `ImageCompressor` (Services) does the same for pictures with `CGImageDestinationAddImageFromSource`, which scales (`kCGImageDestinationImageMaxPixelSize`, gain map included) and removes any property given as null, nested ones too. `ImageSettings` and `ImageMath` (Models/ImageSettings) pick the format and the copy's extension.
 
-`CompressModel` (Features/Compress) keeps the list of `CompressJob`s (each a video or an image, by `CompressModel.kind(of:)`) and both kinds of options, runs `parallel` jobs at once through a `MediaCompressing` (a fake in tests), and reserves each destination so two jobs never pick the same name. `MediaDetails.loadVideo` and `.loadImage` read a row's size, length, and thumbnail off the main thread. `CompressView` shows the list, the options in an inspector, and the bar.
+`PDFCompressor` (Services) passes a `QuartzFilter` built from `PDFMath.filterProperties` (Models/PDFSettings) to `PDFDocument.write(to:withOptions:)` under the "QuartzFilter" key, the same filter format as /System/Library/Filters/Reduce File Size.qfilter.
+
+`CompressModel` (Features/Compress) keeps the list of `CompressJob`s (each a video or an image, by `CompressModel.kind(of:)`) and both kinds of options, runs `parallel` jobs at once through a `MediaCompressing` (one `compress` per kind of settings; a fake in tests), and reserves each destination so two jobs never pick the same name. `MediaDetails.loadVideo` and `.loadImage` read a row's size, length, and thumbnail off the main thread. `CompressView` shows the list, the options in an inspector, and the bar.
 
 ## Glass
 

@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Compress: drop videos and images, pick options on the side, and Compress. Each gets a
-/// smaller copy beside it; the originals stay as they are.
+/// Compress: drop videos, images, and PDFs, pick options on the side, and Compress. Each gets
+/// a smaller copy beside it; the originals stay as they are.
 struct CompressView: View {
     @Bindable var model: CompressModel
     @AppStorage("compress.showsOptions") private var showsOptions = true
@@ -28,16 +28,16 @@ struct CompressView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.movie, .image, .pdf], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { model.add(urls) }
             }
             .inspector(isPresented: $showsOptions) {
-                CompressOptions(video: $model.videoSettings, image: $model.imageSettings, tab: $optionsTab)
+                CompressOptions(video: $model.videoSettings, image: $model.imageSettings, pdf: $model.pdfSettings, tab: $optionsTab)
                     .inspectorColumnWidth(min: 300, ideal: 310, max: 360)
             }
             // The options follow what's at the top of the list.
             .onChange(of: model.jobs.first?.kind) { _, kind in
-                if let kind { optionsTab = kind == .video ? .video : .image }
+                if let kind { optionsTab = OptionsTab(kind) }
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -47,7 +47,7 @@ struct CompressView: View {
                         Label("Add Files…", systemImage: "plus")
                     }
                     .keyboardShortcut("o")
-                    .help("Add videos or images to compress (⌘O)")
+                    .help("Add videos, images, or PDFs to compress (⌘O)")
                     Button {
                         showsOptions.toggle()
                     } label: {
@@ -63,7 +63,7 @@ struct CompressView: View {
     private var content: some View {
         if model.jobs.isEmpty {
             ContentUnavailableView {
-                Label("Drop Videos and Images Here", systemImage: "photo.stack")
+                Label("Drop Videos, Images, and PDFs Here", systemImage: "tray.and.arrow.down")
             } description: {
                 Text("Sammy makes a smaller copy beside each one with your Mac's own encoders. The originals stay as they are.")
             } actions: {
@@ -83,24 +83,28 @@ struct CompressView: View {
         Self.count(model.jobs)
     }
 
-    /// "2 videos", "1 image", or "2 videos and 1 image".
+    /// "2 videos", "1 PDF", or "2 videos, 1 image, and 3 PDFs".
     static func count(_ jobs: [CompressJob]) -> String {
         let videos = jobs.count { $0.kind == .video }
-        let images = jobs.count - videos
-        let videoText = videos == 1 ? String(localized: "1 video") : String(localized: "\(videos) videos")
-        let imageText = images == 1 ? String(localized: "1 image") : String(localized: "\(images) images")
-        if images == 0 { return videoText }
-        if videos == 0 { return imageText }
-        return String(localized: "\(videoText) and \(imageText)")
+        let images = jobs.count { $0.kind == .image }
+        let pdfs = jobs.count { $0.kind == .pdf }
+        var parts: [String] = []
+        if videos > 0 { parts.append(videos == 1 ? String(localized: "1 video") : String(localized: "\(videos) videos")) }
+        if images > 0 { parts.append(images == 1 ? String(localized: "1 image") : String(localized: "\(images) images")) }
+        if pdfs > 0 { parts.append(pdfs == 1 ? String(localized: "1 PDF") : String(localized: "\(pdfs) PDFs")) }
+        return parts.isEmpty ? String(localized: "No files") : parts.formatted(.list(type: .and))
     }
 
-    /// "Compress", or "Compress 3 Videos", "3 Images", or "3 Files".
+    /// "Compress", or "Compress 3 Videos", "3 Images", "3 PDFs", or "3 Files".
     private var compressTitle: String {
         let ready = model.jobs.filter { $0.state == .ready }
-        guard ready.count > 1 else { return String(localized: "Compress") }
-        if ready.allSatisfy({ $0.kind == .video }) { return String(localized: "Compress \(ready.count) Videos") }
-        if ready.allSatisfy({ $0.kind == .image }) { return String(localized: "Compress \(ready.count) Images") }
-        return String(localized: "Compress \(ready.count) Files")
+        guard ready.count > 1, let kind = ready.first?.kind else { return String(localized: "Compress") }
+        guard ready.allSatisfy({ $0.kind == kind }) else { return String(localized: "Compress \(ready.count) Files") }
+        return switch kind {
+        case .video: String(localized: "Compress \(ready.count) Videos")
+        case .image: String(localized: "Compress \(ready.count) Images")
+        case .pdf: String(localized: "Compress \(ready.count) PDFs")
+        }
     }
 
     /// Floats over the list on Liquid Glass, like Billy's status bar. Each action grows out of
@@ -151,13 +155,16 @@ struct CompressView: View {
     }
 
     /// "−85%".
+    /// "−85%". Never "−100%" while anything is left.
     static func percent(before: Int64, after: Int64) -> String {
         guard before > 0 else { return "" }
-        return "−" + (Double(before - after) / Double(before)).formatted(.percent.precision(.fractionLength(0)))
+        var saved = Double(before - after) / Double(before)
+        if after > 0 { saved = min(saved, 0.99) }
+        return "−" + saved.formatted(.percent.precision(.fractionLength(0)))
     }
 }
 
-/// One video or image: its picture, what it is, and how it's going.
+/// One video, image, or PDF: its picture, what it is, and how it's going.
 private struct JobRow: View {
     let model: CompressModel
     let job: CompressJob
@@ -169,7 +176,7 @@ private struct JobRow: View {
                 Text(job.source.lastPathComponent)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(details)
+                Text(failure ?? details)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -198,7 +205,7 @@ private struct JobRow: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
-                Image(systemName: job.kind == .video ? "film" : "photo")
+                Image(systemName: Self.symbol(for: job.kind))
                     .foregroundStyle(.secondary)
             }
         }
@@ -206,9 +213,25 @@ private struct JobRow: View {
         .clipShape(.rect(cornerRadius: 8))
     }
 
+    private static func symbol(for kind: CompressJob.Kind) -> String {
+        switch kind {
+        case .video: "film"
+        case .image: "photo"
+        case .pdf: "doc.richtext"
+        }
+    }
+
+    /// Why it couldn't be compressed, in place of its details.
+    private var failure: String? {
+        if case .failed(let message, _) = job.state { return message }
+        return nil
+    }
+
     private var details: String {
         var parts: [String] = []
-        if let details = job.details {
+        if let pages = job.details?.pages {
+            parts.append(pages == 1 ? String(localized: "1 page") : String(localized: "\(pages) pages"))
+        } else if let details = job.details {
             parts.append("\(Int(details.size.width)) × \(Int(details.size.height))")
             if let duration = details.duration {
                 parts.append(Duration.seconds(duration).formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond)))
@@ -235,8 +258,8 @@ private struct JobRow: View {
                 Text("Waiting").foregroundStyle(.secondary)
                 stopButton
             }
-        case .compressing where job.kind == .image:
-            // Pictures take a moment, too quick for a bar.
+        case .compressing where job.kind != .video:
+            // Pictures and PDFs report no steps along the way.
             HStack(spacing: Design.spacingS) {
                 ProgressView().controlSize(.small)
                 stopButton
@@ -271,11 +294,12 @@ private struct JobRow: View {
         case .alreadySmall:
             Badge(title: String(localized: "Already Small"), color: .secondary)
                 .help("The compressed copy came out no smaller, so Sammy kept only the original.")
-        case .failed(let message):
+        case .failed(_, let canRetry):
             HStack(spacing: Design.spacingS) {
                 Badge(title: String(localized: "Couldn't Compress"), color: .orange)
-                    .help(message)
-                Button("Try Again") { model.retry(job.id) }
+                if canRetry {
+                    Button("Try Again") { model.retry(job.id) }
+                }
             }
         case .canceled:
             HStack(spacing: Design.spacingS) {
@@ -302,12 +326,22 @@ private struct JobRow: View {
 enum OptionsTab: String {
     case video
     case image
+    case pdf
+
+    init(_ kind: CompressJob.Kind) {
+        self = switch kind {
+        case .video: .video
+        case .image: .image
+        case .pdf: .pdf
+        }
+    }
 }
 
-/// The choices for every file compressed next, videos and images on their own tabs.
+/// The choices for every file compressed next, each kind on its own tab.
 private struct CompressOptions: View {
     @Binding var video: VideoSettings
     @Binding var image: ImageSettings
+    @Binding var pdf: PDFSettings
     @Binding var tab: OptionsTab
 
     var body: some View {
@@ -315,6 +349,7 @@ private struct CompressOptions: View {
             Picker("Options For", selection: $tab) {
                 Text("Videos").tag(OptionsTab.video)
                 Text("Images").tag(OptionsTab.image)
+                Text("PDFs").tag(OptionsTab.pdf)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -323,6 +358,7 @@ private struct CompressOptions: View {
             switch tab {
             case .video: videoOptions
             case .image: imageOptions
+            case .pdf: pdfOptions
             }
         }
         .animation(.response, value: tab)
@@ -401,6 +437,30 @@ private struct CompressOptions: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var pdfOptions: some View {
+        Form {
+            Section {
+                LabeledSegmentedPicker("Quality", selection: $pdf.quality, options: PDFSettings.Quality.allCases, name: \.title, stacked: true) { Text($0.title) }
+            } header: {
+                Text("PDF")
+            } footer: {
+                Text(pdfNote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var pdfNote: String {
+        let resolution = PDFMath.pictures(pdf.quality).resolution
+        let use = switch pdf.quality {
+        case .smaller: String(localized: "for reading on a screen")
+        case .balanced: String(localized: "for screens and everyday printing")
+        case .best: String(localized: "for printing")
+        }
+        return String(localized: "Pictures inside become JPEG at \(resolution) dpi, \(use). Text and drawings stay sharp and searchable. Saved beside the original as “Name (Compressed).pdf”. PDFs with a password stay as they are.")
     }
 
     private var formatNote: String {

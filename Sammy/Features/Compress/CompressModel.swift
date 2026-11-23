@@ -1,14 +1,16 @@
 import AVFoundation
+import CoreGraphics
 import Foundation
 import ImageIO
 import Observation
 import UniformTypeIdentifiers
 
-/// Compresses videos and pictures, a couple at a time, each saved beside its original as
+/// Compresses videos, pictures, and PDFs, a couple at a time, each saved beside its original as
 /// "Name (Compressed).mp4". The original is never changed.
 nonisolated protocol MediaCompressing: Sendable {
     func compress(_ source: URL, to destination: URL, settings: VideoSettings, progress: @escaping @Sendable (Double) -> Void) async throws
     func compress(_ source: URL, to destination: URL, settings: ImageSettings) async throws
+    func compress(_ source: URL, to destination: URL, settings: PDFSettings) async throws
 }
 
 nonisolated struct LiveMediaCompressor: MediaCompressing {
@@ -19,9 +21,13 @@ nonisolated struct LiveMediaCompressor: MediaCompressing {
     func compress(_ source: URL, to destination: URL, settings: ImageSettings) async throws {
         try await ImageCompressor.compress(source, to: destination, settings: settings)
     }
+
+    func compress(_ source: URL, to destination: URL, settings: PDFSettings) async throws {
+        try await PDFCompressor.compress(source, to: destination, settings: settings)
+    }
 }
 
-/// One video or picture in the list.
+/// One video, picture, or PDF in the list.
 struct CompressJob: Identifiable, Equatable {
     let id = UUID()
     let source: URL
@@ -33,6 +39,7 @@ struct CompressJob: Identifiable, Equatable {
     enum Kind: Equatable {
         case video
         case image
+        case pdf
     }
 
     enum State: Equatable {
@@ -44,7 +51,8 @@ struct CompressJob: Identifiable, Equatable {
         case done(output: URL, after: Int64)
         /// The result came out no smaller, so it was thrown away.
         case alreadySmall
-        case failed(String)
+        /// Why, and whether trying again could help.
+        case failed(String, canRetry: Bool)
         case canceled
 
         var isFinished: Bool {
@@ -63,11 +71,13 @@ struct CompressJob: Identifiable, Equatable {
 
 /// What the list shows about a file before it's compressed.
 nonisolated struct MediaDetails: Equatable, Sendable {
-    /// As it shows, turned upright.
+    /// As it shows, turned upright; a PDF's first page in points.
     var size: CGSize
-    /// Seconds; nil for a picture.
+    /// Seconds; nil for a picture or a PDF.
     var duration: Double?
     var frameRate: Float?
+    /// A PDF's pages.
+    var pages: Int?
     var thumbnail: CGImage?
 
     @concurrent
@@ -102,6 +112,30 @@ nonisolated struct MediaDetails: Equatable, Sendable {
         ] as CFDictionary)
         return MediaDetails(size: isTurned ? CGSize(width: height, height: width) : CGSize(width: width, height: height), thumbnail: thumbnail)
     }
+
+    @concurrent
+    static func loadPDF(_ url: URL) async -> MediaDetails? {
+        guard let document = CGPDFDocument(url as CFURL), document.numberOfPages > 0 else { return nil }
+        guard document.isUnlocked, let page = document.page(at: 1) else {
+            return MediaDetails(size: .zero, pages: document.numberOfPages)
+        }
+        let box = page.getBoxRect(.cropBox)
+        let size = page.rotationAngle % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+        // The first page, on white, 160 pixels on its longer side.
+        let scale = 160 / max(size.width, size.height, 1)
+        let width = max(Int(size.width * scale), 1), height = max(Int(size.height * scale), 1)
+        var thumbnail: CGImage?
+        if let space = CGColorSpace(name: CGColorSpace.sRGB),
+           let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            let rect = CGRect(x: 0, y: 0, width: width, height: height)
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(rect)
+            context.concatenate(page.getDrawingTransform(.cropBox, rect: rect, rotate: 0, preserveAspectRatio: true))
+            context.drawPDFPage(page)
+            thumbnail = context.makeImage()
+        }
+        return MediaDetails(size: size, pages: document.numberOfPages, thumbnail: thumbnail)
+    }
 }
 
 @Observable
@@ -114,6 +148,9 @@ final class CompressModel {
     var imageSettings: ImageSettings {
         didSet { save(imageSettings, as: Self.imageKey) }
     }
+    var pdfSettings: PDFSettings {
+        didSet { save(pdfSettings, as: Self.pdfKey) }
+    }
 
     /// How many compress at once. Apple silicon's media engines handle two well.
     @ObservationIgnored var parallel = 2
@@ -125,12 +162,14 @@ final class CompressModel {
 
     private static let videoKey = "compress.videoSettings"
     private static let imageKey = "compress.imageSettings"
+    private static let pdfKey = "compress.pdfSettings"
 
     init(compressor: any MediaCompressing = LiveMediaCompressor(), defaults: UserDefaults = .standard) {
         self.compressor = compressor
         self.defaults = defaults
         videoSettings = Self.load(VideoSettings.self, from: defaults, key: Self.videoKey) ?? VideoSettings()
         imageSettings = Self.load(ImageSettings.self, from: defaults, key: Self.imageKey) ?? ImageSettings()
+        pdfSettings = Self.load(PDFSettings.self, from: defaults, key: Self.pdfKey) ?? PDFSettings()
     }
 
     var readyCount: Int { jobs.count { $0.state == .ready } }
@@ -146,7 +185,7 @@ final class CompressModel {
     }
 
     /// About how big a video's compressed copy will be with the current options, from the
-    /// same math the encoder uses. Nil for pictures, and until a video's details are read.
+    /// same math the encoder uses. Nil for pictures and PDFs, and until a video's details are read.
     func estimate(for job: CompressJob) -> Int64? {
         guard job.kind == .video, let details = job.details, let duration = details.duration, duration > 0 else { return nil }
         let size = VideoMath.outputSize(for: details.size, maxShortSide: videoSettings.maxShortSide)
@@ -157,7 +196,7 @@ final class CompressModel {
         return min(Int64(Double(video + audio) * duration / 8), job.before)
     }
 
-    /// Adds the videos and pictures among `urls` that aren't in the list yet. Returns how many
+    /// Adds the videos, pictures, and PDFs among `urls` that aren't in the list yet. Returns how many
     /// were added.
     @discardableResult
     func add(_ urls: [URL]) -> Int {
@@ -171,7 +210,11 @@ final class CompressModel {
             jobs.append(job)
             added += 1
             Task {
-                let details = kind == .video ? await MediaDetails.loadVideo(url) : await MediaDetails.loadImage(url)
+                let details = switch kind {
+                case .video: await MediaDetails.loadVideo(url)
+                case .image: await MediaDetails.loadImage(url)
+                case .pdf: await MediaDetails.loadPDF(url)
+                }
                 update(job.id) { $0.details = details }
             }
         }
@@ -183,6 +226,7 @@ final class CompressModel {
     static func kind(of url: URL) -> CompressJob.Kind? {
         guard url.isFileURL, !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else { return nil }
         if type.conforms(to: .movie) { return .video }
+        if type.conforms(to: .pdf) { return .pdf }
         if type.conforms(to: .image), !type.conforms(to: .gif), !type.conforms(to: .svg), readableImageTypes.contains(type.identifier) {
             return .image
         }
@@ -240,6 +284,7 @@ final class CompressModel {
         update(job.id) { $0.state = .compressing(0) }
         let videoSettings = videoSettings
         let imageSettings = imageSettings
+        let pdfSettings = pdfSettings
         let compressor = compressor
         tasks[job.id] = Task {
             let state: CompressJob.State
@@ -251,6 +296,8 @@ final class CompressModel {
                     }
                 case .image:
                     try await compressor.compress(job.source, to: destination, settings: imageSettings)
+                case .pdf:
+                    try await compressor.compress(job.source, to: destination, settings: pdfSettings)
                 }
                 let after = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
                 if after >= job.before, job.before > 0 {
@@ -261,12 +308,27 @@ final class CompressModel {
                 }
             } catch {
                 // AVFoundation reports a stop in its own words, so a canceled task decides.
-                state = Task.isCancelled || error is CancellationError ? .canceled : .failed(error.localizedDescription)
+                state = Task.isCancelled || error is CancellationError
+                    ? .canceled
+                    : .failed(error.localizedDescription, canRetry: Self.canRetry(after: error))
             }
             reserved.remove(destination)
             tasks[job.id] = nil
             update(job.id) { $0.state = state }
             startNext()
+        }
+    }
+
+    /// False when the file itself is the reason, like a PDF with a password or a file with no
+    /// video in it; true for anything that might go differently next time.
+    static func canRetry(after error: any Error) -> Bool {
+        switch error {
+        case VideoCompressor.Failure.noVideo, VideoCompressor.Failure.unreadable,
+             ImageCompressor.Failure.unreadable,
+             PDFCompressor.Failure.unreadable, PDFCompressor.Failure.protected:
+            false
+        default:
+            true
         }
     }
 
@@ -286,6 +348,7 @@ final class CompressModel {
         let ext = switch job.kind {
         case .video: videoSettings.container.pathExtension
         case .image: ImageMath.pathExtension(for: job.source, format: imageSettings.format)
+        case .pdf: job.source.pathExtension
         }
         var number = 1
         while true {

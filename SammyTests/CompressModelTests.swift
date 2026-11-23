@@ -6,6 +6,7 @@ private final class FakeCompressor: MediaCompressing, @unchecked Sendable {
     private let lock = NSLock()
     private var _calls: [(source: URL, destination: URL, settings: VideoSettings)] = []
     private var _imageCalls: [(source: URL, destination: URL, settings: ImageSettings)] = []
+    private var _pdfCalls: [(source: URL, destination: URL, settings: PDFSettings)] = []
     /// Bytes each result gets, by source file name; 100 otherwise.
     var sizes: [String: Int] = [:]
     var failing: Set<String> = []
@@ -13,18 +14,25 @@ private final class FakeCompressor: MediaCompressing, @unchecked Sendable {
 
     var calls: [(source: URL, destination: URL, settings: VideoSettings)] { lock.withLock { _calls } }
     var imageCalls: [(source: URL, destination: URL, settings: ImageSettings)] { lock.withLock { _imageCalls } }
+    var pdfCalls: [(source: URL, destination: URL, settings: PDFSettings)] { lock.withLock { _pdfCalls } }
 
     func compress(_ source: URL, to destination: URL, settings: VideoSettings, progress: @escaping @Sendable (Double) -> Void) async throws {
         lock.withLock { _calls.append((source, destination, settings)) }
         progress(0.5)
         try await Task.sleep(for: delay)
-        if failing.contains(source.lastPathComponent) { throw VideoCompressor.Failure.unreadable }
+        if failing.contains(source.lastPathComponent) { throw VideoCompressor.Failure.unwritable }
         try Data(count: sizes[source.lastPathComponent] ?? 100).write(to: destination)
         progress(1)
     }
 
     func compress(_ source: URL, to destination: URL, settings: ImageSettings) async throws {
         lock.withLock { _imageCalls.append((source, destination, settings)) }
+        try await Task.sleep(for: delay)
+        try Data(count: sizes[source.lastPathComponent] ?? 100).write(to: destination)
+    }
+
+    func compress(_ source: URL, to destination: URL, settings: PDFSettings) async throws {
+        lock.withLock { _pdfCalls.append((source, destination, settings)) }
         try await Task.sleep(for: delay)
         try Data(count: sizes[source.lastPathComponent] ?? 100).write(to: destination)
     }
@@ -104,7 +112,10 @@ final class CompressModelTests: XCTestCase {
         await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
         XCTAssertEqual(model.jobs[0].state, .alreadySmall)
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("small (Compressed).mp4").path))
-        XCTAssertEqual(model.jobs[1].state, .failed(VideoCompressor.Failure.unreadable.localizedDescription))
+        XCTAssertEqual(model.jobs[1].state, .failed(VideoCompressor.Failure.unwritable.localizedDescription, canRetry: true))
+        XCTAssertFalse(CompressModel.canRetry(after: PDFCompressor.Failure.protected), "A password stays a password")
+        XCTAssertFalse(CompressModel.canRetry(after: VideoCompressor.Failure.noVideo))
+        XCTAssertEqual(CompressView.percent(before: 63_289_668, after: 158_387), "−99%", "Never −100% while something's left")
 
         fake.failing = []
         model.retry(model.jobs[1].id)
@@ -158,6 +169,21 @@ final class CompressModelTests: XCTestCase {
         XCTAssertEqual(last.destination.lastPathComponent, "shot 2 (Compressed).heic")
         XCTAssertEqual(last.settings.maxLongSide, 1920)
         XCTAssertEqual(CompressModel(compressor: fake, defaults: defaults).imageSettings, model.imageSettings, "Kept between launches")
+    }
+
+    /// PDFs join the list, keep their extension as typed, and use the PDF options.
+    func testPDFs() async throws {
+        let fake = FakeCompressor()
+        let model = CompressModel(compressor: fake, defaults: defaults)
+        model.pdfSettings.quality = .smaller
+        XCTAssertEqual(model.add([try file("Scan.PDF"), try file("a.png"), try file("b.mov")]), 3)
+        XCTAssertEqual(model.jobs.first?.kind, .pdf)
+        XCTAssertEqual(CompressView.count(model.jobs), "1 video, 1 image, and 1 PDF")
+        model.compressAll()
+        await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
+        XCTAssertEqual(fake.pdfCalls.map(\.destination.lastPathComponent), ["Scan (Compressed).PDF"])
+        XCTAssertEqual(fake.pdfCalls.first?.settings.quality, .smaller)
+        XCTAssertEqual(CompressModel(compressor: fake, defaults: defaults).pdfSettings.quality, .smaller, "Kept between launches")
     }
 
     /// The options are kept between launches, and each run uses the ones chosen when it starts.
