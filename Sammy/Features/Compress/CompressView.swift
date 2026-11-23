@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Compress: drop videos, images, and PDFs, pick options on the side, and Compress. Each gets
-/// a smaller copy beside it; the originals stay as they are.
+/// Compress: drop videos, images, PDFs, and GIFs, pick options on the side, and Compress. Each
+/// gets a smaller copy (or a GIF, or a video) beside it; the originals stay as they are.
 struct CompressView: View {
     @Bindable var model: CompressModel
     @AppStorage("compress.showsOptions") private var showsOptions = true
@@ -32,7 +32,7 @@ struct CompressView: View {
                 if case .success(let urls) = result { model.add(urls) }
             }
             .inspector(isPresented: $showsOptions) {
-                CompressOptions(video: $model.videoSettings, image: $model.imageSettings, pdf: $model.pdfSettings, tab: $optionsTab)
+                CompressOptions(video: $model.videoSettings, image: $model.imageSettings, pdf: $model.pdfSettings, gif: $model.gifSettings, tab: $optionsTab)
                     .inspectorColumnWidth(min: 300, ideal: 310, max: 360)
             }
             // The options follow what's at the top of the list.
@@ -88,22 +88,31 @@ struct CompressView: View {
         let videos = jobs.count { $0.kind == .video }
         let images = jobs.count { $0.kind == .image }
         let pdfs = jobs.count { $0.kind == .pdf }
+        let gifs = jobs.count { $0.kind == .gif }
         var parts: [String] = []
         if videos > 0 { parts.append(videos == 1 ? String(localized: "1 video") : String(localized: "\(videos) videos")) }
         if images > 0 { parts.append(images == 1 ? String(localized: "1 image") : String(localized: "\(images) images")) }
         if pdfs > 0 { parts.append(pdfs == 1 ? String(localized: "1 PDF") : String(localized: "\(pdfs) PDFs")) }
+        if gifs > 0 { parts.append(gifs == 1 ? String(localized: "1 GIF") : String(localized: "\(gifs) GIFs")) }
         return parts.isEmpty ? String(localized: "No files") : parts.formatted(.list(type: .and))
     }
 
-    /// "Compress", or "Compress 3 Videos", "3 Images", "3 PDFs", or "3 Files".
+    /// "Compress", or "Compress 3 Videos", "3 Images", "3 PDFs", "3 GIFs", or "3 Files";
+    /// "Convert" when every one becomes another kind of file.
     private var compressTitle: String {
         let ready = model.jobs.filter { $0.state == .ready }
-        guard ready.count > 1, let kind = ready.first?.kind else { return String(localized: "Compress") }
+        let converts = !ready.isEmpty && ready.allSatisfy(model.converts)
+        guard ready.count > 1, let kind = ready.first?.kind else {
+            return converts ? String(localized: "Convert") : String(localized: "Compress")
+        }
         guard ready.allSatisfy({ $0.kind == kind }) else { return String(localized: "Compress \(ready.count) Files") }
-        return switch kind {
-        case .video: String(localized: "Compress \(ready.count) Videos")
-        case .image: String(localized: "Compress \(ready.count) Images")
-        case .pdf: String(localized: "Compress \(ready.count) PDFs")
+        return switch (kind, converts) {
+        case (.video, true): String(localized: "Convert \(ready.count) Videos")
+        case (.gif, true): String(localized: "Convert \(ready.count) GIFs")
+        case (.video, _): String(localized: "Compress \(ready.count) Videos")
+        case (.image, _): String(localized: "Compress \(ready.count) Images")
+        case (.pdf, _): String(localized: "Compress \(ready.count) PDFs")
+        case (.gif, _): String(localized: "Compress \(ready.count) GIFs")
         }
     }
 
@@ -146,18 +155,25 @@ struct CompressView: View {
             return String(localized: "Compressing \(Self.count(compressing))…")
         }
         let saved = model.saved
-        if saved.before > 0 {
+        if saved.before > saved.after {
             let amount = (saved.before - saved.after).formatted(.byteCount(style: .file))
             return String(localized: "Saved \(amount) (\(Self.percent(before: saved.before, after: saved.after)))")
+        }
+        let finished = model.jobs.filter { if case .done = $0.state { true } else { false } }
+        if !finished.isEmpty {
+            return String(localized: "Finished \(Self.count(finished))")
         }
         let total = model.jobs.reduce(Int64(0)) { $0 + $1.before }.formatted(.byteCount(style: .file))
         return String(localized: "\(subtitle) · \(total)")
     }
 
     /// "−85%".
-    /// "−85%". Never "−100%" while anything is left.
+    /// "−85%", or "+120%" for a GIF bigger than its video. Never "−100%" while anything is left.
     static func percent(before: Int64, after: Int64) -> String {
         guard before > 0 else { return "" }
+        if after > before {
+            return "+" + (Double(after - before) / Double(before)).formatted(.percent.precision(.fractionLength(0)))
+        }
         var saved = Double(before - after) / Double(before)
         if after > 0 { saved = min(saved, 0.99) }
         return "−" + saved.formatted(.percent.precision(.fractionLength(0)))
@@ -218,6 +234,7 @@ private struct JobRow: View {
         case .video: "film"
         case .image: "photo"
         case .pdf: "doc.richtext"
+        case .gif: "play.rectangle.on.rectangle"
         }
     }
 
@@ -258,7 +275,7 @@ private struct JobRow: View {
                 Text("Waiting").foregroundStyle(.secondary)
                 stopButton
             }
-        case .compressing where job.kind != .video:
+        case .compressing where job.kind == .image || job.kind == .pdf:
             // Pictures and PDFs report no steps along the way.
             HStack(spacing: Design.spacingS) {
                 ProgressView().controlSize(.small)
@@ -280,7 +297,7 @@ private struct JobRow: View {
                 Text(after.formatted(.byteCount(style: .file)))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                Badge(title: CompressView.percent(before: job.before, after: after), color: .green)
+                Badge(title: CompressView.percent(before: job.before, after: after), color: after < job.before ? .green : .secondary)
                 Button {
                     NSWorkspace.shared.activateFileViewerSelecting([output])
                 } label: {
@@ -333,6 +350,23 @@ enum OptionsTab: String {
         case .video: .video
         case .image: .image
         case .pdf: .pdf
+        case .gif: .video
+        }
+    }
+}
+
+/// The Videos tab's formats. GIF turns videos into GIFs; the others turn GIFs into videos.
+private enum VideoFormat: String, CaseIterable, Identifiable {
+    case hevc
+    case h264
+    case gif
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .hevc: "HEVC"
+        case .h264: "H.264"
+        case .gif: "GIF"
         }
     }
 }
@@ -342,6 +376,7 @@ private struct CompressOptions: View {
     @Binding var video: VideoSettings
     @Binding var image: ImageSettings
     @Binding var pdf: PDFSettings
+    @Binding var gif: GIFSettings
     @Binding var tab: OptionsTab
 
     var body: some View {
@@ -364,10 +399,56 @@ private struct CompressOptions: View {
         .animation(.response, value: tab)
     }
 
+    /// HEVC, H.264, or GIF, across the video and GIF settings.
+    private var format: Binding<VideoFormat> {
+        Binding {
+            gif.makesGIFs ? .gif : video.codec == .hevc ? .hevc : .h264
+        } set: { format in
+            gif.makesGIFs = format == .gif
+            if format == .hevc { video.codec = .hevc }
+            if format == .h264 { video.codec = .h264 }
+        }
+    }
+
     private var videoOptions: some View {
         Form {
+            if gif.makesGIFs {
+                gifOptions
+            } else {
+                videoFileOptions
+            }
+        }
+        .formStyle(.grouped)
+        .animation(.response, value: gif.makesGIFs)
+    }
+
+    @ViewBuilder
+    private var gifOptions: some View {
+        Section {
+            LabeledSegmentedPicker("Format", selection: format, options: VideoFormat.allCases, name: \.title) { Text($0.title) }
+            Picker("Largest Side", selection: $gif.maxSide) {
+                Text("Original").tag(Int?.none)
+                ForEach(GIFSettings.sides, id: \.self) { side in
+                    Text("\(side, format: .number.grouping(.never)) px").tag(Int?.some(side))
+                }
+            }
+            Picker("Frame Rate", selection: $gif.frameRate) {
+                ForEach(GIFSettings.frameRates, id: \.self) { rate in
+                    Text("\(rate) fps").tag(rate)
+                }
+            }
+        } header: {
+            Text("Video")
+        } footer: {
+            Text("Videos become GIFs that loop, and GIFs get smaller. A GIF is often bigger than its video, so keep them short. Saved beside the original as “Name (Compressed).gif”.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var videoFileOptions: some View {
             Section {
-                LabeledSegmentedPicker("Format", selection: $video.codec, options: VideoSettings.Codec.allCases, name: \.title) { Text($0.title) }
+                LabeledSegmentedPicker("Format", selection: format, options: VideoFormat.allCases, name: \.title) { Text($0.title) }
                 LabeledSegmentedPicker("Quality", selection: $video.quality, options: VideoSettings.Quality.allCases, name: \.title, stacked: true) { Text($0.title) }
                 Picker("Size", selection: $video.maxShortSide) {
                     Text("Original").tag(Int?.none)
@@ -385,8 +466,8 @@ private struct CompressOptions: View {
                 Text("Video")
             } footer: {
                 Text(video.codec == .hevc
-                    ? "HEVC makes the smallest files, and keeps HDR. It plays on Apple devices and most others made since 2017."
-                    : "H.264 plays everywhere, in files about half again as big. HDR becomes standard range.")
+                    ? "HEVC makes the smallest files, and keeps HDR. It plays on Apple devices and most others made since 2017. GIFs become HEVC videos too, usually far smaller."
+                    : "H.264 plays everywhere, in files about half again as big. HDR becomes standard range. GIFs become H.264 videos too.")
                     .foregroundStyle(.secondary)
             }
             Section("Audio") {
@@ -400,8 +481,6 @@ private struct CompressOptions: View {
                 Text("Saved beside the original as “Name (Compressed).\(video.container.pathExtension)”. Sizes and frame rates are never raised.")
                     .foregroundStyle(.secondary)
             }
-        }
-        .formStyle(.grouped)
     }
 
     private var imageOptions: some View {

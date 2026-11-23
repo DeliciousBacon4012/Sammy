@@ -5,12 +5,14 @@ import ImageIO
 import Observation
 import UniformTypeIdentifiers
 
-/// Compresses videos, pictures, and PDFs, a couple at a time, each saved beside its original as
+/// Compresses videos, pictures, PDFs, and GIFs, a couple at a time, each saved beside its original as
 /// "Name (Compressed).mp4". The original is never changed.
 nonisolated protocol MediaCompressing: Sendable {
     func compress(_ source: URL, to destination: URL, settings: VideoSettings, progress: @escaping @Sendable (Double) -> Void) async throws
     func compress(_ source: URL, to destination: URL, settings: ImageSettings) async throws
     func compress(_ source: URL, to destination: URL, settings: PDFSettings) async throws
+    /// A GIF into a video, a video into a GIF, or a GIF into a smaller GIF, by the extensions.
+    func convert(_ source: URL, to destination: URL, video: VideoSettings, gif: GIFSettings, progress: @escaping @Sendable (Double) -> Void) async throws
 }
 
 nonisolated struct LiveMediaCompressor: MediaCompressing {
@@ -25,9 +27,13 @@ nonisolated struct LiveMediaCompressor: MediaCompressing {
     func compress(_ source: URL, to destination: URL, settings: PDFSettings) async throws {
         try await PDFCompressor.compress(source, to: destination, settings: settings)
     }
+
+    func convert(_ source: URL, to destination: URL, video: VideoSettings, gif: GIFSettings, progress: @escaping @Sendable (Double) -> Void) async throws {
+        try await GIFConverter.convert(source, to: destination, video: video, gif: gif, progress: progress)
+    }
 }
 
-/// One video, picture, or PDF in the list.
+/// One video, picture, PDF, or GIF in the list.
 struct CompressJob: Identifiable, Equatable {
     let id = UUID()
     let source: URL
@@ -40,6 +46,7 @@ struct CompressJob: Identifiable, Equatable {
         case video
         case image
         case pdf
+        case gif
     }
 
     enum State: Equatable {
@@ -114,6 +121,23 @@ nonisolated struct MediaDetails: Equatable, Sendable {
     }
 
     @concurrent
+    static func loadGIF(_ url: URL) async -> MediaDetails? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        let count = CGImageSourceGetCount(source)
+        let duration = (0..<count).reduce(0) { $0 + GIFMath.delay(CGImageSourceCopyPropertiesAtIndex(source, $1, nil) as? [CFString: Any]) }
+        let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 160,
+        ] as CFDictionary)
+        return MediaDetails(size: CGSize(width: width, height: height), duration: duration, frameRate: Float(Double(count) / max(duration, 0.01)), thumbnail: thumbnail)
+    }
+
+    @concurrent
     static func loadPDF(_ url: URL) async -> MediaDetails? {
         guard let document = CGPDFDocument(url as CFURL), document.numberOfPages > 0 else { return nil }
         guard document.isUnlocked, let page = document.page(at: 1) else {
@@ -151,6 +175,9 @@ final class CompressModel {
     var pdfSettings: PDFSettings {
         didSet { save(pdfSettings, as: Self.pdfKey) }
     }
+    var gifSettings: GIFSettings {
+        didSet { save(gifSettings, as: Self.gifKey) }
+    }
 
     /// How many compress at once. Apple silicon's media engines handle two well.
     @ObservationIgnored var parallel = 2
@@ -163,6 +190,7 @@ final class CompressModel {
     private static let videoKey = "compress.videoSettings"
     private static let imageKey = "compress.imageSettings"
     private static let pdfKey = "compress.pdfSettings"
+    private static let gifKey = "compress.gifSettings"
 
     init(compressor: any MediaCompressing = LiveMediaCompressor(), defaults: UserDefaults = .standard) {
         self.compressor = compressor
@@ -170,6 +198,7 @@ final class CompressModel {
         videoSettings = Self.load(VideoSettings.self, from: defaults, key: Self.videoKey) ?? VideoSettings()
         imageSettings = Self.load(ImageSettings.self, from: defaults, key: Self.imageKey) ?? ImageSettings()
         pdfSettings = Self.load(PDFSettings.self, from: defaults, key: Self.pdfKey) ?? PDFSettings()
+        gifSettings = Self.load(GIFSettings.self, from: defaults, key: Self.gifKey) ?? GIFSettings()
     }
 
     var readyCount: Int { jobs.count { $0.state == .ready } }
@@ -187,7 +216,7 @@ final class CompressModel {
     /// About how big a video's compressed copy will be with the current options, from the
     /// same math the encoder uses. Nil for pictures and PDFs, and until a video's details are read.
     func estimate(for job: CompressJob) -> Int64? {
-        guard job.kind == .video, let details = job.details, let duration = details.duration, duration > 0 else { return nil }
+        guard job.kind == .video, !gifSettings.makesGIFs, let details = job.details, let duration = details.duration, duration > 0 else { return nil }
         let size = VideoMath.outputSize(for: details.size, maxShortSide: videoSettings.maxShortSide)
         let rate = VideoMath.frameRate(source: details.frameRate ?? 30, max: videoSettings.maxFrameRate)
         let sourceBitRate = Float(Double(job.before) * 8 / duration)
@@ -214,6 +243,7 @@ final class CompressModel {
                 case .video: await MediaDetails.loadVideo(url)
                 case .image: await MediaDetails.loadImage(url)
                 case .pdf: await MediaDetails.loadPDF(url)
+                case .gif: await MediaDetails.loadGIF(url)
                 }
                 update(job.id) { $0.details = details }
             }
@@ -221,12 +251,13 @@ final class CompressModel {
         return added
     }
 
-    /// A movie is a video; a picture macOS can read is an image, except GIFs, which come
-    /// with their own tool, and drawings like SVG.
+    /// A movie is a video, a GIF is a GIF, and a picture macOS can read is an image, except
+    /// drawings like SVG.
     static func kind(of url: URL) -> CompressJob.Kind? {
         guard url.isFileURL, !url.hasDirectoryPath, let type = UTType(filenameExtension: url.pathExtension) else { return nil }
         if type.conforms(to: .movie) { return .video }
         if type.conforms(to: .pdf) { return .pdf }
+        if type.conforms(to: .gif) { return .gif }
         if type.conforms(to: .image), !type.conforms(to: .gif), !type.conforms(to: .svg), readableImageTypes.contains(type.identifier) {
             return .image
         }
@@ -285,22 +316,28 @@ final class CompressModel {
         let videoSettings = videoSettings
         let imageSettings = imageSettings
         let pdfSettings = pdfSettings
+        let gifSettings = gifSettings
+        let converts = converts(job)
         let compressor = compressor
         tasks[job.id] = Task {
             let state: CompressJob.State
             do {
+                let report: @Sendable (Double) -> Void = { value in
+                    Task { @MainActor in self.progress(job.id, value) }
+                }
                 switch job.kind {
-                case .video:
-                    try await compressor.compress(job.source, to: destination, settings: videoSettings) { value in
-                        Task { @MainActor in self.progress(job.id, value) }
-                    }
+                case .video where !gifSettings.makesGIFs:
+                    try await compressor.compress(job.source, to: destination, settings: videoSettings, progress: report)
+                case .video, .gif:
+                    try await compressor.convert(job.source, to: destination, video: videoSettings, gif: gifSettings, progress: report)
                 case .image:
                     try await compressor.compress(job.source, to: destination, settings: imageSettings)
                 case .pdf:
                     try await compressor.compress(job.source, to: destination, settings: pdfSettings)
                 }
                 let after = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-                if after >= job.before, job.before > 0 {
+                // A conversion keeps its result at any size; a GIF is often bigger than its video.
+                if !converts, after >= job.before, job.before > 0 {
                     try? FileManager.default.removeItem(at: destination)
                     state = .alreadySmall
                 } else {
@@ -319,13 +356,23 @@ final class CompressModel {
         }
     }
 
+    /// Whether `job` turns into another kind of file: a video into a GIF, or a GIF into a video.
+    func converts(_ job: CompressJob) -> Bool {
+        switch job.kind {
+        case .video: gifSettings.makesGIFs
+        case .gif: !gifSettings.makesGIFs
+        case .image, .pdf: false
+        }
+    }
+
     /// False when the file itself is the reason, like a PDF with a password or a file with no
     /// video in it; true for anything that might go differently next time.
     static func canRetry(after error: any Error) -> Bool {
         switch error {
         case VideoCompressor.Failure.noVideo, VideoCompressor.Failure.unreadable,
              ImageCompressor.Failure.unreadable,
-             PDFCompressor.Failure.unreadable, PDFCompressor.Failure.protected:
+             PDFCompressor.Failure.unreadable, PDFCompressor.Failure.protected,
+             GIFConverter.Failure.unreadable, GIFConverter.Failure.noVideo:
             false
         default:
             true
@@ -346,9 +393,10 @@ final class CompressModel {
         let folder = job.source.deletingLastPathComponent()
         let name = job.source.deletingPathExtension().lastPathComponent
         let ext = switch job.kind {
-        case .video: videoSettings.container.pathExtension
+        case .video: gifSettings.makesGIFs ? "gif" : videoSettings.container.pathExtension
         case .image: ImageMath.pathExtension(for: job.source, format: imageSettings.format)
         case .pdf: job.source.pathExtension
+        case .gif: gifSettings.makesGIFs ? "gif" : videoSettings.container.pathExtension
         }
         var number = 1
         while true {

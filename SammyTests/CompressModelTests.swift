@@ -7,6 +7,7 @@ private final class FakeCompressor: MediaCompressing, @unchecked Sendable {
     private var _calls: [(source: URL, destination: URL, settings: VideoSettings)] = []
     private var _imageCalls: [(source: URL, destination: URL, settings: ImageSettings)] = []
     private var _pdfCalls: [(source: URL, destination: URL, settings: PDFSettings)] = []
+    private var _conversions: [(source: URL, destination: URL, gif: GIFSettings)] = []
     /// Bytes each result gets, by source file name; 100 otherwise.
     var sizes: [String: Int] = [:]
     var failing: Set<String> = []
@@ -15,6 +16,7 @@ private final class FakeCompressor: MediaCompressing, @unchecked Sendable {
     var calls: [(source: URL, destination: URL, settings: VideoSettings)] { lock.withLock { _calls } }
     var imageCalls: [(source: URL, destination: URL, settings: ImageSettings)] { lock.withLock { _imageCalls } }
     var pdfCalls: [(source: URL, destination: URL, settings: PDFSettings)] { lock.withLock { _pdfCalls } }
+    var conversions: [(source: URL, destination: URL, gif: GIFSettings)] { lock.withLock { _conversions } }
 
     func compress(_ source: URL, to destination: URL, settings: VideoSettings, progress: @escaping @Sendable (Double) -> Void) async throws {
         lock.withLock { _calls.append((source, destination, settings)) }
@@ -35,6 +37,14 @@ private final class FakeCompressor: MediaCompressing, @unchecked Sendable {
         lock.withLock { _pdfCalls.append((source, destination, settings)) }
         try await Task.sleep(for: delay)
         try Data(count: sizes[source.lastPathComponent] ?? 100).write(to: destination)
+    }
+
+    func convert(_ source: URL, to destination: URL, video: VideoSettings, gif: GIFSettings, progress: @escaping @Sendable (Double) -> Void) async throws {
+        lock.withLock { _conversions.append((source, destination, gif)) }
+        progress(0.5)
+        try await Task.sleep(for: delay)
+        try Data(count: sizes[source.lastPathComponent] ?? 100).write(to: destination)
+        progress(1)
     }
 }
 
@@ -144,15 +154,15 @@ final class CompressModelTests: XCTestCase {
         XCTAssertEqual(model.jobs.map(\.state), [.canceled, .canceled, .canceled])
     }
 
-    /// Pictures macOS can read join the list (not GIFs or SVGs); each keeps its format unless
+    /// Pictures macOS can read join the list (not SVGs; GIFs as GIFs); each keeps its format unless
     /// asked, under a name that keeps the original's extension as typed.
     func testImages() async throws {
         let fake = FakeCompressor()
         let model = CompressModel(compressor: fake, defaults: defaults)
-        XCTAssertEqual(model.add([try file("IMG_0001.JPG"), try file("shot.png"), try file("party.gif"), try file("logo.svg"), try file("clip.mov")]), 3)
-        XCTAssertEqual(model.jobs.map(\.kind), [.image, .image, .video])
+        XCTAssertEqual(model.add([try file("IMG_0001.JPG"), try file("shot.png"), try file("party.gif"), try file("logo.svg"), try file("clip.mov")]), 4)
+        XCTAssertEqual(model.jobs.map(\.kind), [.image, .image, .gif, .video])
         XCTAssertNil(model.estimate(for: model.jobs[0]))
-        XCTAssertEqual(CompressView.count(model.jobs), "1 video and 2 images")
+        XCTAssertEqual(CompressView.count(model.jobs), "1 video, 2 images, and 1 GIF")
 
         model.compressAll()
         await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
@@ -184,6 +194,33 @@ final class CompressModelTests: XCTestCase {
         XCTAssertEqual(fake.pdfCalls.map(\.destination.lastPathComponent), ["Scan (Compressed).PDF"])
         XCTAssertEqual(fake.pdfCalls.first?.settings.quality, .smaller)
         XCTAssertEqual(CompressModel(compressor: fake, defaults: defaults).pdfSettings.quality, .smaller, "Kept between launches")
+    }
+
+    /// GIFs become videos; with GIF chosen, videos become GIFs and GIFs smaller GIFs. A GIF
+    /// bigger than its video is kept, since that's what was asked for.
+    func testGIFs() async throws {
+        let fake = FakeCompressor()
+        fake.sizes = ["clip.mov": 5_000]
+        let model = CompressModel(compressor: fake, defaults: defaults)
+        XCTAssertEqual(model.add([try file("dance.gif"), try file("clip.mov")]), 2)
+        XCTAssertEqual(model.jobs.map(\.kind), [.gif, .video])
+        XCTAssertEqual(CompressView.count(model.jobs), "1 video and 1 GIF")
+        model.compressAll()
+        await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
+        XCTAssertEqual(fake.conversions.map(\.destination.lastPathComponent), ["dance (Compressed).mp4"])
+        XCTAssertEqual(fake.calls.map(\.destination.lastPathComponent), ["clip (Compressed).mp4"])
+        XCTAssertEqual(model.jobs[1].state, .alreadySmall, "Compressing still throws away a bigger copy")
+
+        model.clearFinished()
+        model.gifSettings.makesGIFs = true
+        model.add([try file("dance.gif"), try file("clip.mov")])
+        XCTAssertNil(model.estimate(for: model.jobs[1]), "No estimate for a GIF")
+        model.compressAll()
+        await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
+        XCTAssertEqual(fake.conversions.suffix(2).map(\.destination.lastPathComponent).sorted(), ["clip (Compressed).gif", "dance (Compressed).gif"])
+        XCTAssertEqual(model.jobs[1].state, .done(output: folder.appendingPathComponent("clip (Compressed).gif"), after: 5_000), "A bigger GIF is kept")
+        XCTAssertEqual(CompressView.percent(before: 1_000, after: 5_000), "+400%")
+        XCTAssertTrue(CompressModel(compressor: fake, defaults: defaults).gifSettings.makesGIFs, "Kept between launches")
     }
 
     /// The options are kept between launches, and each run uses the ones chosen when it starts.
