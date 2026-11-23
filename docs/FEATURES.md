@@ -39,6 +39,12 @@
 - [ ] E2. Startup items audit: everything that starts on its own, who signed it, when it appeared, and a way to turn it off
 - [ ] E3. App permissions audit: camera, microphone, screen recording, Accessibility, Full Disk Access, and more, with reset
 - [ ] E4. Metadata scrubber (in Files, beside Compress): drop files to strip location, device, and author details
+- [ ] E5. Identity card: everything any app can read about this Mac (serial number, hardware UUID, model, MAC addresses, computer names, my full name), marking which ones Sammy can change. The serial and hardware UUID can't be faked without turning off boot security, so Sammy won't
+- [ ] E6. Forget old Wi-Fi networks: the saved list is a record of places I've been; show it and forget the ones I pick
+- [ ] E7. Camera and microphone alerts: a notification when either turns on, naming the app that's using the microphone
+- [ ] E8. Listening apps: which apps accept connections from the network, and who signed them
+- [ ] E9. Lock Down button, in the menu bar and on a shortcut: lock the screen, clear the clipboard, turn off Wi-Fi and Bluetooth, eject disks, and quit the apps I pick
+- [ ] E10. FileVault key gone in standby: a sleeping Mac that goes into standby needs the password again
 
 **Then**
 - [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
