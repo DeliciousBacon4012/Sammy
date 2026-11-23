@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "compressTab <video|image|pdf>", "dumpCompress <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "compressTab <video|image|pdf>", "dumpCompress <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
@@ -168,6 +168,8 @@ enum DebugCommands {
             if parts[1] == "rate", let rate = Int(parts[2]) { compress.gifSettings.frameRate = rate }
         case ("pdfOption", 3) where parts[1] == "quality":
             compress.pdfSettings.quality = PDFSettings.Quality(rawValue: parts[2]) ?? .balanced
+        case ("replaceOriginals", 2):
+            compress.replacesOriginals = parts[1] == "on"
         case ("compressTab", 2):
             UserDefaults.standard.set(parts[1], forKey: "compress.optionsTab")
         case ("dumpCompress", 2):

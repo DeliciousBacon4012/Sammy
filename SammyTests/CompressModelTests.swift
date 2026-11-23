@@ -223,6 +223,33 @@ final class CompressModelTests: XCTestCase {
         XCTAssertTrue(CompressModel(compressor: fake, defaults: defaults).gifSettings.makesGIFs, "Kept between launches")
     }
 
+    /// With Replace Originals, the original goes to the Trash and the copy takes its name,
+    /// with the copy's extension; one that comes out no smaller leaves the original alone.
+    func testReplacesOriginals() async throws {
+        let fake = FakeCompressor()
+        fake.sizes = ["small.mov": 1_000]
+        let trashFolder = folder.appendingPathComponent("Trash")
+        try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
+        let model = CompressModel(compressor: fake, defaults: defaults) { url in
+            try FileManager.default.moveItem(at: url, to: trashFolder.appendingPathComponent(url.lastPathComponent))
+        }
+        model.replacesOriginals = true
+        XCTAssertTrue(CompressModel(compressor: fake, defaults: defaults).replacesOriginals, "Kept between launches")
+        try Data().write(to: folder.appendingPathComponent("taken.mp4"))
+        model.add([try file("trip.mov"), try file("scan.pdf"), try file("taken.mov"), try file("small.mov")])
+        model.compressAll()
+        await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
+
+        XCTAssertEqual(model.jobs[0].state, .done(output: folder.appendingPathComponent("trip.mp4"), after: 100))
+        XCTAssertEqual(model.jobs[1].state, .done(output: folder.appendingPathComponent("scan.pdf"), after: 100))
+        XCTAssertEqual(model.jobs[2].state, .done(output: folder.appendingPathComponent("taken (Compressed).mp4"), after: 100), "The name was taken")
+        XCTAssertEqual(model.jobs[3].state, .alreadySmall)
+        let trashed = try FileManager.default.contentsOfDirectory(atPath: trashFolder.path).sorted()
+        XCTAssertEqual(trashed, ["scan.pdf", "taken.mov", "trip.mov"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("small.mov").path))
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("scan.pdf")).count, 100, "The copy, not the original")
+    }
+
     /// The options are kept between launches, and each run uses the ones chosen when it starts.
     func testKeepsOptions() async throws {
         let fake = FakeCompressor()

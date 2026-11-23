@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Compress: drop videos, images, PDFs, and GIFs, pick options on the side, and Compress. Each
-/// gets a smaller copy (or a GIF, or a video) beside it; the originals stay as they are.
+/// gets a smaller copy (or a GIF, or a video) beside it, or in its place with Replace Originals.
 struct CompressView: View {
     @Bindable var model: CompressModel
     @AppStorage("compress.showsOptions") private var showsOptions = true
@@ -32,7 +32,7 @@ struct CompressView: View {
                 if case .success(let urls) = result { model.add(urls) }
             }
             .inspector(isPresented: $showsOptions) {
-                CompressOptions(video: $model.videoSettings, image: $model.imageSettings, pdf: $model.pdfSettings, gif: $model.gifSettings, tab: $optionsTab)
+                CompressOptions(video: $model.videoSettings, image: $model.imageSettings, pdf: $model.pdfSettings, gif: $model.gifSettings, replacesOriginals: $model.replacesOriginals, tab: $optionsTab)
                     .inspectorColumnWidth(min: 300, ideal: 310, max: 360)
             }
             // The options follow what's at the top of the list.
@@ -377,6 +377,7 @@ private struct CompressOptions: View {
     @Binding var image: ImageSettings
     @Binding var pdf: PDFSettings
     @Binding var gif: GIFSettings
+    @Binding var replacesOriginals: Bool
     @Binding var tab: OptionsTab
 
     var body: some View {
@@ -417,6 +418,7 @@ private struct CompressOptions: View {
             } else {
                 videoFileOptions
             }
+            originalOptions
         }
         .formStyle(.grouped)
         .animation(.response, value: gif.makesGIFs)
@@ -440,7 +442,7 @@ private struct CompressOptions: View {
         } header: {
             Text("Video")
         } footer: {
-            Text("Videos become GIFs that loop, and GIFs get smaller. A GIF is often bigger than its video, so keep them short. Saved beside the original as “Name (Compressed).gif”.")
+            Text("Videos become GIFs that loop, and GIFs get smaller. A GIF is often bigger than its video, so keep them short.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -478,7 +480,7 @@ private struct CompressOptions: View {
             } header: {
                 Text("File")
             } footer: {
-                Text("Saved beside the original as “Name (Compressed).\(video.container.pathExtension)”. Sizes and frame rates are never raised.")
+                Text("Sizes and frame rates are never raised.")
                     .foregroundStyle(.secondary)
             }
     }
@@ -514,6 +516,7 @@ private struct CompressOptions: View {
                 Text("Camera details are the make, model, lens, and serial numbers. The date taken and the colors stay.")
                     .foregroundStyle(.secondary)
             }
+            originalOptions
         }
         .formStyle(.grouped)
     }
@@ -528,6 +531,7 @@ private struct CompressOptions: View {
                 Text(pdfNote)
                     .foregroundStyle(.secondary)
             }
+            originalOptions
         }
         .formStyle(.grouped)
     }
@@ -539,7 +543,7 @@ private struct CompressOptions: View {
         case .balanced: String(localized: "for screens and everyday printing")
         case .best: String(localized: "for printing")
         }
-        return String(localized: "Pictures inside become JPEG at \(resolution) dpi, \(use). Text and drawings stay sharp and searchable. Saved beside the original as “Name (Compressed).pdf”. PDFs with a password stay as they are.")
+        return String(localized: "Pictures inside become JPEG at \(resolution) dpi, \(use). Text and drawings stay sharp and searchable. PDFs with a password stay as they are.")
     }
 
     private var formatNote: String {
@@ -550,8 +554,20 @@ private struct CompressOptions: View {
         case .png: String(localized: "PNG is lossless, so only a smaller size makes it smaller.")
         case .tiff: String(localized: "TIFF is lossless, for printing and editing, so only a smaller size makes it smaller.")
         }
-        let name = image.format.type.map { _ in String(localized: "“Name (Compressed).\(ImageMath.pathExtension(for: URL(fileURLWithPath: "Name"), format: image.format))”") }
-            ?? String(localized: "“Name (Compressed)”")
-        return note + " " + String(localized: "Saved beside the original as \(name). Sizes are never raised.")
+        return note + " " + String(localized: "Sizes are never raised.")
+    }
+
+    /// The same switch on every tab: where the copies go.
+    private var originalOptions: some View {
+        Section {
+            Toggle("Replace Originals", isOn: $replacesOriginals)
+        } header: {
+            Text("Original")
+        } footer: {
+            Text(replacesOriginals
+                ? "Each original goes to the Trash, and its copy takes its name. Files that come out no smaller stay as they are."
+                : "Each copy is saved beside its original as “Name (Compressed)”.")
+                .foregroundStyle(.secondary)
+        }
     }
 }

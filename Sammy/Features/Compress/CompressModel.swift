@@ -178,11 +178,16 @@ final class CompressModel {
     var gifSettings: GIFSettings {
         didSet { save(gifSettings, as: Self.gifKey) }
     }
+    /// Whether each finished copy takes its original's place, the original going to the Trash.
+    var replacesOriginals: Bool {
+        didSet { defaults.set(replacesOriginals, forKey: Self.replacesKey) }
+    }
 
     /// How many compress at once. Apple silicon's media engines handle two well.
     @ObservationIgnored var parallel = 2
     @ObservationIgnored private let compressor: any MediaCompressing
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let trash: @Sendable (URL) throws -> Void
     @ObservationIgnored private var tasks: [CompressJob.ID: Task<Void, Never>] = [:]
     /// Where running jobs write, so two never pick the same name.
     @ObservationIgnored private var reserved: Set<URL> = []
@@ -191,10 +196,19 @@ final class CompressModel {
     private static let imageKey = "compress.imageSettings"
     private static let pdfKey = "compress.pdfSettings"
     private static let gifKey = "compress.gifSettings"
+    private static let replacesKey = "compress.replacesOriginals"
 
-    init(compressor: any MediaCompressing = LiveMediaCompressor(), defaults: UserDefaults = .standard) {
+    nonisolated static let moveToTrash: @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+
+    init(
+        compressor: any MediaCompressing = LiveMediaCompressor(),
+        defaults: UserDefaults = .standard,
+        trash: @escaping @Sendable (URL) throws -> Void = CompressModel.moveToTrash
+    ) {
         self.compressor = compressor
         self.defaults = defaults
+        self.trash = trash
+        replacesOriginals = defaults.bool(forKey: Self.replacesKey)
         videoSettings = Self.load(VideoSettings.self, from: defaults, key: Self.videoKey) ?? VideoSettings()
         imageSettings = Self.load(ImageSettings.self, from: defaults, key: Self.imageKey) ?? ImageSettings()
         pdfSettings = Self.load(PDFSettings.self, from: defaults, key: Self.pdfKey) ?? PDFSettings()
@@ -318,7 +332,9 @@ final class CompressModel {
         let pdfSettings = pdfSettings
         let gifSettings = gifSettings
         let converts = converts(job)
+        let replaces = replacesOriginals
         let compressor = compressor
+        let trash = trash
         tasks[job.id] = Task {
             let state: CompressJob.State
             do {
@@ -341,7 +357,8 @@ final class CompressModel {
                     try? FileManager.default.removeItem(at: destination)
                     state = .alreadySmall
                 } else {
-                    state = .done(output: destination, after: after)
+                    let output = replaces ? await Self.replace(job.source, with: destination, trash: trash) : destination
+                    state = .done(output: output, after: after)
                 }
             } catch {
                 // AVFoundation reports a stop in its own words, so a canceled task decides.
@@ -354,6 +371,19 @@ final class CompressModel {
             update(job.id) { $0.state = state }
             startNext()
         }
+    }
+
+    /// Moves the original to the Trash and gives the copy its name, with the copy's own
+    /// extension. If the original can't go to the Trash, or the name is taken (a "Clip.mp4"
+    /// already beside "Clip.mov"), the copy keeps the name it has.
+    @concurrent
+    private static func replace(_ original: URL, with copy: URL, trash: @Sendable (URL) throws -> Void) async -> URL {
+        guard (try? trash(original)) != nil else { return copy }
+        let target = original.deletingPathExtension().appendingPathExtension(copy.pathExtension)
+        guard !FileManager.default.fileExists(atPath: target.path),
+              (try? FileManager.default.moveItem(at: copy, to: target)) != nil
+        else { return copy }
+        return target
     }
 
     /// Whether `job` turns into another kind of file: a video into a GIF, or a GIF into a video.
