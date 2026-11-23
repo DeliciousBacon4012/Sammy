@@ -156,7 +156,31 @@ struct CleanUpHeader: View {
     }
 }
 
-/// The bar under a Clean Up list: what's ticked, and Move to Trash, which asks first.
+/// What a floating action bar is showing, in a glass capsule like Billy's size readout.
+struct GlassSummary: View {
+    let text: String
+    var isBusy = false
+    var systemImage: String?
+
+    var body: some View {
+        HStack(spacing: Design.spacingS) {
+            if isBusy {
+                ProgressView().controlSize(.small)
+            } else if let systemImage {
+                Image(systemName: systemImage)
+            }
+            Text(text)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .glassEffect(.regular, in: .capsule)
+    }
+}
+
+/// The bar floating over a Clean Up list, on Liquid Glass: what's ticked, and Move to Trash,
+/// which asks first.
 struct CleanUpBar: View {
     let summary: String
     let isBusy: Bool
@@ -169,34 +193,30 @@ struct CleanUpBar: View {
     @State private var confirms = false
 
     var body: some View {
-        HStack(spacing: Design.spacingM) {
-            if isBusy {
-                ProgressView().controlSize(.small)
-            }
-            Text(summary)
-                .foregroundStyle(.secondary)
-                .contentTransition(.numericText())
-            Spacer()
-            Button("Move to Trash…", role: .destructive) {
-                Task {
-                    await prepare()
-                    confirms = true
+        GlassEffectContainer(spacing: Design.spacingS) {
+            HStack(spacing: Design.spacingS) {
+                GlassSummary(text: summary, isBusy: isBusy)
+                Spacer(minLength: Design.spacingS)
+                Button("Move to Trash…", role: .destructive) {
+                    Task {
+                        await prepare()
+                        confirms = true
+                    }
                 }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!canMove || isBusy)
-            .confirmationDialog(title, isPresented: $confirms) {
-                Button("Move to Trash", role: .destructive) {
-                    Task { await move() }
+                .buttonStyle(.glassProminent)
+                .tint(.red)
+                .disabled(!canMove || isBusy)
+                .confirmationDialog(title, isPresented: $confirms) {
+                    Button("Move to Trash", role: .destructive) {
+                        Task { await move() }
+                    }
+                } message: {
+                    Text(message)
                 }
-            } message: {
-                Text(message)
             }
         }
         .padding(.horizontal, Design.spacingL)
         .padding(.vertical, Design.spacingM)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
     }
 }
 

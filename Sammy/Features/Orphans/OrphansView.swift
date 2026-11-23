@@ -9,7 +9,7 @@ struct OrphansView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 if !model.groups.isEmpty {
                     CleanUpBar(
                         summary: summary,

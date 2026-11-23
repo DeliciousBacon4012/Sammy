@@ -65,7 +65,7 @@ private struct SettingsDetail: View {
             Banners(model: model)
             SettingsList(model: model)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if !model.pendingAdmin.isEmpty {
                     PendingBar(model: model)
@@ -401,34 +401,29 @@ private struct PendingBar: View {
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        HStack(spacing: Design.spacingM) {
-            Label {
-                Text(model.pendingAdmin.count == 1
-                    ? "1 change needs an administrator password."
-                    : "\(model.pendingAdmin.count) changes need an administrator password.")
-            } icon: {
-                Image(systemName: "lock")
-            }
-            Spacer()
-            Button("Discard") { model.discardPending() }
-                .disabled(model.isApplyingAdmin)
-            Button {
-                Task { await model.applyPending(undoManager: undoManager) }
-            } label: {
-                if model.isApplyingAdmin {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Text("Apply Changes…")
+        GlassEffectContainer(spacing: Design.spacingS) {
+            HStack(spacing: Design.spacingS) {
+                GlassSummary(
+                    text: model.pendingAdmin.count == 1
+                        ? String(localized: "1 change needs an administrator password.")
+                        : String(localized: "\(model.pendingAdmin.count) changes need an administrator password."),
+                    isBusy: model.isApplyingAdmin,
+                    systemImage: "lock"
+                )
+                Spacer(minLength: Design.spacingS)
+                Button("Discard") { model.discardPending() }
+                    .buttonStyle(.glass)
+                    .disabled(model.isApplyingAdmin)
+                Button("Apply Changes…") {
+                    Task { await model.applyPending(undoManager: undoManager) }
                 }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.isApplyingAdmin)
             }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
-            .disabled(model.isApplyingAdmin)
         }
         .padding(.horizontal, Design.spacingL)
-        .padding(.vertical, Design.spacingM)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .padding(.vertical, Design.spacingS)
     }
 }
 
@@ -439,20 +434,21 @@ private struct RestartBar: View {
     @State private var confirms = false
 
     var body: some View {
-        HStack(spacing: Design.spacingM) {
-            Label {
-                Text(model.restartQueue.count == 1
-                    ? "1 change waits for a restart."
-                    : "\(model.restartQueue.count) changes wait for a restart.")
-            } icon: {
-                Image(systemName: "restart.circle")
-            }
-            Spacer()
-            Button("Discard") { model.discardRestartQueue() }
-                .disabled(model.isApplyingAdmin)
-            Button("Restart and Apply…") { confirms = true }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.isApplyingAdmin)
+        GlassEffectContainer(spacing: Design.spacingS) {
+            HStack(spacing: Design.spacingS) {
+                GlassSummary(
+                    text: model.restartQueue.count == 1
+                        ? String(localized: "1 change waits for a restart.")
+                        : String(localized: "\(model.restartQueue.count) changes wait for a restart."),
+                    systemImage: "restart.circle"
+                )
+                Spacer(minLength: Design.spacingS)
+                Button("Discard") { model.discardRestartQueue() }
+                    .buttonStyle(.glass)
+                    .disabled(model.isApplyingAdmin)
+                Button("Restart and Apply…") { confirms = true }
+                    .buttonStyle(.glassProminent)
+                    .disabled(model.isApplyingAdmin)
                 .confirmationDialog("Restart your Mac now?", isPresented: $confirms) {
                     Button("Restart and Apply") {
                         Task { await model.restartAndApply(undoManager: undoManager) }
@@ -460,11 +456,10 @@ private struct RestartBar: View {
                 } message: {
                     Text("Sammy changes \(titles), then restarts the Mac so everything starts fresh with them. Save your work in other apps first.")
                 }
+            }
         }
         .padding(.horizontal, Design.spacingL)
-        .padding(.vertical, Design.spacingM)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .padding(.vertical, Design.spacingS)
     }
 
     private var titles: String {

@@ -89,12 +89,7 @@ struct NetworkIdentityView: View {
                 }
                 if !model.interfaces.isEmpty {
                     Section {
-                        Picker("New Addresses", selection: $model.style) {
-                            ForEach(AddressStyle.allCases) { style in
-                                Text(style.title).tag(style)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                        LabeledSegmentedPicker("New Addresses", selection: $model.style, options: AddressStyle.allCases, name: \.title) { Text($0.title) }
                     } footer: {
                         Text(styleNote)
                             .foregroundStyle(.secondary)
@@ -289,21 +284,6 @@ private struct InterfaceSection: View {
         case .sammy, .other: true
         case .hardware, .hidden, .privateWiFi: false
         }
-    }
-}
-
-/// A word in a soft capsule.
-private struct Badge: View {
-    let title: String
-    let color: Color
-
-    var body: some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.14), in: .capsule)
     }
 }
 

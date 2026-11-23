@@ -88,6 +88,10 @@ Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`
 
 Compress's video encoder is `VideoCompressor` (Services), a nonisolated `@concurrent` function that takes a source, a destination that mustn't exist, `VideoSettings` (Models/VideoSettings, with the size, frame rate, and bit rate math in `VideoMath`), and a progress callback. It uses `AVAssetReader.outputProvider(for:)` and `AVAssetWriter.inputReceiver(for:)`, which add the outputs and inputs themselves: calling `add` as well throws. Video and sound are copied side by side with `async let`, since the writer interleaves them.
 
+## Glass
+
+Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEffectContainer` holding a `GlassSummary` capsule (Features/Apps/CleanUpRows) and `.glass` or `.glassProminent` buttons, placed with `.safeAreaBar(edge: .bottom)` so content scrolls under it with the system's edge effect. Buttons that come and go in the bar morph with `glassEffectID`. Choices of a few words use `LabeledSegmentedPicker` (Support), the native segmented picker, with no glass added on top; longer lists stay menus. `Badge` (Support) is the shared status capsule.
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.
