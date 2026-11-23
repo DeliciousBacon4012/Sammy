@@ -10,12 +10,13 @@ struct SettingsWindow: View {
     let plugins: PluginsModel
     let packages: PackagesModel
     let network: NetworkIdentityModel
+    let compress: CompressModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -25,6 +26,7 @@ struct SettingsWindow: View {
             case .plugins: PluginsView(model: plugins)
             case .packages: PackagesView(model: packages)
             case .network: NetworkIdentityView(model: network)
+            case .compress: CompressView(model: compress)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -125,9 +127,11 @@ private struct Sidebar: View {
     let developer: DeveloperFilesModel
     let plugins: PluginsModel
     let packages: PackagesModel
+    let compress: CompressModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     @AppStorage("sidebar.privacyOpen") private var privacyOpen = true
+    @AppStorage("sidebar.filesOpen") private var filesOpen = true
     /// The groups showing their categories, by raw value. They start closed, so the tools fit below.
     @AppStorage("sidebar.openGroups") private var openGroups = ""
 
@@ -177,6 +181,17 @@ private struct Sidebar: View {
             Section("Privacy", isExpanded: $privacyOpen) {
                 Label("Network Identity", systemImage: "network.badge.shield.half.filled")
                     .tag(SettingsModel.SidebarItem.network)
+            }
+            Section("Files", isExpanded: $filesOpen) {
+                Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")
+                    .badge(compress.jobs.count)
+                    .tag(SettingsModel.SidebarItem.compress)
+                    // Dropping videos here adds them to Compress.
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard compress.add(urls) > 0 else { return false }
+                        model.selection = .compress
+                        return true
+                    }
             }
         }
         // Choosing a category opens its group, so the selection is never hidden.

@@ -9,7 +9,8 @@ import SwiftUI
 /// "removeDeveloper", "dumpDeveloper <path>", "removePlugins" (ticks every plug-in first), "dumpPlugins <path>",
 /// "removePackages" (ticks every row first), "dumpPackages <path>", "randomizeAddress <device>", "restoreAddress <device>",
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
-/// "genericName [name]", "restoreName",
+/// "genericName [name]", "restoreName", "addVideo <path>", "compressAll", "stopCompress", "clearCompressed",
+/// "videoOption <codec|quality|size|rate|audio|type> <value>", "dumpCompress <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
@@ -18,17 +19,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, compress: CompressModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, compress: compress) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, compress: CompressModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -68,6 +69,8 @@ enum DebugCommands {
                 model.selection = .packages
             } else if parts[1] == "network" {
                 model.selection = .network
+            } else if parts[1] == "compress" {
+                model.selection = .compress
             } else if let group = CategoryGroup(rawValue: parts[1]) {
                 model.selection = .group(group)
             } else if let category = Category(rawValue: parts[1]) {
@@ -128,6 +131,30 @@ enum DebugCommands {
         case ("genericName", _):
             if !network.hasRead { await network.read() }
             await network.names.useGeneric(parts.count > 1 ? parts.dropFirst().joined(separator: " ") : network.names.genericName())
+        case ("addVideo", _) where parts.count > 1:
+            compress.add([URL(fileURLWithPath: parts.dropFirst().joined(separator: " "))])
+        case ("compressAll", 1):
+            compress.compressAll()
+        case ("stopCompress", 1):
+            compress.cancelAll()
+        case ("clearCompressed", 1):
+            compress.clearFinished()
+        case ("videoOption", 3):
+            let value = parts[2]
+            switch parts[1] {
+            case "codec": compress.settings.codec = VideoSettings.Codec(rawValue: value) ?? .hevc
+            case "quality": compress.settings.quality = VideoSettings.Quality(rawValue: value) ?? .balanced
+            case "size": compress.settings.maxShortSide = Int(value)
+            case "rate": compress.settings.maxFrameRate = Int(value)
+            case "audio": compress.settings.removesAudio = value == "off"
+            case "type": compress.settings.container = VideoSettings.Container(rawValue: value) ?? .mp4
+            default: break
+            }
+        case ("dumpCompress", 2):
+            let lines = compress.jobs.map { job in
+                "\(job.source.lastPathComponent) before=\(job.before) estimate=\(compress.estimate(for: job).map(String.init) ?? "?") details=\(job.details.map { "\(Int($0.size.width))x\(Int($0.size.height)) \($0.duration)s \($0.frameRate)fps thumb=\($0.thumbnail != nil)" } ?? "none") state=\(job.state)"
+            } + ["settings: \(compress.settings)"]
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("restoreName", 1):
             await network.names.restore()
         case ("addressStyle", 2):
