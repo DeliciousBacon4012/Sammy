@@ -88,6 +88,8 @@ Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`
 
 Compress's video encoder is `VideoCompressor` (Services), a nonisolated `@concurrent` function that takes a source, a destination that mustn't exist, `VideoSettings` (Models/VideoSettings, with the size, frame rate, and bit rate math in `VideoMath`), and a progress callback. It uses `AVAssetReader.outputProvider(for:)` and `AVAssetWriter.inputReceiver(for:)`, which add the outputs and inputs themselves: calling `add` as well throws. Video and sound are copied side by side with `async let`, since the writer interleaves them.
 
+`ImageCompressor` (Services) does the same for pictures with `CGImageDestinationAddImageFromSource`, which scales (`kCGImageDestinationImageMaxPixelSize`, gain map included) and removes any property given as null, nested ones too. `ImageSettings` and `ImageMath` (Models/ImageSettings) pick the format and the copy's extension.
+
 `CompressModel` (Features/Compress) keeps the list of `CompressJob`s and the options, runs `parallel` jobs at once through a `VideoCompressing` (a fake in tests), and reserves each destination so two jobs never pick the same name. `VideoDetails.load` reads a row's size, length, frame rate, and thumbnail off the main thread. `CompressView` shows the list, the options in an inspector, and the bar.
 
 ## Glass
