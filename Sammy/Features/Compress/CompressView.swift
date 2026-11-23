@@ -2,11 +2,12 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Compress: drop videos, pick options on the side, and Compress. Each gets a smaller copy
-/// beside it; the originals stay as they are.
+/// Compress: drop videos and images, pick options on the side, and Compress. Each gets a
+/// smaller copy beside it; the originals stay as they are.
 struct CompressView: View {
     @Bindable var model: CompressModel
     @AppStorage("compress.showsOptions") private var showsOptions = true
+    @AppStorage("compress.optionsTab") private var optionsTab = OptionsTab.video
     @State private var importing = false
     @State private var isTargeted = false
     @Namespace private var glass
@@ -27,22 +28,26 @@ struct CompressView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.movie], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { model.add(urls) }
             }
             .inspector(isPresented: $showsOptions) {
-                CompressOptions(settings: $model.settings)
+                CompressOptions(video: $model.videoSettings, image: $model.imageSettings, tab: $optionsTab)
                     .inspectorColumnWidth(min: 300, ideal: 310, max: 360)
+            }
+            // The options follow what's at the top of the list.
+            .onChange(of: model.jobs.first?.kind) { _, kind in
+                if let kind { optionsTab = kind == .video ? .video : .image }
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button {
                         importing = true
                     } label: {
-                        Label("Add Videos…", systemImage: "plus")
+                        Label("Add Files…", systemImage: "plus")
                     }
                     .keyboardShortcut("o")
-                    .help("Add videos to compress (⌘O)")
+                    .help("Add videos or images to compress (⌘O)")
                     Button {
                         showsOptions.toggle()
                     } label: {
@@ -58,11 +63,11 @@ struct CompressView: View {
     private var content: some View {
         if model.jobs.isEmpty {
             ContentUnavailableView {
-                Label("Drop Videos Here", systemImage: "film.stack")
+                Label("Drop Videos and Images Here", systemImage: "photo.stack")
             } description: {
-                Text("Sammy makes a smaller copy beside each one on your Mac's own video encoder. The originals stay as they are.")
+                Text("Sammy makes a smaller copy beside each one with your Mac's own encoders. The originals stay as they are.")
             } actions: {
-                Button("Add Videos…") { importing = true }
+                Button("Add Files…") { importing = true }
             }
         } else {
             List {
@@ -75,7 +80,27 @@ struct CompressView: View {
     }
 
     private var subtitle: String {
-        model.jobs.count == 1 ? String(localized: "1 video") : String(localized: "\(model.jobs.count) videos")
+        Self.count(model.jobs)
+    }
+
+    /// "2 videos", "1 image", or "2 videos and 1 image".
+    static func count(_ jobs: [CompressJob]) -> String {
+        let videos = jobs.count { $0.kind == .video }
+        let images = jobs.count - videos
+        let videoText = videos == 1 ? String(localized: "1 video") : String(localized: "\(videos) videos")
+        let imageText = images == 1 ? String(localized: "1 image") : String(localized: "\(images) images")
+        if images == 0 { return videoText }
+        if videos == 0 { return imageText }
+        return String(localized: "\(videoText) and \(imageText)")
+    }
+
+    /// "Compress", or "Compress 3 Videos", "3 Images", or "3 Files".
+    private var compressTitle: String {
+        let ready = model.jobs.filter { $0.state == .ready }
+        guard ready.count > 1 else { return String(localized: "Compress") }
+        if ready.allSatisfy({ $0.kind == .video }) { return String(localized: "Compress \(ready.count) Videos") }
+        if ready.allSatisfy({ $0.kind == .image }) { return String(localized: "Compress \(ready.count) Images") }
+        return String(localized: "Compress \(ready.count) Files")
     }
 
     /// Floats over the list on Liquid Glass, like Billy's status bar. Each action grows out of
@@ -97,7 +122,7 @@ struct CompressView: View {
                         .glassEffectID("stop", in: glass)
                 }
                 if model.readyCount > 0 {
-                    Button(model.readyCount > 1 ? "Compress \(model.readyCount) Videos" : "Compress") { model.compressAll() }
+                    Button(compressTitle) { model.compressAll() }
                         .buttonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                         .glassEffectID("compress", in: glass)
@@ -112,9 +137,9 @@ struct CompressView: View {
     }
 
     private var summary: String {
-        let compressing = model.jobs.count { $0.state.isCompressing || $0.state == .waiting }
-        if compressing > 0 {
-            return compressing == 1 ? String(localized: "Compressing 1 video…") : String(localized: "Compressing \(compressing) videos…")
+        let compressing = model.jobs.filter { $0.state.isCompressing || $0.state == .waiting }
+        if !compressing.isEmpty {
+            return String(localized: "Compressing \(Self.count(compressing))…")
         }
         let saved = model.saved
         if saved.before > 0 {
@@ -132,7 +157,7 @@ struct CompressView: View {
     }
 }
 
-/// One video: its picture, what it is, and how it's going.
+/// One video or image: its picture, what it is, and how it's going.
 private struct JobRow: View {
     let model: CompressModel
     let job: CompressJob
@@ -173,7 +198,7 @@ private struct JobRow: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
             } else {
-                Image(systemName: "film")
+                Image(systemName: job.kind == .video ? "film" : "photo")
                     .foregroundStyle(.secondary)
             }
         }
@@ -185,7 +210,9 @@ private struct JobRow: View {
         var parts: [String] = []
         if let details = job.details {
             parts.append("\(Int(details.size.width)) × \(Int(details.size.height))")
-            parts.append(Duration.seconds(details.duration).formatted(.time(pattern: details.duration >= 3600 ? .hourMinuteSecond : .minuteSecond)))
+            if let duration = details.duration {
+                parts.append(Duration.seconds(duration).formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond)))
+            }
         }
         parts.append(job.before.formatted(.byteCount(style: .file)))
         return parts.joined(separator: " · ")
@@ -206,6 +233,12 @@ private struct JobRow: View {
         case .waiting:
             HStack(spacing: Design.spacingS) {
                 Text("Waiting").foregroundStyle(.secondary)
+                stopButton
+            }
+        case .compressing where job.kind == .image:
+            // Pictures take a moment, too quick for a bar.
+            HStack(spacing: Design.spacingS) {
+                ProgressView().controlSize(.small)
                 stopButton
             }
         case .compressing(let progress):
@@ -265,22 +298,48 @@ private struct JobRow: View {
     }
 }
 
-/// The choices for every video compressed next.
+/// Which options the inspector shows.
+enum OptionsTab: String {
+    case video
+    case image
+}
+
+/// The choices for every file compressed next, videos and images on their own tabs.
 private struct CompressOptions: View {
-    @Binding var settings: VideoSettings
+    @Binding var video: VideoSettings
+    @Binding var image: ImageSettings
+    @Binding var tab: OptionsTab
 
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("Options For", selection: $tab) {
+                Text("Videos").tag(OptionsTab.video)
+                Text("Images").tag(OptionsTab.image)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, Design.spacingM)
+            switch tab {
+            case .video: videoOptions
+            case .image: imageOptions
+            }
+        }
+        .animation(.response, value: tab)
+    }
+
+    private var videoOptions: some View {
         Form {
             Section {
-                LabeledSegmentedPicker("Format", selection: $settings.codec, options: VideoSettings.Codec.allCases, name: \.title) { Text($0.title) }
-                LabeledSegmentedPicker("Quality", selection: $settings.quality, options: VideoSettings.Quality.allCases, name: \.title, stacked: true) { Text($0.title) }
-                Picker("Size", selection: $settings.maxShortSide) {
+                LabeledSegmentedPicker("Format", selection: $video.codec, options: VideoSettings.Codec.allCases, name: \.title) { Text($0.title) }
+                LabeledSegmentedPicker("Quality", selection: $video.quality, options: VideoSettings.Quality.allCases, name: \.title, stacked: true) { Text($0.title) }
+                Picker("Size", selection: $video.maxShortSide) {
                     Text("Original").tag(Int?.none)
                     ForEach(VideoSettings.shortSides, id: \.self) { side in
-                        Text(sizeTitle(side)).tag(Int?.some(side))
+                        Text(side == 2160 ? "4K" : "\(side)p").tag(Int?.some(side))
                     }
                 }
-                Picker("Frame Rate", selection: $settings.maxFrameRate) {
+                Picker("Frame Rate", selection: $video.maxFrameRate) {
                     Text("Original").tag(Int?.none)
                     ForEach(VideoSettings.frameRates, id: \.self) { rate in
                         Text("\(rate) fps").tag(Int?.some(rate))
@@ -289,27 +348,71 @@ private struct CompressOptions: View {
             } header: {
                 Text("Video")
             } footer: {
-                Text(settings.codec == .hevc
+                Text(video.codec == .hevc
                     ? "HEVC makes the smallest files, and keeps HDR. It plays on Apple devices and most others made since 2017."
                     : "H.264 plays everywhere, in files about half again as big. HDR becomes standard range.")
                     .foregroundStyle(.secondary)
             }
             Section("Audio") {
-                Toggle("Include Audio", isOn: Binding(get: { !settings.removesAudio }, set: { settings.removesAudio = !$0 }))
+                Toggle("Include Audio", isOn: Binding(get: { !video.removesAudio }, set: { video.removesAudio = !$0 }))
             }
             Section {
-                LabeledSegmentedPicker("File Type", selection: $settings.container, options: VideoSettings.Container.allCases, name: \.title) { Text($0.title) }
+                LabeledSegmentedPicker("File Type", selection: $video.container, options: VideoSettings.Container.allCases, name: \.title) { Text($0.title) }
             } header: {
                 Text("File")
             } footer: {
-                Text("Saved beside the original as “Name (Compressed).\(settings.container.pathExtension)”. Sizes and frame rates are never raised.")
+                Text("Saved beside the original as “Name (Compressed).\(video.container.pathExtension)”. Sizes and frame rates are never raised.")
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
     }
 
-    private func sizeTitle(_ side: Int) -> String {
-        side == 2160 ? "4K" : "\(side)p"
+    private var imageOptions: some View {
+        Form {
+            Section {
+                Picker("Format", selection: $image.format) {
+                    ForEach(ImageSettings.Format.allCases) { format in
+                        Text(format.title).tag(format)
+                    }
+                }
+                LabeledSegmentedPicker("Quality", selection: $image.quality, options: ImageSettings.Quality.allCases, name: \.title, stacked: true) { Text($0.title) }
+                    .disabled(image.format == .png || image.format == .tiff)
+                Picker("Largest Side", selection: $image.maxLongSide) {
+                    Text("Original").tag(Int?.none)
+                    ForEach(ImageSettings.longSides, id: \.self) { side in
+                        Text("\(side, format: .number.grouping(.never)) px").tag(Int?.some(side))
+                    }
+                }
+            } header: {
+                Text("Image")
+            } footer: {
+                Text(formatNote)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Remove Location", isOn: $image.removesLocation)
+                Toggle("Remove Camera Details", isOn: $image.removesCameraDetails)
+            } header: {
+                Text("Privacy")
+            } footer: {
+                Text("Camera details are the make, model, lens, and serial numbers. The date taken and the colors stay.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var formatNote: String {
+        let note = switch image.format {
+        case .original: String(localized: "Each image keeps its format. Ones macOS can't write, like WebP, become JPEG.")
+        case .heic: String(localized: "HEIC makes the smallest files, and keeps HDR. It opens on Apple devices and most others made since 2017.")
+        case .jpeg: String(localized: "JPEG opens everywhere. See-through parts turn white.")
+        case .png: String(localized: "PNG is lossless, so only a smaller size makes it smaller.")
+        case .tiff: String(localized: "TIFF is lossless, for printing and editing, so only a smaller size makes it smaller.")
+        }
+        let name = image.format.type.map { _ in String(localized: "“Name (Compressed).\(ImageMath.pathExtension(for: URL(fileURLWithPath: "Name"), format: image.format))”") }
+            ?? String(localized: "“Name (Compressed)”")
+        return note + " " + String(localized: "Saved beside the original as \(name). Sizes are never raised.")
     }
 }

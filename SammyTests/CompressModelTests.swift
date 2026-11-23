@@ -1,16 +1,18 @@
 import XCTest
 @testable import Sammy
 
-/// Stands in for the encoder: waits a moment, then writes a file of the size a test wants.
-private final class FakeVideoCompressor: VideoCompressing, @unchecked Sendable {
+/// Stands in for the encoders: waits a moment, then writes a file of the size a test wants.
+private final class FakeCompressor: MediaCompressing, @unchecked Sendable {
     private let lock = NSLock()
     private var _calls: [(source: URL, destination: URL, settings: VideoSettings)] = []
+    private var _imageCalls: [(source: URL, destination: URL, settings: ImageSettings)] = []
     /// Bytes each result gets, by source file name; 100 otherwise.
     var sizes: [String: Int] = [:]
     var failing: Set<String> = []
     var delay = Duration.milliseconds(100)
 
     var calls: [(source: URL, destination: URL, settings: VideoSettings)] { lock.withLock { _calls } }
+    var imageCalls: [(source: URL, destination: URL, settings: ImageSettings)] { lock.withLock { _imageCalls } }
 
     func compress(_ source: URL, to destination: URL, settings: VideoSettings, progress: @escaping @Sendable (Double) -> Void) async throws {
         lock.withLock { _calls.append((source, destination, settings)) }
@@ -19,6 +21,12 @@ private final class FakeVideoCompressor: VideoCompressing, @unchecked Sendable {
         if failing.contains(source.lastPathComponent) { throw VideoCompressor.Failure.unreadable }
         try Data(count: sizes[source.lastPathComponent] ?? 100).write(to: destination)
         progress(1)
+    }
+
+    func compress(_ source: URL, to destination: URL, settings: ImageSettings) async throws {
+        lock.withLock { _imageCalls.append((source, destination, settings)) }
+        try await Task.sleep(for: delay)
+        try Data(count: sizes[source.lastPathComponent] ?? 100).write(to: destination)
     }
 }
 
@@ -56,7 +64,7 @@ final class CompressModelTests: XCTestCase {
     }
 
     func testAddsVideosOnce() throws {
-        let model = CompressModel(compressor: FakeVideoCompressor(), defaults: defaults)
+        let model = CompressModel(compressor: FakeCompressor(), defaults: defaults)
         let movie = try file("trip.mov")
         XCTAssertEqual(model.add([movie, try file("notes.txt"), folder, movie, try file("clip.MP4")]), 2)
         XCTAssertEqual(model.jobs.map(\.source.lastPathComponent), ["trip.mov", "clip.MP4"])
@@ -67,7 +75,7 @@ final class CompressModelTests: XCTestCase {
 
     /// Two at a time, each saved beside its original under a name that's free; the bar adds them up.
     func testCompressesTwoAtATime() async throws {
-        let fake = FakeVideoCompressor()
+        let fake = FakeCompressor()
         let model = CompressModel(compressor: fake, defaults: defaults)
         try Data().write(to: folder.appendingPathComponent("a (Compressed).mp4"))
         model.add([try file("a.mov"), try file("b.mov"), try file("c.mov")])
@@ -87,7 +95,7 @@ final class CompressModelTests: XCTestCase {
 
     /// A copy no smaller is thrown away; a failure says why and can be tried again.
     func testAlreadySmallAndFailures() async throws {
-        let fake = FakeVideoCompressor()
+        let fake = FakeCompressor()
         fake.sizes = ["small.mov": 1_000]
         fake.failing = ["broken.mov"]
         let model = CompressModel(compressor: fake, defaults: defaults)
@@ -109,7 +117,7 @@ final class CompressModelTests: XCTestCase {
 
     /// Stopping one that's compressing or waiting; the next one starts in its place.
     func testStops() async throws {
-        let fake = FakeVideoCompressor()
+        let fake = FakeCompressor()
         fake.delay = .seconds(5)
         let model = CompressModel(compressor: fake, defaults: defaults)
         model.parallel = 1
@@ -125,14 +133,41 @@ final class CompressModelTests: XCTestCase {
         XCTAssertEqual(model.jobs.map(\.state), [.canceled, .canceled, .canceled])
     }
 
+    /// Pictures macOS can read join the list (not GIFs or SVGs); each keeps its format unless
+    /// asked, under a name that keeps the original's extension as typed.
+    func testImages() async throws {
+        let fake = FakeCompressor()
+        let model = CompressModel(compressor: fake, defaults: defaults)
+        XCTAssertEqual(model.add([try file("IMG_0001.JPG"), try file("shot.png"), try file("party.gif"), try file("logo.svg"), try file("clip.mov")]), 3)
+        XCTAssertEqual(model.jobs.map(\.kind), [.image, .image, .video])
+        XCTAssertNil(model.estimate(for: model.jobs[0]))
+        XCTAssertEqual(CompressView.count(model.jobs), "1 video and 2 images")
+
+        model.compressAll()
+        await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
+        XCTAssertEqual(fake.imageCalls.map(\.destination.lastPathComponent).sorted(), ["IMG_0001 (Compressed).JPG", "shot (Compressed).png"])
+        XCTAssertEqual(fake.calls.map(\.destination.lastPathComponent), ["clip (Compressed).mp4"])
+
+        model.clearFinished()
+        model.imageSettings.format = .heic
+        model.imageSettings.maxLongSide = 1920
+        model.add([try file("shot 2.png")])
+        model.compressAll()
+        await waitUntil { model.jobs.allSatisfy(\.state.isFinished) }
+        let last = try XCTUnwrap(fake.imageCalls.last)
+        XCTAssertEqual(last.destination.lastPathComponent, "shot 2 (Compressed).heic")
+        XCTAssertEqual(last.settings.maxLongSide, 1920)
+        XCTAssertEqual(CompressModel(compressor: fake, defaults: defaults).imageSettings, model.imageSettings, "Kept between launches")
+    }
+
     /// The options are kept between launches, and each run uses the ones chosen when it starts.
     func testKeepsOptions() async throws {
-        let fake = FakeVideoCompressor()
+        let fake = FakeCompressor()
         let model = CompressModel(compressor: fake, defaults: defaults)
-        model.settings.codec = .h264
-        model.settings.container = .mov
-        model.settings.maxShortSide = 720
-        XCTAssertEqual(CompressModel(compressor: fake, defaults: defaults).settings, model.settings)
+        model.videoSettings.codec = .h264
+        model.videoSettings.container = .mov
+        model.videoSettings.maxShortSide = 720
+        XCTAssertEqual(CompressModel(compressor: fake, defaults: defaults).videoSettings, model.videoSettings)
 
         model.add([try file("a.mp4")])
         model.compressAll()

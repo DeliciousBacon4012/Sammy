@@ -90,7 +90,7 @@ Compress's video encoder is `VideoCompressor` (Services), a nonisolated `@concur
 
 `ImageCompressor` (Services) does the same for pictures with `CGImageDestinationAddImageFromSource`, which scales (`kCGImageDestinationImageMaxPixelSize`, gain map included) and removes any property given as null, nested ones too. `ImageSettings` and `ImageMath` (Models/ImageSettings) pick the format and the copy's extension.
 
-`CompressModel` (Features/Compress) keeps the list of `CompressJob`s and the options, runs `parallel` jobs at once through a `VideoCompressing` (a fake in tests), and reserves each destination so two jobs never pick the same name. `VideoDetails.load` reads a row's size, length, frame rate, and thumbnail off the main thread. `CompressView` shows the list, the options in an inspector, and the bar.
+`CompressModel` (Features/Compress) keeps the list of `CompressJob`s (each a video or an image, by `CompressModel.kind(of:)`) and both kinds of options, runs `parallel` jobs at once through a `MediaCompressing` (a fake in tests), and reserves each destination so two jobs never pick the same name. `MediaDetails.loadVideo` and `.loadImage` read a row's size, length, and thumbnail off the main thread. `CompressView` shows the list, the options in an inspector, and the bar.
 
 ## Glass
 
