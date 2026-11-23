@@ -62,6 +62,14 @@ struct SammyApp: App {
         Log.apply.info("Dry run: moved an original to \(folder.path, privacy: .public) instead of the Trash")
     }
 
+    /// SwiftUI puts the icon up over its next few passes, so this looks for it a few times.
+    private func watchMenuBarIconForDrops() async {
+        for _ in 0..<10 {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !showsMenuBarIcon || appDelegate.watchMenuBarIconForDrops() { return }
+        }
+    }
+
     /// The status item reports its visibility back on every update. Writing only real changes
     /// keeps that from feeding another update, which otherwise never stops.
     private var menuBarIconShown: Binding<Bool> {
@@ -79,6 +87,10 @@ struct SammyApp: App {
                 .task {
                     appDelegate.settings = model
                     appDelegate.compress = compress
+                    await watchMenuBarIconForDrops()
+                }
+                .onChange(of: showsMenuBarIcon) {
+                    Task { await watchMenuBarIconForDrops() }
                 }
                 #if DEBUG
                 .task {

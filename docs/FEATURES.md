@@ -32,7 +32,7 @@
 - [~] F1. Videos: HEVC or H.264 on the Mac's hardware encoder; quality as a segmented choice (Smaller, Balanced, Best), resolution, frame rate, remove audio, MP4 or MOV; before and after sizes, progress, and a queue that runs a few at a time
 - [~] F2. Images: HEIC, JPEG, PNG, WebP where macOS can write it, and TIFF; quality, maximum size, and dropping location and camera details
 - [~] F3. PDFs (smaller images inside) and GIFs (GIF to video, video to GIF)
-- [ ] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
+- [~] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
 
 **E. Privacy tools**
 - [ ] E1. Wipe traces: the download log, recent items, Finder recents, and the clipboard, now or on a schedule

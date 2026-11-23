@@ -14,7 +14,7 @@ import SwiftUI
 /// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "compressTab <video|image|pdf>", "dumpCompress <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
-/// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn),
+/// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
 /// "menuBarIcon <on|off>" (as the Settings switch does), or "closeMain".
 /// It does nothing unless the copy runs with
 /// `-SammyDryRun 1`, so a script can never change the Mac.
@@ -218,7 +218,12 @@ enum DebugCommands {
                 let kind = image === MenuBarIcon.alert ? "alert" : image === MenuBarIcon.plain ? "plain" : "other"
                 return "button: \(kind) template=\(image?.isTemplate ?? false) appearance=\(button.effectiveAppearance.name.rawValue) size=\(image?.size ?? .zero)"
             }
-            try? notes.joined(separator: "\n").write(toFile: parts[1] + ".txt", atomically: true, encoding: .utf8)
+            // Who takes drops on the icon: MenuBarDrop when they go to Compress.
+            let drops = windows.map { window in
+                let hasButton = window.contentView.map(all)?.contains { $0 is NSButton } ?? false
+                return "window: \(type(of: window)) visible=\(window.isVisible) button=\(hasButton) delegate=\(window.delegate.map { String(describing: type(of: $0)) } ?? "none")"
+            }
+            try? (notes + drops).joined(separator: "\n").write(toFile: parts[1] + ".txt", atomically: true, encoding: .utf8)
             // The badged icon as the light and dark menu bars draw it, eight times larger.
             let scale: CGFloat = 8, side = 18 * scale
             guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(side * 2), pixelsHigh: Int(side), bitsPerSample: 8,

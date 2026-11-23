@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         didSet { if compress != nil, !pendingFiles.isEmpty { openForCompress([]) } }
     }
     private var pendingFiles: [URL] = []
+    private lazy var menuBarDrop = MenuBarDrop { [weak self] in self?.openForCompress($0) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
@@ -26,6 +27,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     @objc func compressFiles(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         openForCompress(urls)
+    }
+
+    /// Lets files dropped on the menu bar icon go to Compress, once the icon is showing.
+    /// Returns whether it does now.
+    func watchMenuBarIconForDrops() -> Bool {
+        menuBarDrop.attach()
+        return menuBarDrop.isAttached
     }
 
     /// Adds `urls` to Compress and shows it, or keeps them until the window is up.
