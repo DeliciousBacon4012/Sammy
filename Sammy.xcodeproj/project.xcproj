@@ -23,6 +23,7 @@
     },
     { "path": "Config/Signing.xcconfig" },
     { "path": "Config/Sammy.entitlements" },
+    { "path": "Config/Info.plist" },
   ],
   "targets": [
     {
@@ -44,6 +45,7 @@
         "ENABLE_HARDENED_RUNTIME": "YES",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "Config/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "Sammy",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",
         "INFOPLIST_KEY_NSAppleEventsUsageDescription": "Sammy asks macOS to restart when you choose Restart and Apply.",

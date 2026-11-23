@@ -67,7 +67,10 @@ struct SammyApp: App {
             SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, compress: compress)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
-                .task { appDelegate.settings = model }
+                .task {
+                    appDelegate.settings = model
+                    appDelegate.compress = compress
+                }
                 #if DEBUG
                 .task {
                     DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, compress: compress)

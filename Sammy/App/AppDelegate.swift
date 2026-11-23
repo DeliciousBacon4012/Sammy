@@ -4,9 +4,40 @@ import UserNotifications
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     /// Set once the main window appears, so a notification can open Orphaned Files.
     weak var settings: SettingsModel?
+    /// Set once the main window appears. Files that arrive before that wait in `pendingFiles`.
+    weak var compress: CompressModel? {
+        didSet { if compress != nil, !pendingFiles.isEmpty { openForCompress([]) } }
+    }
+    private var pendingFiles: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        // Finder's "Compress with Sammy" calls `compressFiles(_:userData:error:)`.
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
+    }
+
+    /// Files dropped on the Dock icon or opened with Sammy go to Compress.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        openForCompress(urls)
+    }
+
+    /// The "Compress with Sammy" service, from Finder's Services menu.
+    @objc func compressFiles(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        openForCompress(urls)
+    }
+
+    /// Adds `urls` to Compress and shows it, or keeps them until the window is up.
+    private func openForCompress(_ urls: [URL]) {
+        guard let compress, let settings else {
+            pendingFiles += urls
+            return
+        }
+        compress.add(pendingFiles + urls)
+        pendingFiles = []
+        settings.selection = .compress
+        showMainWindow()
     }
 
     /// With the menu bar icon showing, closing the window leaves Sammy running there.
@@ -26,6 +57,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func showOrphans() {
         settings?.selection = .orphans
+        showMainWindow()
+    }
+
+    private func showMainWindow() {
         NSApp.activate()
         if let main = NSApp.windows.first(where: { $0.title == "Sammy" && $0.styleMask.contains(.titled) }) {
             main.makeKeyAndOrderFront(nil)

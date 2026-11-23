@@ -94,6 +94,8 @@ Compress's video encoder is `VideoCompressor` (Services), a nonisolated `@concur
 
 `GIFConverter` (Services) turns GIFs into videos, videos into GIFs, and GIFs into smaller GIFs, picked by the source's and the destination's extensions: ImageIO reads and writes GIFs, `AVAssetImageGenerator` takes a video's frames, and `AVAssetWriter` with a pixel buffer adaptor writes video. `GIFSettings` and `GIFMath` (Models/GIFSettings) hold the options and the timing: which frames to keep at a frame rate, and delays rounded to the hundredths a GIF stores. Making GIFs is a choice of the video Format, so the Format picker sets both `VideoSettings.codec` and `GIFSettings.makesGIFs`; `CompressModel.converts(_:)` says which jobs change format, and those skip the Already Small rule.
 
+Files come in through `AppDelegate`: `application(_:open:)` for the Dock icon and Open With, and `compressFiles(_:userData:error:)` as the services provider for "Compress with Sammy". Both are declared in `Config/Info.plist`, which Xcode merges into the generated Info.plist (`CFBundleDocumentTypes` with an Alternate rank, and `NSServices`). Files that arrive before the window sets `appDelegate.compress` wait in `pendingFiles`.
+
 `CompressModel` (Features/Compress) keeps the list of `CompressJob`s (each a video, image, PDF, or GIF, by `CompressModel.kind(of:)`) and both kinds of options, runs `parallel` jobs at once through a `MediaCompressing` (one `compress` per kind of settings; a fake in tests), and reserves each destination so two jobs never pick the same name. `MediaDetails.loadVideo`, `.loadImage`, `.loadPDF`, and `.loadGIF` read a row's size, length, and thumbnail off the main thread. `CompressView` shows the list, the options in an inspector, and the bar.
 
 ## Glass
