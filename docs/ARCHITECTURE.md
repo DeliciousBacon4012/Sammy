@@ -123,7 +123,7 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `PermissionsReader` (Services) reads `Permission`s and `PermissionGrant`s (Models/Permission) from both TCC databases through SQLite3, read-only; `PermissionReset` runs `tccutil`. `PermissionsModel` (Features/Permissions) finds each app by bundle ID off the main thread for names and icons; `PermissionsView` shows it by permission.
 
-`MetadataScrubber` (Services) writes clean copies of files; `PrivateDetails` is the list of ImageIO keys that give away place, device, or person, shared with `ImageCompressor`. `ScrubModel` (Features/Scrub) runs the files one at a time and replaces originals through `CompressModel.replace`; `ScrubView` is the Remove Details screen.
+`MetadataScrubber` (Services) writes clean copies of files; `PrivateDetails` is the list of ImageIO keys that give away place, device, or person, shared with `ImageCompressor`. `ScrubModel` (Features/Scrub) runs the files one at a time and replaces originals through `CompressModel.replace`; `ScrubView` is the Remove Details screen. The same model and screen in `.blur` mode are Files › Blur Details, through `DetailBlurrer` (Services), which finds faces and private text with Vision and covers them with Core Image.
 
 `StartupItemsModel` (Features/Startup) holds the list, shares one read between callers, and turns items off and on (a dry run keeps the change in the list until the next read); `StartupItemsView` shows it by kind, with `StartupItemRow` for each item.
 

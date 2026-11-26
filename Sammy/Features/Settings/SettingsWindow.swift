@@ -19,12 +19,13 @@ struct SettingsWindow: View {
     let permissions: PermissionsModel
     let compress: CompressModel
     let scrub: ScrubModel
+    let blur: ScrubModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -43,6 +44,7 @@ struct SettingsWindow: View {
             case .permissions: PermissionsView(model: permissions)
             case .compress: CompressView(model: compress)
             case .scrub: ScrubView(model: scrub)
+            case .blur: ScrubView(model: blur)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -145,6 +147,7 @@ private struct Sidebar: View {
     let packages: PackagesModel
     let compress: CompressModel
     let scrub: ScrubModel
+    let blur: ScrubModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     @AppStorage("sidebar.privacyOpen") private var privacyOpen = true
@@ -230,6 +233,15 @@ private struct Sidebar: View {
                     .dropDestination(for: URL.self) { urls, _ in
                         guard scrub.add(urls) > 0 else { return false }
                         model.selection = .scrub
+                        return true
+                    }
+                Label("Blur Details", systemImage: "person.crop.square")
+                    .badge(blur.jobs.count)
+                    .tag(SettingsModel.SidebarItem.blur)
+                    // Dropping pictures and videos here blurs them.
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard blur.add(urls) > 0 else { return false }
+                        model.selection = .blur
                         return true
                     }
             }

@@ -104,4 +104,18 @@ final class DetailBlurrerTests: XCTestCase {
         let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
         XCTAssertFalse(text.contains("example"), text)
     }
+
+    /// Blur Details takes pictures and videos only, names the copy "(Blurred)", and counts what it covered.
+    @MainActor
+    func testBlurDetailsScreen() async throws {
+        let shot = try screenshot(["Call (415) 555-0132"])
+        let pdf = folder.appendingPathComponent("Report.pdf")
+        try Data("%PDF-1.4".utf8).write(to: pdf)
+        let model = ScrubModel(mode: .blur, trash: FolderTrash(folder: folder.appendingPathComponent("Trash")))
+        XCTAssertEqual(model.add([shot, pdf]), 1)
+        await model.waitUntilDone()
+        let job = try XCTUnwrap(model.jobs.first)
+        XCTAssertEqual(job.state, .done(folder.appendingPathComponent("Shot (Blurred).png")))
+        XCTAssertEqual(job.covered, 1)
+    }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Files › Remove Details: drop pictures, videos, and PDFs; each gets a clean copy at once.
+/// The same screen is Files › Blur Details for a model in `.blur` mode.
 struct ScrubView: View {
     @Bindable var model: ScrubModel
     @State private var choosing = false
@@ -29,7 +30,7 @@ struct ScrubView: View {
                     .help("Choose pictures, videos, or PDFs (⌘O)")
                 }
             }
-            .fileImporter(isPresented: $choosing, allowedContentTypes: [.image, .movie, .pdf], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $choosing, allowedContentTypes: isBlur ? [.image, .movie] : [.image, .movie, .pdf], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { model.add(urls) }
             }
     }
@@ -38,9 +39,15 @@ struct ScrubView: View {
     private var content: some View {
         if model.jobs.isEmpty {
             ContentUnavailableView {
-                Label("Drop Files to Remove Their Details", systemImage: "eye.slash")
+                if isBlur {
+                    Label("Drop Files to Blur Faces and Details", systemImage: "person.crop.square")
+                } else {
+                    Label("Drop Files to Remove Their Details", systemImage: "eye.slash")
+                }
             } description: {
-                Text("Pictures, videos, and PDFs. Sammy saves a copy without where, on what, and by whom it was made: location, camera and phone, serial numbers, software, and author. What the file shows stays the same.")
+                Text(isBlur
+                    ? "Pictures, screenshots, and videos. Sammy saves a copy with faces pixelated and email addresses, phone numbers, and street addresses covered. It reads the text on this Mac; nothing is sent anywhere."
+                    : "Pictures, videos, and PDFs. Sammy saves a copy without where, on what, and by whom it was made: location, camera and phone, serial numbers, software, and author. What the file shows stays the same.")
             } actions: {
                 Button("Choose Files…") { choosing = true }
             }
@@ -48,7 +55,7 @@ struct ScrubView: View {
         } else {
             List {
                 ForEach(model.jobs) { job in
-                    ScrubRow(job: job) { model.remove(job) }
+                    ScrubRow(job: job, isBlur: isBlur) { model.remove(job) }
                 }
             }
             .listStyle(.inset)
@@ -77,24 +84,31 @@ struct ScrubView: View {
     }
 
     private var summary: String {
-        if model.isWorking { return String(localized: "Removing details…") }
+        if model.isWorking { return isBlur ? String(localized: "Blurring…") : String(localized: "Removing details…") }
         if model.jobs.isEmpty {
             return model.replacesOriginals
                 ? String(localized: "Originals go to the Trash")
                 : String(localized: "Copies go beside the originals")
         }
-        let done = model.doneCount == 1 ? String(localized: "1 file cleaned") : String(localized: "\(model.doneCount) files cleaned")
+        let done = if isBlur {
+            model.doneCount == 1 ? String(localized: "1 file blurred") : String(localized: "\(model.doneCount) files blurred")
+        } else {
+            model.doneCount == 1 ? String(localized: "1 file cleaned") : String(localized: "\(model.doneCount) files cleaned")
+        }
         return model.failedCount == 0 ? done : done + " · " + String(localized: "\(model.failedCount) failed")
     }
 
+    private var isBlur: Bool { model.mode == .blur }
+
     private var subtitle: String {
-        model.jobs.isEmpty ? String(localized: "Pictures, videos, and PDFs") : (model.jobs.count == 1 ? String(localized: "1 file") : String(localized: "\(model.jobs.count) files"))
+        model.jobs.isEmpty ? (isBlur ? String(localized: "Pictures and videos") : String(localized: "Pictures, videos, and PDFs")) : (model.jobs.count == 1 ? String(localized: "1 file") : String(localized: "\(model.jobs.count) files"))
     }
 }
 
 /// One file: its icon and name, what happened, and a way to find the clean copy.
 struct ScrubRow: View {
     let job: ScrubJob
+    var isBlur = false
     let onRemove: () -> Void
 
     var body: some View {
@@ -141,6 +155,16 @@ struct ScrubRow: View {
         }
     }
 
+    /// How many were covered in a picture; a video only says it's done.
+    private var blurNote: String {
+        switch job.covered {
+        case nil: String(localized: "Faces and private text covered")
+        case 0: String(localized: "Nothing private found")
+        case 1: String(localized: "1 face or detail covered")
+        case let count?: String(localized: "\(count) faces and details covered")
+        }
+    }
+
     private var isFailed: Bool {
         if case .failed = job.state { true } else { false }
     }
@@ -159,11 +183,11 @@ struct ScrubRow: View {
     private var caption: String {
         switch job.state {
         case .waiting: String(localized: "Waiting…")
-        case .working: String(localized: "Removing details…")
+        case .working: isBlur ? String(localized: "Blurring…") : String(localized: "Removing details…")
         case .done(let output):
-            output.deletingPathExtension().lastPathComponent == job.source.deletingPathExtension().lastPathComponent
-                ? String(localized: "Location, device, and author removed · Original in the Trash")
-                : String(localized: "Location, device, and author removed")
+            [isBlur ? blurNote : String(localized: "Location, device, and author removed"),
+             output.deletingPathExtension().lastPathComponent == job.source.deletingPathExtension().lastPathComponent ? String(localized: "Original in the Trash") : nil]
+                .compactMap(\.self).joined(separator: " · ")
         case .failed(let reason): reason
         }
     }
