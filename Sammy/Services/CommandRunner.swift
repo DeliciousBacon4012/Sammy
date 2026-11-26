@@ -35,6 +35,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case sfltool = "/usr/bin/sfltool"
     /// Resets an app's privacy permission, so it has to ask again.
     case tccutil = "/usr/bin/tccutil"
+    /// Lists configuration profiles and whether an organization manages the Mac.
+    case profiles = "/usr/bin/profiles"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {
