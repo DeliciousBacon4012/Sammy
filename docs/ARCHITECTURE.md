@@ -102,6 +102,10 @@ Files come in through `AppDelegate`: `application(_:open:)` for the Dock icon an
 
 Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEffectContainer` holding a `GlassSummary` capsule (Features/Apps/CleanUpRows) and `.glass` or `.glassProminent` buttons, placed with `.safeAreaBar(edge: .bottom)` so content scrolls under it with the system's edge effect. Buttons that come and go in the bar morph with `glassEffectID`. Choices of a few words use `LabeledSegmentedPicker` (Support), the native segmented picker, with no glass added on top; longer lists stay menus. `Badge` (Support) is the shared status capsule.
 
+## Privacy
+
+`TraceWiper` (Services) counts and clears each `Trace` (Models/Trace): the download log through SQLite3 directly, Finder's lists through the shared `PreferencesStore` and `AppRelaunching`, and the clipboard through a closure that runs on the main actor. It runs off the main thread (`@concurrent`).
+
 ## The plan
 
 The rest isn't built yet; docs/STATUS.md says what is.
