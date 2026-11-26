@@ -1,4 +1,6 @@
+import AVFoundation
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 import XCTest
 @testable import Sammy
@@ -66,7 +68,110 @@ final class MetadataScrubberTests: XCTestCase {
         XCTAssertFalse(MetadataScrubber.isPrivate("tiff:Orientation"))
     }
 
+    /// A video loses its place, phone, software, and author without being re-encoded.
+    func testScrubsVideo() async throws {
+        let source = try await makeVideo()
+        let destination = folder.appendingPathComponent("clean.mov")
+        try await MetadataScrubber.scrubVideo(source, to: destination)
+
+        let asset = AVURLAsset(url: destination)
+        let identifiers = try await asset.load(.metadata).compactMap(\.identifier)
+        for identifier in [AVMetadataIdentifier.quickTimeMetadataLocationISO6709, .quickTimeMetadataMake, .quickTimeMetadataModel,
+                           .quickTimeMetadataSoftware, .quickTimeMetadataAuthor] {
+            XCTAssertFalse(identifiers.contains(identifier), "\(identifier.rawValue)")
+        }
+        let bytes = try Data(contentsOf: destination)
+        for secret in ["+40.7128-074.0060", "iPhone 17 Pro", "Jane Doe"] {
+            XCTAssertNil(bytes.range(of: Data(secret.utf8)), "Still has \(secret)")
+        }
+        let original = try await AVURLAsset(url: source).load(.duration)
+        let duration = try await asset.load(.duration)
+        XCTAssertEqual(duration.seconds, original.seconds, accuracy: 0.01)
+        let track = try await XCTUnwrapAsync(await asset.loadTracks(withMediaType: .video).first)
+        let format = try await XCTUnwrapAsync(await track.load(.formatDescriptions).first)
+        XCTAssertEqual(CMFormatDescriptionGetMediaSubType(format), kCMVideoCodecType_H264, "Copied, not re-encoded")
+    }
+
+    /// A PDF loses its author, creator, and keywords; pages and title stay; a locked one is refused.
+    func testScrubsPDF() async throws {
+        let source = folder.appendingPathComponent("report.pdf")
+        var box = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let context = try XCTUnwrap(CGContext(source as CFURL, mediaBox: &box, [
+            kCGPDFContextAuthor: "Jane Doe", kCGPDFContextCreator: "Secret Editor 9",
+            kCGPDFContextKeywords: "Project Falcon", kCGPDFContextTitle: "Quarterly",
+        ] as CFDictionary))
+        context.beginPDFPage(nil)
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(box.insetBy(dx: 20, dy: 20))
+        context.endPDFPage()
+        context.closePDF()
+        XCTAssertEqual(PDFDocument(url: source)?.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String, "Jane Doe")
+
+        let destination = folder.appendingPathComponent("clean.pdf")
+        try await MetadataScrubber.scrubPDF(source, to: destination)
+        let document = try XCTUnwrap(PDFDocument(url: destination))
+        XCTAssertEqual(document.pageCount, 1)
+        let attributes = document.documentAttributes ?? [:]
+        XCTAssertNil(attributes[PDFDocumentAttribute.authorAttribute])
+        XCTAssertNil(attributes[PDFDocumentAttribute.keywordsAttribute])
+        XCTAssertNotEqual(attributes[PDFDocumentAttribute.creatorAttribute] as? String, "Secret Editor 9")
+        XCTAssertEqual(attributes[PDFDocumentAttribute.titleAttribute] as? String, "Quarterly")
+        let bytes = try Data(contentsOf: destination)
+        for secret in ["Jane Doe", "Secret Editor", "Falcon"] {
+            XCTAssertNil(bytes.range(of: Data(secret.utf8)), "Still has \(secret)")
+            XCTAssertNil(bytes.range(of: secret.data(using: .utf16BigEndian)!), "Still has \(secret) as UTF-16")
+        }
+
+        let locked = folder.appendingPathComponent("locked.pdf")
+        let lockedDocument = try XCTUnwrap(PDFDocument(url: source))
+        XCTAssertTrue(lockedDocument.write(to: locked, withOptions: [.userPasswordOption: "pw", .ownerPasswordOption: "pw"]))
+        do {
+            try await MetadataScrubber.scrubPDF(locked, to: folder.appendingPathComponent("out.pdf"))
+            XCTFail("A locked PDF is refused")
+        } catch {
+            XCTAssertEqual(error as? MetadataScrubber.Failure, .locked)
+        }
+    }
+
     // MARK: - Helpers
+
+    private func XCTUnwrapAsync<T>(_ value: T?) async throws -> T { try XCTUnwrap(value) }
+
+    /// A one-second clip with a place, a phone, software, an author, a title, and a date.
+    private func makeVideo() async throws -> URL {
+        let url = folder.appendingPathComponent("trip.mov")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        func item(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
+            let item = AVMutableMetadataItem()
+            item.identifier = identifier
+            item.value = value as NSString
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            return item
+        }
+        writer.metadata = [
+            item(.quickTimeMetadataLocationISO6709, "+40.7128-074.0060/"), item(.quickTimeMetadataMake, "Apple"),
+            item(.quickTimeMetadataModel, "iPhone 17 Pro"), item(.quickTimeMetadataSoftware, "26.1"),
+            item(.quickTimeMetadataAuthor, "Jane Doe"), item(.quickTimeMetadataTitle, "Trip"),
+        ]
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 90])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 160, kCVPixelBufferHeightKey as String: 90,
+        ])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<30 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &buffer)
+            XCTAssertTrue(adaptor.append(try XCTUnwrap(buffer), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+        XCTAssertNotNil(try Data(contentsOf: url).range(of: Data("iPhone 17 Pro".utf8)), "The test clip has its secrets")
+        return url
+    }
 
     /// A small picture with a place, a phone, a serial number, a lens, and an author in it.
     private func makePicture(_ type: UTType) throws -> URL {

@@ -1,5 +1,7 @@
+import AVFoundation
 import Foundation
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 
 /// The details in a picture that say where it was taken, on what, and by whom, as ImageIO's
@@ -51,6 +53,52 @@ nonisolated enum MetadataScrubber {
     enum Failure: Error {
         case unreadable
         case unwritable
+        /// A PDF with a password, which saving again would leave unprotected.
+        case locked
+    }
+
+    /// A video without its location, device, software, and author. The tracks are copied as
+    /// they are (passthrough), so nothing is re-encoded; the title and the date it was made stay.
+    @concurrent
+    static func scrubVideo(_ source: URL, to destination: URL) async throws {
+        let asset = AVURLAsset(url: source)
+        guard let items = try? await asset.load(.metadata) else { throw Failure.unreadable }
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else { throw Failure.unwritable }
+        session.metadata = items.filter { !isPrivate($0.identifier?.rawValue ?? "") }
+        session.metadataItemFilter = .forSharing()
+        let type: AVFileType = switch source.pathExtension.lowercased() {
+        case "mp4": .mp4
+        case "m4v": .m4v
+        default: .mov
+        }
+        do {
+            try await session.export(to: destination, as: type)
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw Failure.unwritable
+        }
+    }
+
+    /// A PDF without its author, the app that made it, the software that saved it, and its
+    /// keywords. Pages, text, links, bookmarks, and the title stay. A PDF with a password is refused.
+    @concurrent
+    static func scrubPDF(_ source: URL, to destination: URL) async throws {
+        guard let document = PDFDocument(url: source) else { throw Failure.unreadable }
+        guard !document.isEncrypted else { throw Failure.locked }
+        var attributes = document.documentAttributes ?? [:]
+        for key in [PDFDocumentAttribute.authorAttribute, .creatorAttribute, .producerAttribute, .keywordsAttribute] {
+            attributes[key] = nil
+        }
+        // Pages go into a fresh document, since saving the same one keeps old values the
+        // PDF no longer points to (Quartz writes keywords as a separate object).
+        let clean = PDFDocument()
+        for index in 0..<document.pageCount {
+            guard let page = document.page(at: index)?.copy() as? PDFPage else { throw Failure.unreadable }
+            clean.insert(page, at: index)
+        }
+        clean.documentAttributes = attributes
+        clean.outlineRoot = document.outlineRoot
+        guard clean.write(to: destination) else { throw Failure.unwritable }
     }
 
     /// A picture without its location, camera and lens, serial numbers, maker notes, and author,
@@ -117,8 +165,13 @@ nonisolated enum MetadataScrubber {
         return kept
     }
 
-    /// Metadata paths that give away place, device, or person, in ImageIO's XMP-style names.
+    /// Metadata names that give away place, device, or person: ImageIO's XMP-style paths
+    /// ("exif:GPSLatitude") and AVFoundation's identifiers ("mdta/com.apple.quicktime.make").
     static func isPrivate(_ path: String) -> Bool {
+        let lowered = path.lowercased()
+        if lowered.contains("com.apple.quicktime.") || lowered.hasPrefix("udta/") || lowered.hasPrefix("common/") {
+            return ["location", "make", "model", "software", "author", "camera", "lens", "creator"].contains { lowered.contains($0) }
+        }
         let name = path.split(separator: ":").last.map(String.init) ?? path
         let prefix = path.split(separator: ":").first.map(String.init) ?? ""
         if prefix == "aux" || name.hasPrefix("GPS") { return true }
