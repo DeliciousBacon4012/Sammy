@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
@@ -42,13 +43,52 @@ nonisolated enum DetailBlurrer {
         return found
     }
 
+    /// Writes a copy of a video with faces and private text covered in every frame. Each frame is
+    /// read again, so the video is encoded again at the highest quality; the sound is kept, and
+    /// the same details as Remove Details are left out.
+    static func blurVideo(at source: URL, to destination: URL) async throws {
+        let asset = AVURLAsset(url: source)
+        guard let tracks = try? await asset.loadTracks(withMediaType: .video), !tracks.isEmpty,
+              let items = try? await asset.load(.metadata) else { throw Failure.unreadable }
+        let composition: AVVideoComposition
+        do {
+            composition = try await AVVideoComposition(applyingFiltersTo: asset) { parameters in
+                let frame = parameters.sourceImage
+                // The fast reader keeps up with thirty frames a second.
+                let found = (try? regions(using: VNImageRequestHandler(ciImage: frame), fast: true)) ?? []
+                return AVCIImageFilteringResult(resultImage: cover(found, in: frame))
+            }
+        } catch {
+            throw Failure.unreadable
+        }
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else { throw Failure.unwritable }
+        session.videoComposition = composition
+        session.metadata = items.filter { !MetadataScrubber.isPrivate($0.identifier?.rawValue ?? "") }
+        session.metadataItemFilter = .forSharing()
+        let type: AVFileType = switch source.pathExtension.lowercased() {
+        case "mp4": .mp4
+        case "m4v": .m4v
+        default: .mov
+        }
+        do {
+            try await session.export(to: destination, as: type)
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw Failure.unwritable
+        }
+    }
+
     /// Faces and private text in an upright picture.
     static func regions(in image: CGImage) throws -> [PrivateRegion] {
+        try regions(using: VNImageRequestHandler(cgImage: image), fast: false)
+    }
+
+    private static func regions(using handler: VNImageRequestHandler, fast: Bool) throws -> [PrivateRegion] {
         let faces = VNDetectFaceRectanglesRequest()
         let text = VNRecognizeTextRequest()
-        text.recognitionLevel = .accurate
+        text.recognitionLevel = fast ? .fast : .accurate
         text.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: image).perform([faces, text])
+        try handler.perform([faces, text])
         var found = (faces.results ?? []).map { PrivateRegion(kind: .face, box: $0.boundingBox) }
         for line in text.results ?? [] {
             guard let candidate = line.topCandidates(1).first else { continue }

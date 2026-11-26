@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Vision
 import XCTest
 @testable import Sammy
@@ -58,5 +59,49 @@ final class DetailBlurrerTests: XCTestCase {
         let file = folder.appendingPathComponent("notes.png")
         try Data("not a picture".utf8).write(to: file)
         XCTAssertThrowsError(try DetailBlurrer.blurImage(at: file, to: folder.appendingPathComponent("out.png")))
+    }
+
+    /// Every frame of a video has its email covered, and the copy is as long as the original.
+    func testCoversTextInVideos() async throws {
+        let shot = try screenshot(["jane.doe@example.com"])
+        let frameImage = try XCTUnwrap(CGImageSourceCreateWithURL(shot as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        let source = folder.appendingPathComponent("Clip.mov")
+        let writer = try AVAssetWriter(outputURL: source, fileType: .mov)
+        let (width, height) = (frameImage.width, frameImage.height)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+        ])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<15 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &buffer)
+            let pixels = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: width, height: height, bitsPerComponent: 8,
+                                    bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            context?.draw(frameImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            XCTAssertTrue(adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 15)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed)
+
+        let destination = folder.appendingPathComponent("Clip (Blurred).mov")
+        try await DetailBlurrer.blurVideo(at: source, to: destination)
+        let result = AVURLAsset(url: destination)
+        let duration = try await result.load(.duration).seconds
+        XCTAssertEqual(duration, 1, accuracy: 0.1)
+        let generator = AVAssetImageGenerator(asset: result)
+        let (frame, _) = try await generator.image(at: CMTime(value: 7, timescale: 15))
+        let request = VNRecognizeTextRequest()
+        try VNImageRequestHandler(cgImage: frame).perform([request])
+        let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+        XCTAssertFalse(text.contains("example"), text)
     }
 }
