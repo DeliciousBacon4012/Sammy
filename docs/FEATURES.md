@@ -33,6 +33,15 @@
 - [~] F2. Images: HEIC, JPEG, PNG, WebP where macOS can write it, and TIFF; quality, maximum size, and dropping location and camera details
 - [~] F3. PDFs (smaller images inside) and GIFs (GIF to video, video to GIF)
 - [~] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
+- [ ] F5. Transcribe and subtitle on device (SpeechAnalyzer): a text file or .srt subtitles beside a video or recording
+- [ ] F6. Translate on device: subtitles, and the text in pictures
+- [ ] F7. Make scans searchable: Vision reads the text, tables included, and adds an invisible text layer to scanned PDFs
+- [ ] F8. Cut out the subject: transparent PNGs from photos, many at once, like Photos' Copy Subject
+- [ ] F9. Find near-duplicate photos (Vision's feature prints), not only exact copies
+- [ ] F10. Photos to a 3D model with Object Capture (.usdz)
+- [ ] F11. Summarize a PDF or name files by what's in them, with Apple Intelligence's on-device model
+- [ ] F12. Text to speech: an audio file from text, in any system voice or my Personal Voice
+- [ ] F13. Small extras: save just a video's audio, read QR codes and barcodes in pictures
 
 **E. Privacy tools**
 - [~] E1. Wipe traces: the download log, recent items, Finder recents, and the clipboard, now or on a schedule
@@ -45,6 +54,10 @@
 - [ ] E8. Listening apps: which apps accept connections from the network, and who signed them
 - [ ] E9. Lock Down button, in the menu bar and on a shortcut: lock the screen, clear the clipboard, turn off Wi-Fi and Bluetooth, eject disks, and quit the apps I pick
 - [ ] E10. FileVault key gone in standby: a sleeping Mac that goes into standby needs the password again
+- [ ] E11. Blur faces and private details (emails, phone numbers, addresses) in screenshots, pictures, and videos before sharing
+- [ ] E12. App inspector: every file an app keeps (Roblox, for example), sorted into Logs, Caches, Preferences, Saved Windows, Crash Reports, Containers, and Data, with sizes; clear one app's logs and caches in one click
+- [ ] E13. Each app's permissions in one place (camera, microphone, location, screen recording, files, and the rest), in the app inspector too (with E3)
+- [ ] E14. MAC address on a schedule: a new address at login or every few hours. Each change asks for the password (no background helper), so also point to macOS's own Rotating Private Wi-Fi Address
 
 **Then**
 - [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
@@ -57,6 +70,13 @@
 - [ ] Clipboard guard: clear anything copied from a password manager after a minute (with E1)
 - [ ] Watch a folder: compress anything new that lands in it, like Compresto's watch folders (with F4)
 - [ ] Trim a video before compressing it (with F1)
+- [ ] More traces for E1: shell history (~/.zsh_history), Quick Look's thumbnail cache, apps' saved windows, and crash reports
+- [ ] Time zone spoofer: pick the time zone websites and apps see, and put the real one back
+- [ ] Quiet DHCP: stop telling every network this Mac's name, and use a random DHCP client ID
+- [ ] Hidden networks warning (with E6): a saved hidden network makes the Mac call out its name everywhere it goes
+- [ ] Location: which apps can see it and when they last asked, and Location Services off in one click. Real location spoofing isn't possible: macOS has no way to feed apps a made-up place outside Xcode
+- [ ] Author name: the name apps stamp into documents you make (Pages, Office, PDFs), shown and changeable
+- [ ] Hardware fingerprint note (with E5): apps can still read the built-in MAC address and hardware UUID after spoofing, and Sammy says so
 
 **Built, waiting for a real check**
 - [~] A1. Clear rows: "Recommended: Off" always beside the switch (the switch shows the Mac's state), and a one-click Use Recommended
