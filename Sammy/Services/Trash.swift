@@ -40,6 +40,26 @@ nonisolated struct DryRunTrash: Trashing {
     }
 }
 
+/// A Trash that's a plain folder. A dry run's Compress uses one in the temporary folder, so
+/// Replace Originals can be tried for real without touching the real Trash.
+nonisolated struct FolderTrash: Trashing {
+    let folder: URL
+
+    static let dryRun = FolderTrash(folder: FileManager.default.temporaryDirectory.appendingPathComponent("Sammy Dry Run Trash"))
+
+    func trash(_ url: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let destination = folder.appendingPathComponent("\(UUID().uuidString) \(url.lastPathComponent)")
+        try FileManager.default.moveItem(at: url, to: destination)
+        Log.apply.info("Dry run: moved \(url.lastPathComponent, privacy: .public) to \(folder.path, privacy: .public) instead of the Trash")
+        return destination
+    }
+
+    func putBack(_ trashed: URL, to original: URL) throws {
+        try FileManager.default.moveItem(at: trashed, to: original)
+    }
+}
+
 /// Apps that are open, and quitting them before they're removed.
 nonisolated protocol RunningApps: Sendable {
     func isRunning(_ bundleID: String) async -> Bool

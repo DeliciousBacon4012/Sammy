@@ -187,7 +187,7 @@ final class CompressModel {
     @ObservationIgnored var parallel = 2
     @ObservationIgnored private let compressor: any MediaCompressing
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let trash: @Sendable (URL) throws -> Void
+    @ObservationIgnored private let trash: any Trashing
     @ObservationIgnored private var tasks: [CompressJob.ID: Task<Void, Never>] = [:]
     /// Where running jobs write, so two never pick the same name.
     @ObservationIgnored private var reserved: Set<URL> = []
@@ -198,12 +198,10 @@ final class CompressModel {
     private static let gifKey = "compress.gifSettings"
     private static let replacesKey = "compress.replacesOriginals"
 
-    nonisolated static let moveToTrash: @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
-
     init(
         compressor: any MediaCompressing = LiveMediaCompressor(),
         defaults: UserDefaults = .standard,
-        trash: @escaping @Sendable (URL) throws -> Void = CompressModel.moveToTrash
+        trash: any Trashing = LiveTrash()
     ) {
         self.compressor = compressor
         self.defaults = defaults
@@ -377,8 +375,8 @@ final class CompressModel {
     /// extension. If the original can't go to the Trash, or the name is taken (a "Clip.mp4"
     /// already beside "Clip.mov"), the copy keeps the name it has.
     @concurrent
-    private static func replace(_ original: URL, with copy: URL, trash: @Sendable (URL) throws -> Void) async -> URL {
-        guard (try? trash(original)) != nil else { return copy }
+    private static func replace(_ original: URL, with copy: URL, trash: any Trashing) async -> URL {
+        guard (try? trash.trash(original)) != nil else { return copy }
         let target = original.deletingPathExtension().appendingPathExtension(copy.pathExtension)
         guard !FileManager.default.fileExists(atPath: target.path),
               (try? FileManager.default.moveItem(at: copy, to: target)) != nil

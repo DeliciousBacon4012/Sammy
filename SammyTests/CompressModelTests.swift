@@ -229,10 +229,7 @@ final class CompressModelTests: XCTestCase {
         let fake = FakeCompressor()
         fake.sizes = ["small.mov": 1_000]
         let trashFolder = folder.appendingPathComponent("Trash")
-        try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
-        let model = CompressModel(compressor: fake, defaults: defaults) { url in
-            try FileManager.default.moveItem(at: url, to: trashFolder.appendingPathComponent(url.lastPathComponent))
-        }
+        let model = CompressModel(compressor: fake, defaults: defaults, trash: FakeTrash(folder: trashFolder))
         model.replacesOriginals = true
         XCTAssertTrue(CompressModel(compressor: fake, defaults: defaults).replacesOriginals, "Kept between launches")
         try Data().write(to: folder.appendingPathComponent("taken.mp4"))

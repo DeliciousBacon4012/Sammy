@@ -1,5 +1,4 @@
 import AppKit
-import OSLog
 import SwiftUI
 
 @main
@@ -18,7 +17,7 @@ struct SammyApp: App {
         admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(),
         isDryRun: isDryRun
     )
-    @State private var compress = CompressModel(trash: isDryRun ? dryRunTrash : CompressModel.moveToTrash)
+    @State private var compress = CompressModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
@@ -52,14 +51,6 @@ struct SammyApp: App {
             }
         }
         #endif
-    }
-
-    /// A dry run keeps the real Trash out of it: originals go to a temporary folder instead.
-    private static let dryRunTrash: @Sendable (URL) throws -> Void = { url in
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Sammy Dry Run Trash")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: url, to: folder.appendingPathComponent("\(UUID().uuidString) \(url.lastPathComponent)"))
-        Log.apply.info("Dry run: moved an original to \(folder.path, privacy: .public) instead of the Trash")
     }
 
     /// SwiftUI puts the icon up over its next few passes, so this looks for it a few times.
