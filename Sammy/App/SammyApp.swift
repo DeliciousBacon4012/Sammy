@@ -40,9 +40,28 @@ struct SammyApp: App {
     @State private var compress = CompressModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var scrub = ScrubModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var blur = ScrubModel(mode: .blur, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
+    @State private var suspicious = SuspiciousModel(finder: suspiciousFinder)
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
+
+    private static var suspiciousFinder: SuspiciousFinder {
+        var finder = SuspiciousFinder(startup: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))), commands: ProcessRunner())
+        #if DEBUG
+        // `-SammyDebugBrowserSupport <folder>` reads browser profiles from a made-up Application
+        // Support in a dry run, so testing doesn't ask for other apps' data.
+        if isDryRun, let folder = UserDefaults.standard.string(forKey: "SammyDebugBrowserSupport") {
+            finder.extensions = BrowserExtensionReader(support: URL(fileURLWithPath: folder))
+        }
+        // `-SammyDebugBTMDump <file>` reads startup items from a saved `sfltool dumpbtm` in a dry run.
+        if isDryRun, let file = UserDefaults.standard.string(forKey: "SammyDebugBTMDump"),
+           let dump = try? String(contentsOfFile: file, encoding: .utf8) {
+            let commands = SavedDumpRunner(dump: dump)
+            finder = SuspiciousFinder(startup: StartupItemsReader(commands: commands), commands: ProcessRunner(), extensions: finder.extensions)
+        }
+        #endif
+        return finder
+    }
 
     private static var permissionsReader: PermissionsReader {
         #if DEBUG
@@ -55,6 +74,16 @@ struct SammyApp: App {
         #endif
         return PermissionsReader()
     }
+
+    #if DEBUG
+    /// Answers `sfltool dumpbtm` with a saved list and runs everything else.
+    private struct SavedDumpRunner: CommandRunning {
+        let dump: String
+        func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+            tool == .sfltool ? CommandOutput(status: 0, text: dump) : await ProcessRunner().run(tool, arguments)
+        }
+    }
+    #endif
 
     init() {
         var roots = AppScanner.defaultRoots
@@ -106,7 +135,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
@@ -123,7 +152,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

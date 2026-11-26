@@ -102,14 +102,17 @@ nonisolated struct SuspiciousFinder: Sendable {
 }
 
 nonisolated enum Notarization {
-    /// True for code Apple notarized, and for Apple's own and the App Store's, which Apple
+    /// True for code Apple notarized, and for Apple's own and the App Store's (Mac, iPhone, and iPad apps), which Apple
     /// checks another way; false for other signed code; nil when it can't be read. Only the
     /// signature is checked, not every file, so it's quick.
     static func check(_ url: URL) -> Bool? {
         var code: SecStaticCode?
         guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return nil }
         var requirement: SecRequirement?
-        let text = "anchor apple or (anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9] exists) or notarized"
+        // The App Store signs Mac apps with its own certificate, and iPhone and iPad apps as
+        // "Apple iPhone OS Application Signing".
+        let text = "anchor apple or (anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.9] exists)"
+            + " or (anchor apple generic and certificate leaf[subject.CN] = \"Apple iPhone OS Application Signing\") or notarized"
         guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess, let requirement else { return nil }
         let flags = SecCSFlags(rawValue: UInt32(kSecCSDoNotValidateExecutable) | UInt32(kSecCSDoNotValidateResources))
         return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess

@@ -20,6 +20,7 @@ struct SettingsWindow: View {
     let compress: CompressModel
     let scrub: ScrubModel
     let blur: ScrubModel
+    let suspicious: SuspiciousModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -45,6 +46,7 @@ struct SettingsWindow: View {
             case .compress: CompressView(model: compress)
             case .scrub: ScrubView(model: scrub)
             case .blur: ScrubView(model: blur)
+            case .suspicious: SuspiciousView(model: suspicious)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -152,6 +154,7 @@ private struct Sidebar: View {
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     @AppStorage("sidebar.privacyOpen") private var privacyOpen = true
     @AppStorage("sidebar.filesOpen") private var filesOpen = true
+    @AppStorage("sidebar.securityOpen") private var securityOpen = true
     /// The groups showing their categories, by raw value. They start closed, so the tools fit below.
     @AppStorage("sidebar.openGroups") private var openGroups = ""
 
@@ -215,6 +218,10 @@ private struct Sidebar: View {
                     .tag(SettingsModel.SidebarItem.startup)
                 Label("App Permissions", systemImage: "hand.raised")
                     .tag(SettingsModel.SidebarItem.permissions)
+            }
+            Section("Security", isExpanded: $securityOpen) {
+                Label("Suspicious Items", systemImage: "exclamationmark.shield")
+                    .tag(SettingsModel.SidebarItem.suspicious)
             }
             Section("Files", isExpanded: $filesOpen) {
                 Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")

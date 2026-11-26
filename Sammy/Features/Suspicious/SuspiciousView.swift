@@ -1,0 +1,196 @@
+import AppKit
+import SwiftUI
+
+/// Security › Suspicious Items: startup items, apps, browser extensions, profiles, and
+/// settings that break a fixed rule, each naming the rules it broke. Nothing is changed here.
+struct SuspiciousView: View {
+    @Bindable var model: SuspiciousModel
+    @Namespace private var glass
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                if model.hasScanned { bar }
+            }
+            .animation(.response, value: model.findings)
+            .navigationSubtitle(subtitle)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        Task { await model.scan() }
+                    } label: {
+                        Label("Scan Again", systemImage: "arrow.clockwise")
+                    }
+                    .keyboardShortcut("r")
+                    .disabled(model.isScanning)
+                    .help("Check everything again (⌘R)")
+                }
+            }
+            .task { if !model.hasScanned { await model.scan() } }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if !model.hasScanned {
+            ProgressView("Checking Startup Items, Apps, and Settings…")
+        } else if model.findings.isEmpty {
+            ContentUnavailableView {
+                Label("Nothing Suspicious", systemImage: "checkmark.shield")
+            } description: {
+                Text(model.missedStartupItems
+                    ? "Apps, extensions, and settings pass every rule. macOS didn't give Sammy its list of startup items, so they weren't checked."
+                    : "Startup items, apps, browser extensions, profiles, and settings pass every rule.")
+            }
+        } else {
+            List {
+                ForEach(model.sections, id: \.source) { section in
+                    Section {
+                        ForEach(section.findings) { finding in
+                            SuspiciousRow(finding: finding)
+                        }
+                    } header: {
+                        Text(Self.title(section.source))
+                    }
+                }
+            }
+            .listStyle(.inset)
+        }
+    }
+
+    private var bar: some View {
+        GlassEffectContainer(spacing: Design.spacingS) {
+            HStack(spacing: Design.spacingS) {
+                GlassSummary(text: summary, isBusy: model.isScanning)
+                    .glassEffectID("summary", in: glass)
+                Spacer(minLength: Design.spacingS)
+            }
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.vertical, Design.spacingM)
+    }
+
+    static func title(_ source: SuspiciousFinding.Source) -> String {
+        switch source {
+        case .startupItem: String(localized: "Startup Items")
+        case .app: String(localized: "Apps")
+        case .browserExtension: String(localized: "Browser Extensions")
+        case .profile: String(localized: "Configuration Profiles")
+        case .setting: String(localized: "Settings")
+        }
+    }
+
+    private var summary: String {
+        if model.isScanning { return String(localized: "Checking…") }
+        let count = model.findings.count == 1 ? String(localized: "1 finding") : String(localized: "\(model.findings.count) findings")
+        let serious = model.seriousCount
+        guard serious > 0 else { return count }
+        return count + " · " + (serious == 1 ? String(localized: "1 worth a look") : String(localized: "\(serious) worth a look"))
+    }
+
+    private var subtitle: String {
+        guard model.hasScanned, let last = model.lastScanned else { return String(localized: "Checking…") }
+        return String(localized: "Checked \(last.formatted(date: .omitted, time: .shortened))")
+    }
+}
+
+/// One finding: its icon and name, the rules it broke, and where it is. Hovering a rule
+/// says why it matters.
+struct SuspiciousRow: View {
+    let finding: SuspiciousFinding
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Design.spacingS) {
+            icon
+                .frame(width: 20, height: 20)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(finding.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let caption {
+                    Text(caption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                HStack(spacing: Design.spacingXS) {
+                    ForEach(finding.rules, id: \.self) { rule in
+                        Text(rule.title)
+                            .font(.caption)
+                            .foregroundStyle(rule.isSerious ? .primary : .secondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(rule.isSerious ? AnyShapeStyle(.orange.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
+                            .help(rule.detail)
+                    }
+                }
+            }
+            Spacer(minLength: Design.spacingXS)
+            if finding.isSerious {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .help("Worth a look")
+                    .accessibilityLabel("Worth a look")
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            if let url = finding.url, FileManager.default.fileExists(atPath: url.path) {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
+            if let detail = finding.detail {
+                Button("Copy \(finding.source == .setting ? "Value" : "Path")") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(detail, forType: .string)
+                }
+            }
+            if let settings {
+                Divider()
+                Button(settings.title) { NSWorkspace.shared.open(settings.url) }
+            }
+        }
+    }
+
+    /// Who signed it and where it is.
+    private var caption: String? {
+        let parts = [finding.developer, finding.detail].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Where macOS lets you change it.
+    private var settings: (title: String, url: URL)? {
+        let pane: (String, String)? = switch finding.source {
+        case .startupItem: (String(localized: "Open Login Items Settings"), "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
+        case .profile: (String(localized: "Open Device Management Settings"), "x-apple.systempreferences:com.apple.Profiles-Settings.extension")
+        case .setting where finding.id == "proxy": (String(localized: "Open Network Settings"), "x-apple.systempreferences:com.apple.Network-Settings.extension")
+        case .setting where finding.id == "managed": (String(localized: "Open Device Management Settings"), "x-apple.systempreferences:com.apple.Profiles-Settings.extension")
+        default: nil
+        }
+        return pane.flatMap { title, link in URL(string: link).map { (title, $0) } }
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if let url = finding.url, finding.source == .app || url.pathExtension == "app", FileManager.default.fileExists(atPath: url.path) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                .resizable()
+        } else {
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var symbol: String {
+        switch finding.source {
+        case .startupItem: "gearshape.2"
+        case .app: "app.dashed"
+        case .browserExtension: "puzzlepiece.extension"
+        case .profile: "person.badge.key"
+        case .setting: finding.id == "hosts" ? "doc.text" : "network"
+        }
+    }
+}

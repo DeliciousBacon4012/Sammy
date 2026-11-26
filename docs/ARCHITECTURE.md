@@ -115,6 +115,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `MediaDevices` (Services) reads whether a camera is on and which programs use a microphone; `MediaAlertsModel` (Features/MediaAlerts) checks it every two seconds from the main window's first `.task` (`startWatching`), keeps the events, and notifies through `MediaNotifying` (`LiveNotifier`, or `DryRunNotifier` in a dry run).
 
+`SuspicionRule` and `SuspicionRules` (Models/Suspicion) are the suspicious finder's fixed rules as plain functions; `SuspiciousFinder` (Services) gathers startup items (through `StartupItemsReader`), apps (`AppScanner`), browser extensions (`BrowserExtensionReader`, Services/BrowserExtensions), profiles, proxies, and the hosts file, with `CodeSigner` and `Notarization` for signatures. `SuspiciousModel` and `SuspiciousView` (Features/Suspicious) are Security › Suspicious Items.
+
 `ListeningAppsReader` (Services) finds programs waiting for connections with lsof and netstat; `CodeSigner` says who signed a file. `ListeningAppsModel` and `ListeningAppsView` (Features/Listening) are Privacy › Listening Apps.
 
 `LockDownModel` (Features/LockDown) runs `LockDownStep`s through `LockDownActing` (`LiveLockDown`, or `DryRunLockDown` in a dry run); `LockDownView` is Privacy › Lock Down, and `MenuBarPanel` has its button. `CarbonShortcut` (Services/GlobalShortcut) registers its `GlobalShortcutChoice` as a Carbon hot key.
