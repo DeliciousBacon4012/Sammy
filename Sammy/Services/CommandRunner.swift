@@ -29,6 +29,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case pkgutil = "/usr/sbin/pkgutil"
     /// Reads, and as root changes, a network interface's hardware address.
     case ifconfig = "/sbin/ifconfig"
+    /// Lists what starts on its own (`dumpbtm`): login items, agents, and daemons.
+    case sfltool = "/usr/bin/sfltool"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {

@@ -105,6 +105,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 ## Privacy
 
 `TraceWiper` (Services) counts and clears each `Trace` (Models/Trace): the download log through SQLite3 directly, Finder's lists through the shared `PreferencesStore` and `AppRelaunching`, and the clipboard through a closure that runs on the main actor. It runs off the main thread (`@concurrent`).
+`StartupItemsReader` (Services) parses `sfltool dumpbtm` into `StartupItem`s (Models/StartupItem), by each record's type bits (0x4 login item, 0x8 agent, 0x10 daemon, 0x10000 the older plist kind) and disposition.
+
 `TracesModel` (Features/Traces) keeps the counts, the checked traces, the `WipeSchedule`, and the last wipe, and runs its own schedule loop (`startSchedule`, from the main window's first `.task`), so it keeps going after the window closes. `TracesView` is the screen.
 
 ## The plan
