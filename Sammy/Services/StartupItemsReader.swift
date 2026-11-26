@@ -1,6 +1,7 @@
 import Foundation
 
 /// Reads macOS's list of background items with `sfltool dumpbtm`, which needs no password.
+/// It takes a few seconds, so its runner needs a longer timeout than the usual five.
 nonisolated struct StartupItemsReader: Sendable {
     var commands: any CommandRunning
     var uid = Int(getuid())
@@ -10,7 +11,7 @@ nonisolated struct StartupItemsReader: Sendable {
     @concurrent
     func read() async -> [StartupItem]? {
         guard let output = await commands.run(.sfltool, ["dumpbtm"]), output.status == 0 else { return nil }
-        return Self.parse(output.text, uid: uid).map { item in
+        return Self.parse(output.text, uid: uid, home: NSHomeDirectory()).map { item in
             var item = item
             item.appeared = item.url.flatMap { try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate }
             return item
@@ -19,7 +20,13 @@ nonisolated struct StartupItemsReader: Sendable {
 
     /// Picks the startup items out of `dumpbtm`'s records. Apps, developers, Quick Look and
     /// Spotlight plug-ins, and scheduled tasks are left out: they don't start on their own.
-    static func parse(_ text: String, uid: Int) -> [StartupItem] {
+    /// The list writes the home folder as "/Users/<uid>", which doesn't exist; `home` replaces it.
+    static func parse(_ text: String, uid: Int, home: String) -> [StartupItem] {
+        func path(_ value: String?) -> String? {
+            guard let value = known(value) else { return nil }
+            let fake = "/Users/\(uid)/"
+            return value.hasPrefix(fake) ? home + "/" + value.dropFirst(fake.count) : value
+        }
         var records: [(uid: Int, fields: [String: String])] = []
         var currentUID: Int?
         var fields: [String: String]?
@@ -43,7 +50,7 @@ nonisolated struct StartupItemsReader: Sendable {
         }
         finish()
 
-        let names = Dictionary(records.compactMap { record in record.fields["Identifier"].map { ($0, record.fields["Name"] ?? "") } }, uniquingKeysWith: { first, _ in first })
+        let byIdentifier = Dictionary(records.compactMap { record in record.fields["Identifier"].map { ($0, record.fields) } }, uniquingKeysWith: { first, _ in first })
         return records.compactMap { record -> StartupItem? in
             guard record.uid == uid || record.uid == -2,
                   let type = record.fields["Type"].flatMap(hexValue),
@@ -51,8 +58,9 @@ nonisolated struct StartupItemsReader: Sendable {
                   let identifier = record.fields["Identifier"]
             else { return nil }
             let disposition = record.fields["Disposition"].map(tokens) ?? []
-            let known = { (value: String?) in value.flatMap { $0 == "(null)" || $0.isEmpty ? nil : $0 } }
             let name = known(record.fields["Name"]) ?? identifier
+            let parent = known(record.fields["Parent Identifier"]).flatMap { byIdentifier[$0] }
+            let parentURL = parent.flatMap { location(path($0["URL"]), in: nil) }
             return StartupItem(
                 id: "\(record.uid) \(identifier)",
                 name: name,
@@ -63,12 +71,25 @@ nonisolated struct StartupItemsReader: Sendable {
                 isEnabled: disposition.contains("enabled"),
                 isAllowed: disposition.contains("allowed"),
                 identifier: identifier,
-                url: known(record.fields["URL"]).flatMap(URL.init(string:)),
-                executablePath: known(record.fields["Executable Path"]),
-                parentName: known(record.fields["Parent Identifier"]).flatMap { names[$0] }.flatMap { $0.isEmpty ? nil : $0 },
+                url: location(path(record.fields["URL"]), in: parentURL),
+                executablePath: path(record.fields["Executable Path"]),
+                parentName: known(parent?["Name"]),
+                parentURL: parentURL,
                 isSystemWide: record.uid == -2
             )
         }
+    }
+
+    private static func known(_ value: String?) -> String? {
+        value.flatMap { $0 == "(null)" || $0.isEmpty ? nil : $0 }
+    }
+
+    /// The list gives full paths, paths inside the parent app ("Contents/Library/…"), or URLs.
+    private static func location(_ value: String?, in parent: URL?) -> URL? {
+        guard let value = known(value) else { return nil }
+        if value.hasPrefix("/") { return URL(fileURLWithPath: value) }
+        if value.contains("://") { return URL(string: value) }
+        return parent?.appendingPathComponent(value)
     }
 
     /// "legacy agent (0x10008)" is 0x10008.

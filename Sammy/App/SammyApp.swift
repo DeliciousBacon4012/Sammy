@@ -22,6 +22,7 @@ struct SammyApp: App {
         relauncher: SystemRelauncher(commands: ProcessRunner(), isDryRun: isDryRun),
         isDryRun: isDryRun
     ))
+    @State private var startup = StartupItemsModel(reader: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))))
     @State private var compress = CompressModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -77,7 +78,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, traces: traces, compress: compress)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, traces: traces, startup: startup, compress: compress)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
@@ -91,7 +92,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, traces: traces, compress: compress)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, traces: traces, startup: startup, compress: compress)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
