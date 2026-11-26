@@ -135,6 +135,12 @@ nonisolated extension Catalog {
             on: .int(3), off: .int(0), suggest: false, defaultOn: true, rating: .recommended, tags: [.security, .opsec],
             note: "After three wrong passwords, the login window shows your hint, which can help someone guess the password.", owner: false
         ),
+        .toggle(
+            "security.destroyFVKeyOnStandby", .security, "Ask for the password after standby", .recipe(.power(.destroyFVKeyOnStandby)),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.security, .opsec],
+            note: "After a few hours asleep the Mac goes into standby; with this on, FileVault forgets its key then, so waking needs your password, and Power Nap stops during standby. Apple doesn't say whether Macs with Apple silicon follow it.",
+            owner: false
+        ),
         .action(
             "security.autoLogin", .security, "Turn off automatic login", .disableAutoLogin, button: "Turn Off",
             rating: .recommended, tags: [.security],

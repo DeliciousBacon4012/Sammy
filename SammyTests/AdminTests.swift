@@ -188,6 +188,10 @@ final class AdminTests: XCTestCase {
         XCTAssertEqual(SettingsReader.powerSwitch("powernap", in: output), true)
         XCTAssertEqual(SettingsReader.powerSwitch("tcpkeepalive", in: output), false)
         XCTAssertNil(SettingsReader.powerSwitch("destroyfvkeyonstandby", in: output), "Not on this Mac")
+        XCTAssertEqual(SettingsReader.powerSwitch(.destroyFVKeyOnStandby, in: output), false, "Left out while it's off")
+        XCTAssertNil(SettingsReader.powerSwitch(.powerNap, in: CommandOutput(status: 0, text: "")), "Others stay unknown")
+        XCTAssertEqual(SettingsReader.powerSwitch(.destroyFVKeyOnStandby, in: CommandOutput(status: 0, text: " DestroyFVKeyOnStandby 1")), true)
+        XCTAssertEqual(AdminCommand.power(.destroyFVKeyOnStandby, true).arguments, [["/usr/bin/pmset", "-a", "destroyfvkeyonstandby", "1"]])
         XCTAssertEqual(SettingsReader.powerSwitch("standby", in: output), true, "Not confused with standbydelay or the like")
 
         commands.set(.pmset, ["-g"], output.text)

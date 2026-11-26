@@ -122,7 +122,7 @@ nonisolated struct SettingsApplier: Sendable {
                 let was = await state(.spctl, ["--status"], SettingsReader.gatekeeperIsOn)
                 return ([.gatekeeper(on)], [.gatekeeper(was)])
             case .power(let power):
-                let was = await state(.pmset, ["-g"]) { SettingsReader.powerSwitch(power.rawValue, in: $0) }
+                let was = await state(.pmset, ["-g"]) { SettingsReader.powerSwitch(power, in: $0) }
                 return ([.power(power, on)], [.power(power, was)])
             case .firewallBlockAll:
                 let was = await state(.socketfilterfw, ["--getblockall"], SettingsReader.blocksAllIncoming)

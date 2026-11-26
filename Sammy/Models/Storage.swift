@@ -144,6 +144,11 @@ nonisolated enum PowerSetting: String, CaseIterable, Hashable, Sendable, Codable
     case powerNap = "powernap"
     /// Keeps network connections open during sleep.
     case tcpKeepAlive = "tcpkeepalive"
+    /// Forgets the FileVault key when a sleeping Mac goes into standby, so waking needs the password.
+    case destroyFVKeyOnStandby = "destroyfvkeyonstandby"
+
+    /// What it is when `pmset -g` leaves it out, which it does for this one while it's off.
+    var whenUnlisted: Bool? { self == .destroyFVKeyOnStandby ? false : nil }
 }
 
 /// Sharing services that run as system daemons, on while loaded.
