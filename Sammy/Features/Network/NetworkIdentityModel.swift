@@ -22,6 +22,18 @@ final class NetworkIdentityModel {
         didSet { defaults.set(style.rawValue, forKey: Keys.style) }
     }
 
+    /// When Wi-Fi gets a new address on its own. Kept between launches.
+    var schedule: AddressSchedule {
+        didSet {
+            defaults.set(schedule.rawValue, forKey: Keys.schedule)
+            // Counts from now, so choosing one doesn't ask for the password at once.
+            markScheduled()
+        }
+    }
+    /// When the schedule last gave Wi-Fi a new address, or was chosen.
+    private(set) var lastScheduled: Date?
+
+    @ObservationIgnored private var scheduleTask: Task<Void, Never>?
     @ObservationIgnored private let commands: any CommandRunning
     @ObservationIgnored private let admin: any AdminRunning
     @ObservationIgnored private let defaults: UserDefaults
@@ -42,6 +54,10 @@ final class NetworkIdentityModel {
         static let setBySammy = "network.setBySammy"
         /// When the Mac started, as those were set.
         static let setBySammyBoot = "network.setBySammyBoot"
+        static let schedule = "network.schedule"
+        static let lastScheduled = "network.lastScheduled"
+        /// When the Mac started, as that was.
+        static let lastScheduledBoot = "network.lastScheduledBoot"
     }
 
     init(commands: any CommandRunning, admin: any AdminRunning, defaults: UserDefaults = .standard, isDryRun: Bool) {
@@ -51,6 +67,8 @@ final class NetworkIdentityModel {
         self.isDryRun = isDryRun
         names = NetworkNamesModel(commands: commands, admin: admin, defaults: defaults, isDryRun: isDryRun)
         style = defaults.string(forKey: Keys.style).flatMap(AddressStyle.init(rawValue:)) ?? .sameMaker
+        schedule = defaults.string(forKey: Keys.schedule).flatMap(AddressSchedule.init(rawValue:)) ?? .never
+        lastScheduled = defaults.object(forKey: Keys.lastScheduled) as? Date
     }
 
     /// While an address or a name is changing, nothing else may start: one password at a time.
@@ -83,6 +101,43 @@ final class NetworkIdentityModel {
         if setBySammy[interface.device] == current { return .sammy }
         if interface.isWiFi, MACAddress.isLocallyAdministered(current) { return .privateWiFi }
         return .other
+    }
+
+    /// When the schedule gives Wi-Fi its next address; at login there's no time to show.
+    var nextScheduled: Date? {
+        guard let interval = schedule.interval, let lastScheduled else { return nil }
+        return lastScheduled.addingTimeInterval(interval)
+    }
+
+    /// Gives Wi-Fi a new address when the schedule says it's time. Wi-Fi that's turned off is
+    /// left off and skipped; a canceled password waits for the next turn, so it doesn't nag.
+    func changeIfDue(now: Date = .now) async {
+        let lastBoot = defaults.object(forKey: Keys.lastScheduledBoot) as? Double
+        guard schedule.isDue(last: lastScheduled, lastBoot: lastBoot, now: now, bootTime: bootTime), !isBusy else { return }
+        markScheduled(now)
+        await read()
+        guard let wifi = interfaces.first(where: \.isWiFi),
+              let power = await commands.run(.networksetup, ["-getairportpower", wifi.device]),
+              power.text.contains(": On")
+        else { return }
+        await randomize(wifi)
+    }
+
+    /// Checks the schedule now and every five minutes while Sammy runs, window or not.
+    func startSchedule() {
+        guard scheduleTask == nil else { return }
+        scheduleTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.changeIfDue()
+                try? await Task.sleep(for: .seconds(5 * 60))
+            }
+        }
+    }
+
+    private func markScheduled(_ date: Date = .now) {
+        lastScheduled = date
+        defaults.set(date, forKey: Keys.lastScheduled)
+        defaults.set(bootTime, forKey: Keys.lastScheduledBoot)
     }
 
     /// Gives the interface a new address, made the chosen way.

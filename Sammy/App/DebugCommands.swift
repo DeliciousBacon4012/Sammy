@@ -246,11 +246,14 @@ enum DebugCommands {
             await network.names.restore()
         case ("addressStyle", 2):
             network.style = AddressStyle(rawValue: parts[1]) ?? .sameMaker
+        case ("addressSchedule", 2):
+            network.schedule = AddressSchedule(rawValue: parts[1]) ?? .never
         case ("dumpNetwork", 2):
             if !network.hasRead { await network.read() }
             let names = network.names
             let lines = network.interfaces.map { "\($0.name) \($0.device) current=\($0.current ?? "none") hardware=\($0.hardware) origin=\(network.origin(of: $0))" }
                 + ["names: \(names.names.map { "\($0.computer) | \($0.local) | \($0.host ?? "none")" } ?? "none") original=\(names.original?.computer ?? "none") canRestore=\(names.canRestore)"]
+                + ["schedule: \(network.schedule.rawValue) last=\(network.lastScheduled.map { "\($0)" } ?? "none") next=\(network.nextScheduled.map { "\($0)" } ?? "none")"]
                 + ["mac: \(network.mac.map { "\($0.modelName ?? "none") | \($0.modelIdentifier ?? "none") | serial=\($0.serialNumber != nil) | uuid=\($0.hardwareUUID != nil) | \($0.accountName)" } ?? "none")"]
                 + ((network.errorMessage ?? names.errorMessage).map { ["error: \($0)"] } ?? [])
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)

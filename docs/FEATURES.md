@@ -42,7 +42,7 @@
 - [~] E11. Blur faces and private details (emails, phone numbers, addresses) in screenshots, pictures, and videos before sharing
 - [~] E12. App inspector: every file an app keeps (Roblox, for example), sorted into Logs, Caches, Preferences, Saved Windows, Crash Reports, Containers, and Data, with sizes; clear one app's logs and caches in one click
 - [~] E13. Each app's permissions in one place (camera, microphone, location, screen recording, files, and the rest), in the app inspector too (with E3)
-- [ ] E14. MAC address on a schedule: a new address at login or every few hours. Each change asks for the password (no background helper), so also point to macOS's own Rotating Private Wi-Fi Address
+- [~] E14. MAC address on a schedule: a new address at login or every few hours. Each change asks for the password (no background helper), so also point to macOS's own Rotating Private Wi-Fi Address
 
 **S. Security: find malware and say why**
 - [ ] S1. Suspicious finder: startup items, apps, profiles, and settings checked against fixed rules, each finding naming the rule it broke: not signed or not notarized, signer doesn't match the app's developer, added recently, runs from a hidden folder or /tmp, a script that starts on its own, a configuration profile, proxy, or hosts-file change I didn't make, browser extensions. Like Objective-See's KnockKnock

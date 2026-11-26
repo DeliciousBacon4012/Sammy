@@ -113,6 +113,7 @@ struct SammyApp: App {
                     appDelegate.settings = model
                     appDelegate.compress = compress
                     traces.startSchedule()
+                    network.startSchedule()
                     media.startWatching()
                     lockDown.registerShortcut()
                     await watchMenuBarIconForDrops()

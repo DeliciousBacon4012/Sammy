@@ -93,9 +93,22 @@ struct NetworkIdentityView: View {
                 if !model.interfaces.isEmpty {
                     Section {
                         LabeledSegmentedPicker("New Addresses", selection: $model.style, options: AddressStyle.allCases, name: \.title) { Text($0.title) }
+                        if model.interfaces.contains(where: \.isWiFi) {
+                            Picker("Change Wi-Fi Address", selection: $model.schedule) {
+                                ForEach(AddressSchedule.allCases) { schedule in
+                                    Text(schedule.title).tag(schedule)
+                                }
+                            }
+                        }
                     } footer: {
-                        Text(styleNote)
-                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: Design.spacingXS) {
+                            Text(styleNote)
+                            if model.interfaces.contains(where: \.isWiFi) {
+                                Text(scheduleNote)
+                            }
+                        }
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 ForEach(model.interfaces) { interface in
@@ -113,6 +126,19 @@ struct NetworkIdentityView: View {
             ? String(localized: "Same Maker keeps the first half of the address, which names who made the hardware, so the Mac still looks like what it is.")
             : String(localized: "Random makes up the whole address, marked as set by software, the way Private Wi-Fi Addresses are.")
         return style + " " + String(localized: "A new address lasts until the Mac restarts.")
+    }
+
+    /// When the schedule changes it and what that costs, then macOS's own way, which needs no password.
+    private var scheduleNote: String {
+        let rotating = String(localized: "macOS can also change it without a password: in Wi-Fi settings, open a network's Details and set Private Wi-Fi Address to Rotating.")
+        let when: String? = switch model.schedule {
+        case .never: nil
+        case .atLogin: String(localized: "While Sammy is open, Wi-Fi gets a new address once after each login, and macOS asks for the password.")
+        default: model.nextScheduled.map {
+            String(localized: "While Sammy is open, Wi-Fi gets a new address on schedule, and macOS asks for the password each time. Next one: \($0.formatted(date: Calendar.current.isDateInToday($0) ? .omitted : .abbreviated, time: .shortened)).")
+        }
+        }
+        return [when, rotating].compactMap(\.self).joined(separator: " ")
     }
 
     private var subtitle: String {

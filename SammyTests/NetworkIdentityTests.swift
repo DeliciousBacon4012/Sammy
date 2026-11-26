@@ -208,6 +208,51 @@ final class NetworkIdentityTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "network.setBySammy"))
     }
 
+    /// The schedule: at login once per start, otherwise once each interval, and a restart is
+    /// always due, since it puts the hardware address back.
+    func testScheduleIsDue() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        XCTAssertFalse(AddressSchedule.never.isDue(last: nil, lastBoot: nil, now: start, bootTime: 1))
+        XCTAssertTrue(AddressSchedule.atLogin.isDue(last: nil, lastBoot: nil, now: start, bootTime: 1))
+        XCTAssertFalse(AddressSchedule.atLogin.isDue(last: start, lastBoot: 1, now: start.addingTimeInterval(86_400), bootTime: 1))
+        XCTAssertTrue(AddressSchedule.atLogin.isDue(last: start, lastBoot: 1, now: start.addingTimeInterval(60), bootTime: 500))
+        XCTAssertFalse(AddressSchedule.every2Hours.isDue(last: start, lastBoot: 1, now: start.addingTimeInterval(7_000), bootTime: 1))
+        XCTAssertTrue(AddressSchedule.every2Hours.isDue(last: start, lastBoot: 1, now: start.addingTimeInterval(7_200), bootTime: 1))
+        XCTAssertTrue(AddressSchedule.every8Hours.isDue(last: start, lastBoot: 1, now: start.addingTimeInterval(60), bootTime: 500))
+    }
+
+    /// Choosing a schedule counts from then; once due, Wi-Fi gets a new address, only while
+    /// it's turned on, and a canceled password waits for the next turn.
+    func testScheduledChanges() async {
+        let commands = FakeCommands()
+        commands.set(.ifconfig, ["en0", "ether"], ether("8a:91:53:20:f6:8d"))
+        commands.set(.networksetup, ["-getairportpower", "en0"], "Wi-Fi Power (en0): Off\n")
+        let admin = FakeAdminRunner()
+        let model = makeModel(commands: commands, admin: admin)
+        model.bootTime = 1
+        model.schedule = .every2Hours
+        XCTAssertEqual(defaults.string(forKey: "network.schedule"), "every2Hours")
+        let chosen = try! XCTUnwrap(model.lastScheduled)
+        XCTAssertEqual(model.nextScheduled, chosen.addingTimeInterval(7_200))
+
+        await model.changeIfDue(now: chosen.addingTimeInterval(60))
+        XCTAssertTrue(admin.calls.isEmpty, "Not due yet")
+        await model.changeIfDue(now: chosen.addingTimeInterval(7_200))
+        XCTAssertTrue(admin.calls.isEmpty, "Wi-Fi is off")
+        XCTAssertEqual(model.lastScheduled, chosen.addingTimeInterval(7_200), "Skipped until the next turn")
+
+        commands.set(.networksetup, ["-getairportpower", "en0"], "Wi-Fi Power (en0): On\n")
+        await model.changeIfDue(now: chosen.addingTimeInterval(7_300))
+        XCTAssertTrue(admin.calls.isEmpty, "Counts from the last turn")
+        await model.changeIfDue(now: chosen.addingTimeInterval(14_400))
+        XCTAssertEqual(admin.calls.first?.steps, [[.macAddress(device: "en0", address: "5c:e9:1e:00:00:01", isWiFi: true)]])
+
+        model.bootTime = 900
+        model.schedule = .never
+        await model.changeIfDue()
+        XCTAssertEqual(admin.calls.count, 1, "Never is never, even after a restart")
+    }
+
     /// The identity card reads what any app can: device-tree bytes become text, and this Mac
     /// has a serial number, a hardware UUID, and the user's names.
     func testReadsMacIdentity() async {

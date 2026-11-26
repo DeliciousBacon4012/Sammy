@@ -44,6 +44,47 @@ nonisolated enum AddressStyle: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// When Sammy gives Wi-Fi a new address on its own, while it's open. Each change still asks
+/// for the administrator password, since Sammy has no helper running as root.
+nonisolated enum AddressSchedule: String, CaseIterable, Identifiable, Sendable {
+    case never
+    /// Once each time the Mac starts, which puts the address back anyway.
+    case atLogin
+    case every2Hours
+    case every4Hours
+    case every8Hours
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .never: String(localized: "Never")
+        case .atLogin: String(localized: "At Login")
+        case .every2Hours: String(localized: "Every 2 Hours")
+        case .every4Hours: String(localized: "Every 4 Hours")
+        case .every8Hours: String(localized: "Every 8 Hours")
+        }
+    }
+
+    var interval: TimeInterval? {
+        switch self {
+        case .never, .atLogin: nil
+        case .every2Hours: 2 * 3600
+        case .every4Hours: 4 * 3600
+        case .every8Hours: 8 * 3600
+        }
+    }
+
+    /// Whether a new address is due. A restart puts the hardware address back, so the first
+    /// check after one is due; otherwise the interval counts from the last change.
+    func isDue(last: Date?, lastBoot: TimeInterval?, now: Date, bootTime: TimeInterval) -> Bool {
+        guard self != .never else { return false }
+        guard let last, let lastBoot, abs(lastBoot - bootTime) < 2 else { return true }
+        guard let interval else { return false }
+        return now.timeIntervalSince(last) >= interval
+    }
+}
+
 nonisolated enum MACAddress {
     /// "aa:bb:cc:dd:ee:ff" in lowercase, or nil when the text isn't one.
     static func normalized(_ text: String) -> String? {
