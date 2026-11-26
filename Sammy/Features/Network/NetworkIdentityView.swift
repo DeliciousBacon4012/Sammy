@@ -74,7 +74,7 @@ struct NetworkIdentityView: View {
         if !model.hasRead {
             ProgressView("Reading Network Addresses…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.interfaces.isEmpty, model.names.names == nil {
+        } else if model.interfaces.isEmpty, model.names.names == nil, model.mac == nil {
             ContentUnavailableView {
                 Label("No Wi-Fi or Ethernet", systemImage: "network.slash")
             } description: {
@@ -84,6 +84,9 @@ struct NetworkIdentityView: View {
             }
         } else {
             Form {
+                if let mac = model.mac {
+                    ThisMacSection(mac: mac)
+                }
                 if let names = model.names.names {
                     NamesSection(model: model, names: names) { asking = $0 ? model.names.original.map(Request.restoreName) : .name(model.names.genericName()) }
                 }
@@ -154,6 +157,71 @@ struct NetworkIdentityView: View {
             return String(localized: "AirDrop, Sharing, and networks see the new name, and it stays after a restart. Restore puts “\(before)” back.") + " " + password
         case .restoreName:
             return password
+        }
+    }
+}
+
+/// What any app can read about this Mac, and which of it can change.
+private struct ThisMacSection: View {
+    let mac: MacIdentity
+
+    var body: some View {
+        Section {
+            if let model = mac.modelName ?? mac.modelIdentifier {
+                LabeledContent("Model") {
+                    HStack(spacing: Design.spacingS) {
+                        Text(model)
+                        if mac.modelName != nil, let identifier = mac.modelIdentifier {
+                            Text(identifier)
+                                .monospaced()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .textSelection(.enabled)
+                }
+            }
+            if let serial = mac.serialNumber {
+                builtIn("Serial Number", serial)
+            }
+            if let uuid = mac.hardwareUUID {
+                builtIn("Hardware UUID", uuid)
+            }
+            LabeledContent("Full Name") {
+                HStack(spacing: Design.spacingS) {
+                    Text(mac.fullName)
+                        .textSelection(.enabled)
+                    Button("Users & Groups…") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Users-Groups-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .controlSize(.small)
+                    .help("Change your full name in Users & Groups settings")
+                }
+            }
+            LabeledContent("Account Name") {
+                Text(mac.accountName)
+                    .monospaced()
+                    .textSelection(.enabled)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("This Mac")
+        } footer: {
+            Text("Any app can read these without asking, and the names and addresses below. Apps save your full name in documents as the author. The serial number and hardware UUID are built into the Mac: faking them would mean turning off its boot security, so Sammy doesn't.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func builtIn(_ title: LocalizedStringKey, _ value: String) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: Design.spacingS) {
+                Badge(title: String(localized: "Built In"), color: .secondary)
+                    .help("Can't be changed")
+                Text(value)
+                    .monospaced()
+                    .textSelection(.enabled)
+            }
         }
     }
 }

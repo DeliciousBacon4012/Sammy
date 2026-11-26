@@ -207,4 +207,23 @@ final class NetworkIdentityTests: XCTestCase {
         XCTAssertEqual(model.origin(of: model.interfaces[1]), .sammy)
         XCTAssertNil(defaults.object(forKey: "network.setBySammy"))
     }
+
+    /// The identity card reads what any app can: device-tree bytes become text, and this Mac
+    /// has a serial number, a hardware UUID, and the user's names.
+    func testReadsMacIdentity() async {
+        XCTAssertEqual(MacIdentity.text(Data("Mac14,5\0".utf8)), "Mac14,5")
+        XCTAssertEqual(MacIdentity.text("C02XYZ"), "C02XYZ")
+        XCTAssertNil(MacIdentity.text(Data([0, 0])))
+        XCTAssertNil(MacIdentity.text(42))
+
+        let mac = MacIdentity.read()
+        XCTAssertNotNil(mac.serialNumber)
+        XCTAssertEqual(mac.hardwareUUID.flatMap(UUID.init(uuidString:)) != nil, true)
+        XCTAssertNotNil(mac.modelIdentifier)
+        XCTAssertEqual(mac.accountName, NSUserName())
+
+        let model = makeModel(commands: FakeCommands(), admin: FakeAdminRunner(), isDryRun: true)
+        await model.read()
+        XCTAssertEqual(model.mac, mac)
+    }
 }

@@ -109,6 +109,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `TracesModel` (Features/Traces) keeps the counts, the checked traces, the `WipeSchedule`, and the last wipe, and runs its own schedule loop (`startSchedule`, from the main window's first `.task`), so it keeps going after the window closes. `TracesView` is the screen.
 
+`MacIdentity` (Models) reads what any app can learn about the Mac from the I/O Registry; `NetworkIdentityModel` keeps it as `mac` for the This Mac section.
+
 `StartupSwitch` (Services) turns a plist agent or daemon off or on with `launchctl`: agents directly in `gui/<uid>`, daemons through `AdminRunning` as `AdminCommand.launchDaemon`. `StartupItem.canSwitch` says which items it takes.
 
 `PermissionsReader` (Services) reads `Permission`s and `PermissionGrant`s (Models/Permission) from both TCC databases through SQLite3, read-only; `PermissionReset` runs `tccutil`. `PermissionsModel` (Features/Permissions) finds each app by bundle ID off the main thread for names and icons; `PermissionsView` shows it by permission.

@@ -14,6 +14,8 @@ final class NetworkIdentityModel {
     var errorMessage: String?
     /// This Mac's names, which share the screen and the Read Again button.
     let names: NetworkNamesModel
+    /// The model, serial number, hardware UUID, and user's names any app can read.
+    private(set) var mac: MacIdentity?
 
     /// How Randomize makes an address. Kept between launches.
     var style: AddressStyle {
@@ -58,6 +60,7 @@ final class NetworkIdentityModel {
     /// plugged in are left out.
     func read() async {
         await names.read()
+        mac = await Self.readMac()
         guard let output = await commands.run(.networksetup, ["-listallhardwareports"]), output.status == 0 else {
             interfaces = []
             hasRead = true
@@ -156,6 +159,8 @@ final class NetworkIdentityModel {
             defaults.set(bootTime, forKey: Keys.setBySammyBoot)
         }
     }
+
+    @concurrent private static func readMac() async -> MacIdentity { MacIdentity.read() }
 
     static var systemBootTime: TimeInterval {
         var time = timeval()
