@@ -26,6 +26,8 @@ final class SettingsModel {
         case network
         /// The Wi-Fi networks this Mac has saved.
         case wifiNetworks
+        /// Whether the camera or a microphone is on, and alerts when they turn on.
+        case media
         /// Records of what was done: downloads, Finder's recent places, the clipboard.
         case traces
         /// What opens at login or runs in the background.
@@ -38,7 +40,7 @@ final class SettingsModel {
         case scrub
 
         /// A tool rather than a list of settings.
-        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .traces, .startup, .permissions, .compress, .scrub].contains(self) }
+        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .traces, .startup, .permissions, .compress, .scrub].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -533,7 +535,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .traces, .startup, .permissions, .compress, .scrub: []
+        case .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .traces, .startup, .permissions, .compress, .scrub: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

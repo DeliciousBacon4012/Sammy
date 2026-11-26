@@ -53,9 +53,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         !AppPreference.showsMenuBarIconNow
     }
 
-    /// Clicking a leftovers notification opens Orphaned Files.
+    /// Clicking a leftovers notification opens Orphaned Files; a camera or microphone one opens
+    /// Camera & Microphone.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { showOrphans() }
+        let isMedia = response.notification.request.content.categoryIdentifier == LiveNotifier.mediaCategory
+        await MainActor.run {
+            if isMedia {
+                settings?.selection = .media
+                showMainWindow()
+            } else {
+                showOrphans()
+            }
+        }
     }
 
     /// Shown even while Sammy is in front.

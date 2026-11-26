@@ -30,3 +30,28 @@ struct DryRunNotifier: LeftoverNotifying {
         Log.app.info("Dry run: would notify that \(appName, privacy: .public) left \(count) files")
     }
 }
+
+/// Tells the user the camera or a microphone turned on.
+protocol MediaNotifying: Sendable {
+    func mediaTurnedOn(title: String, body: String) async
+}
+
+extension LiveNotifier: MediaNotifying {
+    nonisolated static let mediaCategory = "media"
+
+    func mediaTurnedOn(title: String, body: String) async {
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.categoryIdentifier = Self.mediaCategory
+        try? await center.add(UNNotificationRequest(identifier: "media.\(UUID().uuidString)", content: content, trigger: nil))
+    }
+}
+
+extension DryRunNotifier: MediaNotifying {
+    func mediaTurnedOn(title: String, body: String) async {
+        Log.app.info("Dry run: would notify \(title, privacy: .public): \(body, privacy: .public)")
+    }
+}

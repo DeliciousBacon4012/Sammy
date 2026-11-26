@@ -113,6 +113,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `WiFiNetworks` (Services) reads the saved Wi-Fi networks and forgets them through `AdminCommand.forgetWiFi`; `WiFiNetworksModel` and `WiFiNetworksView` (Features/WiFi) are Privacy › Wi-Fi Networks.
 
+`MediaDevices` (Services) reads whether a camera is on and which programs use a microphone; `MediaAlertsModel` (Features/MediaAlerts) checks it every two seconds from the main window's first `.task` (`startWatching`), keeps the events, and notifies through `MediaNotifying` (`LiveNotifier`, or `DryRunNotifier` in a dry run).
+
 `StartupSwitch` (Services) turns a plist agent or daemon off or on with `launchctl`: agents directly in `gui/<uid>`, daemons through `AdminRunning` as `AdminCommand.launchDaemon`. `StartupItem.canSwitch` says which items it takes.
 
 `PermissionsReader` (Services) reads `Permission`s and `PermissionGrant`s (Models/Permission) from both TCC databases through SQLite3, read-only; `PermissionReset` runs `tccutil`. `PermissionsModel` (Features/Permissions) finds each app by bundle ID off the main thread for names and icons; `PermissionsView` shows it by permission.

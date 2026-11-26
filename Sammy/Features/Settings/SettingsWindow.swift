@@ -11,6 +11,7 @@ struct SettingsWindow: View {
     let packages: PackagesModel
     let network: NetworkIdentityModel
     let wifi: WiFiNetworksModel
+    let media: MediaAlertsModel
     let traces: TracesModel
     let startup: StartupItemsModel
     let permissions: PermissionsModel
@@ -32,6 +33,7 @@ struct SettingsWindow: View {
             case .packages: PackagesView(model: packages)
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
+            case .media: MediaAlertsView(model: media)
             case .traces: TracesView(model: traces)
             case .startup: StartupItemsView(model: startup)
             case .permissions: PermissionsView(model: permissions)
@@ -194,6 +196,8 @@ private struct Sidebar: View {
                     .tag(SettingsModel.SidebarItem.network)
                 Label("Wi-Fi Networks", systemImage: "wifi")
                     .tag(SettingsModel.SidebarItem.wifiNetworks)
+                Label("Camera & Microphone", systemImage: "web.camera")
+                    .tag(SettingsModel.SidebarItem.media)
                 Label("Wipe Traces", systemImage: "eraser")
                     .tag(SettingsModel.SidebarItem.traces)
                 Label("Startup Items", systemImage: "power")
