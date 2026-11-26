@@ -31,6 +31,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case ifconfig = "/sbin/ifconfig"
     /// Lists what starts on its own (`dumpbtm`): login items, agents, and daemons.
     case sfltool = "/usr/bin/sfltool"
+    /// Resets an app's privacy permission, so it has to ask again.
+    case tccutil = "/usr/bin/tccutil"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {

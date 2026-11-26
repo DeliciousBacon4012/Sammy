@@ -148,6 +148,9 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0)) }
     }
 
+    /// A bundle ID like "com.example.App": the same characters as a label.
+    static func isBundleID(_ text: String) -> Bool { isLaunchLabel(text) }
+
     /// DNS addresses from what someone typed: IPv4 or IPv6, separated by spaces or commas.
     /// Nil when any of it isn't an address.
     static func dnsAddresses(from text: String) -> [String]? {
