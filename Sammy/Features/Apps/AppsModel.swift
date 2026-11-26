@@ -256,6 +256,32 @@ final class AppsModel {
         }
     }
 
+    /// The selected app's files by kind, in the order kinds are listed, with each kind's size.
+    var leftoverGroups: [(kind: LeftoverLocation.Kind, items: [Leftover], size: Int64)] {
+        Dictionary(grouping: leftovers, by: \.kind).sorted { $0.key < $1.key }.map { kind, items in
+            (kind, items, items.compactMap(size(of:)).reduce(0, +))
+        }
+    }
+
+    /// The selected app's logs, caches, crash reports, saved window state, and temporary files:
+    /// the app makes them again as needed, so clearing them keeps it working.
+    var clearable: [Leftover] {
+        let kinds: Set<LeftoverLocation.Kind> = [.caches, .logs, .crashReports, .savedState, .temporary]
+        return leftovers.filter { kinds.contains($0.kind) && unavailableReason($0) == nil }
+    }
+
+    var clearableSize: Int64 { clearable.compactMap(size(of:)).reduce(0, +) }
+
+    /// Moves the selected app's logs and caches to the Trash in one step, for Put Back like the rest.
+    func clearLogsAndCaches() async {
+        guard let app = selected, !isRemoving else { return }
+        let items = clearable
+        guard !items.isEmpty else { return }
+        await moveToTrash(items, label: String(localized: "\(app.name)'s logs and caches"),
+                          prompt: String(localized: "Sammy wants to move \(app.name)'s logs and caches to the Trash."))
+        findLeftovers()
+    }
+
     /// Moves the ticked items to the Trash: what Sammy can move at once, then the rest after
     /// one administrator password. Quits the app first if it's open and being removed.
     func remove() async {

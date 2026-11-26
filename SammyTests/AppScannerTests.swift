@@ -135,6 +135,26 @@ final class AppsModelTests: XCTestCase {
         XCTAssertTrue(model.removals.isEmpty)
     }
 
+    /// The inspector groups an app's files by kind, and Clear Logs and Caches moves only the
+    /// cache to the Trash, leaving the app and its settings.
+    func testClearsLogsAndCaches() async throws {
+        let model = try makeAlphaWithLeftovers()
+        await model.refresh()
+        model.selection = model.apps.first?.id
+        await model.waitForLeftovers()
+        XCTAssertEqual(model.leftoverGroups.map(\.kind), [.app, .preferences, .caches, .containers, .launchAgents])
+        XCTAssertEqual(model.clearable.map(\.kind), [.caches])
+
+        await model.clearLogsAndCaches()
+        await model.waitForLeftovers()
+        XCTAssertTrue(admin.calls.isEmpty, "A cache needs no password")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("Trash").path), ["com.example.alpha"])
+        XCTAssertEqual(model.apps.map(\.name), ["Alpha"])
+        XCTAssertFalse(model.leftovers.contains { $0.kind == .caches })
+        XCTAssertTrue(model.leftovers.contains { $0.kind == .preferences })
+        XCTAssertEqual(model.removals.first?.items.count, 1, "It can be put back")
+    }
+
     func testCanceledPasswordStillMovesTheRest() async throws {
         let model = try makeAlphaWithLeftovers()
         admin.answer = .canceled

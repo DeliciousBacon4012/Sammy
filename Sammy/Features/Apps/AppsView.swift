@@ -299,6 +299,7 @@ private struct LeftoversSection: View {
     @Bindable var model: AppsModel
     let app: AppInfo
     @State private var confirms = false
+    @State private var clearing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Design.spacingM) {
@@ -324,9 +325,23 @@ private struct LeftoversSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            VStack(spacing: Design.spacingXS) {
-                ForEach(model.leftovers) { item in
-                    LeftoverRow(item: item, size: model.size(of: item), reason: model.unavailableReason(item), isChosen: chosen(item))
+            VStack(alignment: .leading, spacing: Design.spacingS) {
+                ForEach(model.leftoverGroups, id: \.kind) { group in
+                    VStack(alignment: .leading, spacing: Design.spacingXS) {
+                        HStack {
+                            Text(group.kind.title)
+                            Spacer()
+                            if group.size > 0 {
+                                Text(group.size.formatted(.byteCount(style: .file)))
+                                    .monospacedDigit()
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        ForEach(group.items) { item in
+                            LeftoverRow(item: item, size: model.size(of: item), reason: model.unavailableReason(item), isChosen: chosen(item))
+                        }
+                    }
                 }
             }
             .animation(.response, value: model.leftovers)
@@ -338,6 +353,23 @@ private struct LeftoversSection: View {
                     }
                 }
                 .help("macOS guards other apps' containers. With Full Disk Access, Sammy can measure and move them.")
+            }
+
+            if !model.clearable.isEmpty {
+                Button {
+                    clearing = true
+                } label: {
+                    Text(model.clearableSize > 0 ? "Clear Logs and Caches (\(model.clearableSize.formatted(.byteCount(style: .file))))…" : "Clear Logs and Caches…")
+                        .frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .disabled(model.isRemoving || model.isFindingLeftovers)
+                .help("Move \(app.name)'s logs, caches, crash reports, and saved windows to the Trash. The app keeps working and makes new ones.")
+                .confirmationDialog("Clear \(app.name)'s Logs and Caches?", isPresented: $clearing) {
+                    Button("Move to Trash") { Task { await model.clearLogsAndCaches() } }
+                } message: {
+                    Text("\(app.name) keeps working and makes new ones as needed. Put them back from Removed in the toolbar until the Trash is emptied.")
+                }
             }
 
             Button(role: .destructive) {
