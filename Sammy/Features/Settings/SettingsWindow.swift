@@ -12,6 +12,7 @@ struct SettingsWindow: View {
     let network: NetworkIdentityModel
     let traces: TracesModel
     let startup: StartupItemsModel
+    let permissions: PermissionsModel
     let compress: CompressModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
@@ -30,6 +31,7 @@ struct SettingsWindow: View {
             case .network: NetworkIdentityView(model: network)
             case .traces: TracesView(model: traces)
             case .startup: StartupItemsView(model: startup)
+            case .permissions: PermissionsView(model: permissions)
             case .compress: CompressView(model: compress)
             case .all, .group, .category: SettingsDetail(model: model)
             }
@@ -189,6 +191,8 @@ private struct Sidebar: View {
                     .tag(SettingsModel.SidebarItem.traces)
                 Label("Startup Items", systemImage: "power")
                     .tag(SettingsModel.SidebarItem.startup)
+                Label("App Permissions", systemImage: "hand.raised")
+                    .tag(SettingsModel.SidebarItem.permissions)
             }
             Section("Files", isExpanded: $filesOpen) {
                 Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")

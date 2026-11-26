@@ -78,6 +78,39 @@ final class PermissionsTests: XCTestCase {
         XCTAssertEqual(Permission.fullDiskAccess.serviceName, "SystemPolicyAllFiles")
     }
 
+    /// The list by permission, allowed first; a dry run's reset drops the row, a live one that
+    /// fails says so, and no access shows as such.
+    func testModel() async throws {
+        let user = try makeDatabase("user.db", rows: [
+            ("kTCCServiceCamera", "com.example.A", 0, 0, 1_790_000_000, "UNUSED"),
+            ("kTCCServiceCamera", "com.example.B", 0, 2, 1_790_000_000, "UNUSED"),
+        ])
+        let system = try makeDatabase("system.db", rows: [
+            ("kTCCServiceSystemPolicyAllFiles", "com.example.A", 0, 2, 1_790_000_000, "UNUSED"),
+        ])
+        let model = PermissionsModel(reader: PermissionsReader(databases: [user, system]), resetter: PermissionReset(commands: FakeCommands(), isDryRun: true))
+        await model.read()
+        XCTAssertFalse(model.needsAccess)
+        XCTAssertEqual(model.sections.map(\.permission), [.fullDiskAccess, .camera], "Most powerful first")
+        XCTAssertEqual(model.sections[1].grants.map(\.client), ["com.example.B", "com.example.A"], "Allowed first")
+        XCTAssertEqual(model.name(of: model.sections[1].grants[0]), "com.example.B", "An app that's gone shows its bundle ID")
+        XCTAssertEqual(model.appCount, 2)
+        XCTAssertEqual(model.allowedCount, 2)
+        await model.reset(model.sections[1].grants[0])
+        XCTAssertEqual(model.grants.count, 2)
+        XCTAssertNil(model.errorMessage)
+
+        let live = PermissionsModel(reader: PermissionsReader(databases: [user, system]), resetter: PermissionReset(commands: FakeCommands(), isDryRun: false))
+        await live.read()
+        await live.reset(try XCTUnwrap(live.grants.first))
+        XCTAssertNotNil(live.errorMessage, "tccutil had no answer")
+
+        let locked = PermissionsModel(reader: PermissionsReader(databases: [folder.appendingPathComponent("none/TCC.db")]), resetter: PermissionReset(commands: FakeCommands(), isDryRun: true))
+        await locked.read()
+        XCTAssertTrue(locked.needsAccess)
+        XCTAssertTrue(locked.hasRead)
+    }
+
     // MARK: - Helpers
 
     /// A permission database shaped like macOS's, with the columns that matter and a few others.

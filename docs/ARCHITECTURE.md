@@ -111,7 +111,7 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `StartupSwitch` (Services) turns a plist agent or daemon off or on with `launchctl`: agents directly in `gui/<uid>`, daemons through `AdminRunning` as `AdminCommand.launchDaemon`. `StartupItem.canSwitch` says which items it takes.
 
-`PermissionsReader` (Services) reads `Permission`s and `PermissionGrant`s (Models/Permission) from both TCC databases through SQLite3, read-only; `PermissionReset` runs `tccutil`.
+`PermissionsReader` (Services) reads `Permission`s and `PermissionGrant`s (Models/Permission) from both TCC databases through SQLite3, read-only; `PermissionReset` runs `tccutil`. `PermissionsModel` (Features/Permissions) finds each app by bundle ID off the main thread for names and icons; `PermissionsView` shows it by permission.
 
 `StartupItemsModel` (Features/Startup) holds the list, shares one read between callers, and turns items off and on (a dry run keeps the change in the list until the next read); `StartupItemsView` shows it by kind, with `StartupItemRow` for each item.
 
