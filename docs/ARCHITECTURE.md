@@ -111,6 +111,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `MacIdentity` (Models) reads what any app can learn about the Mac from the I/O Registry; `NetworkIdentityModel` keeps it as `mac` for the This Mac section.
 
+`WiFiNetworks` (Services) reads the saved Wi-Fi networks and forgets them through `AdminCommand.forgetWiFi`; `WiFiNetworksModel` and `WiFiNetworksView` (Features/WiFi) are Privacy › Wi-Fi Networks.
+
 `StartupSwitch` (Services) turns a plist agent or daemon off or on with `launchctl`: agents directly in `gui/<uid>`, daemons through `AdminRunning` as `AdminCommand.launchDaemon`. `StartupItem.canSwitch` says which items it takes.
 
 `PermissionsReader` (Services) reads `Permission`s and `PermissionGrant`s (Models/Permission) from both TCC databases through SQLite3, read-only; `PermissionReset` runs `tccutil`. `PermissionsModel` (Features/Permissions) finds each app by bundle ID off the main thread for names and icons; `PermissionsView` shows it by permission.

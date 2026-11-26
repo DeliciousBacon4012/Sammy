@@ -10,6 +10,7 @@ struct SettingsWindow: View {
     let plugins: PluginsModel
     let packages: PackagesModel
     let network: NetworkIdentityModel
+    let wifi: WiFiNetworksModel
     let traces: TracesModel
     let startup: StartupItemsModel
     let permissions: PermissionsModel
@@ -30,6 +31,7 @@ struct SettingsWindow: View {
             case .plugins: PluginsView(model: plugins)
             case .packages: PackagesView(model: packages)
             case .network: NetworkIdentityView(model: network)
+            case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .traces: TracesView(model: traces)
             case .startup: StartupItemsView(model: startup)
             case .permissions: PermissionsView(model: permissions)
@@ -190,6 +192,8 @@ private struct Sidebar: View {
             Section("Privacy", isExpanded: $privacyOpen) {
                 Label("Network Identity", systemImage: "network.badge.shield.half.filled")
                     .tag(SettingsModel.SidebarItem.network)
+                Label("Wi-Fi Networks", systemImage: "wifi")
+                    .tag(SettingsModel.SidebarItem.wifiNetworks)
                 Label("Wipe Traces", systemImage: "eraser")
                     .tag(SettingsModel.SidebarItem.traces)
                 Label("Startup Items", systemImage: "power")

@@ -43,6 +43,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// Turns a daemon off (stops it, and launchd won't start it again) or back on, by its label
     /// and its plist in /Library/LaunchDaemons. Both are checked before they get here.
     case launchDaemon(label: String, plist: String, on: Bool)
+    /// Removes a saved Wi-Fi network. Both are checked before they get here.
+    case forgetWiFi(device: String, network: String)
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -60,6 +62,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
                    Invocation(arguments: [launchctl, "bootstrap", "system", service.plist], mayFail: true)]
                 : [Invocation(arguments: [launchctl, "disable", "system/\(service.label)"]),
                    Invocation(arguments: [launchctl, "bootout", "system/\(service.label)"], mayFail: true)]
+        case .forgetWiFi(let device, let network):
+            return [Invocation(arguments: [Tool.networksetup.rawValue, "-removepreferredwirelessnetwork", device, network])]
         case .launchDaemon(let label, let plist, let on):
             let launchctl = Tool.launchctl.rawValue
             return on
@@ -104,7 +108,7 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
-        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress, .launchDaemon:
+        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress, .launchDaemon, .forgetWiFi:
             return invocations.map(\.arguments)
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }
