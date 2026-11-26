@@ -29,7 +29,7 @@ struct SettingsWindow: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
-            case .apps: AppsView(model: apps)
+            case .apps: AppsView(model: apps, permissions: permissions)
             case .orphans: OrphansView(model: orphans)
             case .developer: DeveloperFilesView(model: developer)
             case .plugins: PluginsView(model: plugins)

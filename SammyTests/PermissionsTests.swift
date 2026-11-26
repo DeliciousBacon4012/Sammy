@@ -96,6 +96,8 @@ final class PermissionsTests: XCTestCase {
         XCTAssertEqual(model.name(of: model.sections[1].grants[0]), "com.example.B", "An app that's gone shows its bundle ID")
         XCTAssertEqual(model.appCount, 2)
         XCTAssertEqual(model.allowedCount, 2)
+        XCTAssertEqual(model.grants(for: "com.example.A").map(\.permission), [.fullDiskAccess, .camera], "The inspector's list, in the same order")
+        XCTAssertTrue(model.grants(for: "com.example.C").isEmpty)
         await model.reset(model.sections[1].grants[0])
         XCTAssertEqual(model.grants.count, 2)
         XCTAssertNil(model.errorMessage)

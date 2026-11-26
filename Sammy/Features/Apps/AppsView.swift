@@ -5,6 +5,7 @@ import SwiftUI
 /// Drop an app from anywhere to look at it.
 struct AppsView: View {
     @Bindable var model: AppsModel
+    let permissions: PermissionsModel
     @State private var showsInspector = true
     @State private var showsRemoved = false
     @State private var isDropTargeted = false
@@ -26,7 +27,7 @@ struct AppsView: View {
                 }
             }
             .inspector(isPresented: $showsInspector) {
-                AppInspector(model: model)
+                AppInspector(model: model, permissions: permissions)
                     .inspectorColumnWidth(min: 280, ideal: 330, max: 420)
             }
             .alert("Couldn't Move Everything", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
@@ -238,6 +239,7 @@ private struct AppList: View {
 /// Mac, ticked for Move to Trash.
 private struct AppInspector: View {
     @Bindable var model: AppsModel
+    let permissions: PermissionsModel
 
     var body: some View {
         if let app = model.selected {
@@ -272,6 +274,10 @@ private struct AppInspector: View {
                     }
                     .font(.callout)
 
+                    if let bundleID = app.bundleID {
+                        Divider()
+                        AppPermissionsSection(permissions: permissions, bundleID: bundleID, appName: app.name)
+                    }
                     Divider()
                     LeftoversSection(model: model, app: app)
                 }

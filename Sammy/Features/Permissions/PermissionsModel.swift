@@ -33,6 +33,16 @@ final class PermissionsModel {
         }
     }
 
+    /// One app's answers, in the order permissions are listed, for the app inspector.
+    func grants(for bundleID: String) -> [PermissionGrant] {
+        let order = Dictionary(uniqueKeysWithValues: Permission.allCases.enumerated().map { ($1, $0) })
+        return grants.filter { $0.client == bundleID }.sorted {
+            order[$0.permission, default: 0] != order[$1.permission, default: 0]
+                ? order[$0.permission, default: 0] < order[$1.permission, default: 0]
+                : (targetName(of: $0) ?? "").localizedStandardCompare(targetName(of: $1) ?? "") == .orderedAscending
+        }
+    }
+
     var allowedCount: Int { grants.filter(\.isAllowed).count }
     var appCount: Int { Set(grants.map(\.client)).count }
 
