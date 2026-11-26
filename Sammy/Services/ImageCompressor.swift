@@ -54,7 +54,6 @@ nonisolated enum ImageCompressor {
     /// What ImageIO changes on the way: quality, size, and the details to leave out. A key set
     /// to null is removed from the copy.
     private static func options(for type: UTType, properties: [CFString: Any], settings: ImageSettings) -> [CFString: Any] {
-        let null = kCFNull as Any
         var options: [CFString: Any] = [kCGImageDestinationPreserveGainMap: true]
         var tiff: [CFString: Any] = [:]
         var exif: [CFString: Any] = [:]
@@ -75,29 +74,8 @@ nonisolated enum ImageCompressor {
            max(width, height) > maxLongSide {
             options[kCGImageDestinationImageMaxPixelSize] = maxLongSide
         }
-        if settings.removesLocation {
-            options[kCGImagePropertyGPSDictionary] = null
-            for key in [kCGImagePropertyIPTCCity, kCGImagePropertyIPTCSubLocation, kCGImagePropertyIPTCProvinceState,
-                        kCGImagePropertyIPTCCountryPrimaryLocationName, kCGImagePropertyIPTCCountryPrimaryLocationCode,
-                        kCGImagePropertyIPTCContentLocationName, kCGImagePropertyIPTCContentLocationCode,
-                        kCGImagePropertyIPTCExtLocationCreated, kCGImagePropertyIPTCExtLocationShown] {
-                iptc[key] = null
-            }
-        }
-        if settings.removesCameraDetails {
-            for key in [kCGImagePropertyTIFFMake, kCGImagePropertyTIFFModel, kCGImagePropertyTIFFSoftware, kCGImagePropertyTIFFHostComputer] {
-                tiff[key] = null
-            }
-            for key in [kCGImagePropertyExifLensMake, kCGImagePropertyExifLensModel, kCGImagePropertyExifLensSerialNumber,
-                        kCGImagePropertyExifLensSpecification, kCGImagePropertyExifBodySerialNumber, kCGImagePropertyExifCameraOwnerName] {
-                exif[key] = null
-            }
-            for key in [kCGImagePropertyExifAuxDictionary, kCGImagePropertyMakerAppleDictionary, kCGImagePropertyMakerCanonDictionary,
-                        kCGImagePropertyMakerNikonDictionary, kCGImagePropertyMakerMinoltaDictionary, kCGImagePropertyMakerFujiDictionary,
-                        kCGImagePropertyMakerOlympusDictionary, kCGImagePropertyMakerPentaxDictionary, kCGImagePropertyCIFFDictionary] {
-                options[key] = null
-            }
-        }
+        PrivateDetails.remove(location: settings.removesLocation, camera: settings.removesCameraDetails, author: false,
+                              options: &options, tiff: &tiff, exif: &exif, iptc: &iptc)
         if !tiff.isEmpty { options[kCGImagePropertyTIFFDictionary] = tiff }
         if !exif.isEmpty { options[kCGImagePropertyExifDictionary] = exif }
         if !iptc.isEmpty { options[kCGImagePropertyIPTCDictionary] = iptc }
