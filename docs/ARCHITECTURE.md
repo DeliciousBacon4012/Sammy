@@ -117,6 +117,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `ListeningAppsReader` (Services) finds programs waiting for connections with lsof and netstat; `CodeSigner` says who signed a file. `ListeningAppsModel` and `ListeningAppsView` (Features/Listening) are Privacy › Listening Apps.
 
+`LockDownModel` (Features/LockDown) runs `LockDownStep`s through `LockDownActing` (`LiveLockDown`, or `DryRunLockDown` in a dry run); `LockDownView` is Privacy › Lock Down, and `MenuBarPanel` has its button.
+
 `StartupSwitch` (Services) turns a plist agent or daemon off or on with `launchctl`: agents directly in `gui/<uid>`, daemons through `AdminRunning` as `AdminCommand.launchDaemon`. `StartupItem.canSwitch` says which items it takes.
 
 `PermissionsReader` (Services) reads `Permission`s and `PermissionGrant`s (Models/Permission) from both TCC databases through SQLite3, read-only; `PermissionReset` runs `tccutil`. `PermissionsModel` (Features/Permissions) finds each app by bundle ID off the main thread for names and icons; `PermissionsView` shows it by permission.

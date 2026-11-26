@@ -7,6 +7,7 @@ import SwiftUI
 struct MenuBarPanel: View {
     let model: SettingsModel
     let orphans: OrphansModel
+    let lockDown: LockDownModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
@@ -41,6 +42,15 @@ struct MenuBarPanel: View {
                     openSammy()
                 }
             }
+            Button {
+                Task { await lockDown.lockDown() }
+            } label: {
+                Label("Lock Down", systemImage: "lock.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .disabled(lockDown.isRunning || lockDown.steps.isEmpty)
+            .help("Run Lock Down's steps now")
             Divider()
             footer
         }
