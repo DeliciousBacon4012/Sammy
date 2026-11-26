@@ -35,7 +35,7 @@
 - [~] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
 
 **E. Privacy tools**
-- [ ] E1. Wipe traces: the download log, recent items, Finder recents, and the clipboard, now or on a schedule
+- [~] E1. Wipe traces: the download log, recent items, Finder recents, and the clipboard, now or on a schedule
 - [ ] E2. Startup items audit: everything that starts on its own, who signed it, when it appeared, and a way to turn it off
 - [ ] E3. App permissions audit: camera, microphone, screen recording, Accessibility, Full Disk Access, and more, with reset
 - [ ] E4. Metadata scrubber (in Files, beside Compress): drop files to strip location, device, and author details

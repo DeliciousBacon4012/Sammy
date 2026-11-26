@@ -10,6 +10,7 @@ struct SettingsWindow: View {
     let plugins: PluginsModel
     let packages: PackagesModel
     let network: NetworkIdentityModel
+    let traces: TracesModel
     let compress: CompressModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
@@ -26,6 +27,7 @@ struct SettingsWindow: View {
             case .plugins: PluginsView(model: plugins)
             case .packages: PackagesView(model: packages)
             case .network: NetworkIdentityView(model: network)
+            case .traces: TracesView(model: traces)
             case .compress: CompressView(model: compress)
             case .all, .group, .category: SettingsDetail(model: model)
             }
@@ -181,6 +183,8 @@ private struct Sidebar: View {
             Section("Privacy", isExpanded: $privacyOpen) {
                 Label("Network Identity", systemImage: "network.badge.shield.half.filled")
                     .tag(SettingsModel.SidebarItem.network)
+                Label("Wipe Traces", systemImage: "eraser")
+                    .tag(SettingsModel.SidebarItem.traces)
             }
             Section("Files", isExpanded: $filesOpen) {
                 Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")
