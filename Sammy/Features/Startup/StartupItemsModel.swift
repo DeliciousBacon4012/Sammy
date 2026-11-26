@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Privacy › Startup Items: what opens at login or runs in the background, read from macOS's
-/// own list, grouped by kind.
+/// own list, grouped by kind, with a switch for the agents and daemons Sammy can turn off.
 @Observable
 final class StartupItemsModel {
     private(set) var items: [StartupItem] = []
@@ -10,12 +10,17 @@ final class StartupItemsModel {
     private(set) var hasRead = false
     /// The list couldn't be read.
     private(set) var failed = false
+    /// Items being turned off or on, by ID.
+    private(set) var changing: Set<String> = []
+    var errorMessage: String?
 
     @ObservationIgnored private let reader: StartupItemsReader
+    @ObservationIgnored private let switcher: StartupSwitch
     @ObservationIgnored private var reading: Task<Void, Never>?
 
-    init(reader: StartupItemsReader) {
+    init(reader: StartupItemsReader, switcher: StartupSwitch) {
         self.reader = reader
+        self.switcher = switcher
     }
 
     /// The items by kind, in the order the kinds are listed, each by name.
@@ -41,5 +46,27 @@ final class StartupItemsModel {
         }
         reading = task
         await task.value
+    }
+
+    /// Turns an item off or back on, then reads the list again to show what launchd has now.
+    /// A dry run changes nothing, so it shows the change in the list until the next read.
+    func set(_ item: StartupItem, on: Bool) async {
+        guard item.canSwitch, !changing.contains(item.id) else { return }
+        changing.insert(item.id)
+        defer { changing.remove(item.id) }
+        do {
+            try await switcher.set(item, on: on)
+            if switcher.isDryRun {
+                if let index = items.firstIndex(where: { $0.id == item.id }) { items[index].isDisabledByLaunchd = !on }
+            } else {
+                await read()
+            }
+        } catch AdminError.canceled {
+            // The password dialog was closed; nothing changed.
+        } catch {
+            errorMessage = on
+                ? String(localized: "\(item.displayName) couldn't be turned on.")
+                : String(localized: "\(item.displayName) couldn't be turned off.")
+        }
     }
 }

@@ -109,7 +109,9 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `TracesModel` (Features/Traces) keeps the counts, the checked traces, the `WipeSchedule`, and the last wipe, and runs its own schedule loop (`startSchedule`, from the main window's first `.task`), so it keeps going after the window closes. `TracesView` is the screen.
 
-`StartupItemsModel` (Features/Startup) holds the list and shares one read between callers; `StartupItemsView` shows it by kind, with `StartupItemRow` for each item.
+`StartupSwitch` (Services) turns a plist agent or daemon off or on with `launchctl`: agents directly in `gui/<uid>`, daemons through `AdminRunning` as `AdminCommand.launchDaemon`. `StartupItem.canSwitch` says which items it takes.
+
+`StartupItemsModel` (Features/Startup) holds the list, shares one read between callers, and turns items off and on (a dry run keeps the change in the list until the next read); `StartupItemsView` shows it by kind, with `StartupItemRow` for each item.
 
 ## The plan
 

@@ -34,6 +34,8 @@ nonisolated struct StartupItem: Identifiable, Hashable, Sendable {
     let isSystemWide: Bool
     /// When its file appeared on the Mac.
     var appeared: Date?
+    /// Switched off in launchd itself (`launchctl disable`), which is how Sammy turns one off.
+    var isDisabledByLaunchd = false
 
     /// Part of macOS. Apple's own items carry no developer or team in the list.
     var isApple: Bool { [url, appURL].contains { $0?.path.hasPrefix("/System/") == true } }
@@ -46,8 +48,23 @@ nonisolated struct StartupItem: Identifiable, Hashable, Sendable {
         return parentName
     }
 
-    /// Off in Login Items settings, or never switched on.
-    var isOff: Bool { !isEnabled || !isAllowed }
+    /// Off in Login Items settings or in launchd, or never switched on.
+    var isOff: Bool { !isEnabled || !isAllowed || isDisabledByLaunchd }
+
+    /// launchd's name for it: the identifier after its type number ("16.com.example.helper").
+    var label: String? {
+        guard let dot = identifier.firstIndex(of: "."), Int(identifier[..<dot]) != nil else { return nil }
+        let label = String(identifier[identifier.index(after: dot)...])
+        return AdminCommand.isLaunchLabel(label) ? label : nil
+    }
+
+    /// Whether Sammy can turn it off and on: an agent or daemon set up by a plist, the older
+    /// way, that Login Items settings hasn't switched off. Login items and the ones an app
+    /// manages itself are switched in Login Items settings.
+    var canSwitch: Bool {
+        guard isLegacy, isAllowed, label != nil, let path = url?.path, path.hasSuffix(".plist") else { return false }
+        return kind == .agent || (kind == .daemon && path.hasPrefix("/Library/LaunchDaemons/"))
+    }
 
     /// The app it comes with, for its icon: the parent app, the item itself when it's an app,
     /// or the app its program sits in.

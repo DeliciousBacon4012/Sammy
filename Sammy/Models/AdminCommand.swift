@@ -40,6 +40,9 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// macOS hides it from apps: it fails when another address is in use, or, for a restore,
     /// when the one it `replaces` still is. Device and addresses are checked before they get here.
     case macAddress(device: String, address: String, isWiFi: Bool, replaces: String? = nil)
+    /// Turns a daemon off (stops it, and launchd won't start it again) or back on, by its label
+    /// and its plist in /Library/LaunchDaemons. Both are checked before they get here.
+    case launchDaemon(label: String, plist: String, on: Bool)
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -57,6 +60,13 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
                    Invocation(arguments: [launchctl, "bootstrap", "system", service.plist], mayFail: true)]
                 : [Invocation(arguments: [launchctl, "disable", "system/\(service.label)"]),
                    Invocation(arguments: [launchctl, "bootout", "system/\(service.label)"], mayFail: true)]
+        case .launchDaemon(let label, let plist, let on):
+            let launchctl = Tool.launchctl.rawValue
+            return on
+                ? [Invocation(arguments: [launchctl, "enable", "system/\(label)"]),
+                   Invocation(arguments: [launchctl, "bootstrap", "system", plist], mayFail: true)]
+                : [Invocation(arguments: [launchctl, "disable", "system/\(label)"]),
+                   Invocation(arguments: [launchctl, "bootout", "system/\(label)"], mayFail: true)]
         case .disableAutoLogin:
             return [Invocation(arguments: ["/usr/bin/defaults", "delete", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"], mayFail: true),
                     Invocation(arguments: ["/bin/rm", "-f", "/etc/kcpassword"])]
@@ -94,7 +104,7 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
-        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress:
+        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress, .launchDaemon:
             return invocations.map(\.arguments)
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }
@@ -130,6 +140,12 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
         case .power(let setting, let on):
             return [[Tool.pmset.rawValue, "-a", setting.rawValue, on ? "1" : "0"]]
         }
+    }
+
+    /// A launchd label: letters, digits, dots, hyphens, and underscores, as plists use.
+    static func isLaunchLabel(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 255 && !text.hasPrefix(".") && !text.hasPrefix("-")
+            && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0)) }
     }
 
     /// DNS addresses from what someone typed: IPv4 or IPv6, separated by spaces or commas.

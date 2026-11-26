@@ -22,7 +22,10 @@ struct SammyApp: App {
         relauncher: SystemRelauncher(commands: ProcessRunner(), isDryRun: isDryRun),
         isDryRun: isDryRun
     ))
-    @State private var startup = StartupItemsModel(reader: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))))
+    @State private var startup = StartupItemsModel(
+        reader: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))),
+        switcher: StartupSwitch(commands: ProcessRunner(), admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), isDryRun: isDryRun)
+    )
     @State private var compress = CompressModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate

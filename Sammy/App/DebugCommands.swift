@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "dumpStartup <path>", "compressTab <video|image|pdf>", "dumpCompress <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "compressTab <video|image|pdf>", "dumpCompress <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -188,9 +188,13 @@ enum DebugCommands {
         case ("dumpStartup", 2):
             await startup.read()
             let lines = startup.items.map { item in
-                "\(item.kind.rawValue) \(item.name) | \(item.identifier) | developer=\(item.developer ?? "none") team=\(item.teamID ?? "none") off=\(item.isOff) legacy=\(item.isLegacy) everyone=\(item.isSystemWide) parent=\(item.parentName ?? "none") app=\(item.appURL?.path ?? "none") url=\(item.url?.path ?? "none") appeared=\(item.appeared.map { "\($0)" } ?? "none")"
+                "\(item.kind.rawValue) \(item.name) | \(item.identifier) | developer=\(item.developer ?? "none") team=\(item.teamID ?? "none") off=\(item.isOff) launchdOff=\(item.isDisabledByLaunchd) switchable=\(item.canSwitch) legacy=\(item.isLegacy) everyone=\(item.isSystemWide) parent=\(item.parentName ?? "none") app=\(item.appURL?.path ?? "none") url=\(item.url?.path ?? "none") appeared=\(item.appeared.map { "\($0)" } ?? "none")"
             }
             try? (["failed=\(startup.failed)"] + lines).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("startupSwitch", 3):
+            if let item = startup.items.first(where: { $0.identifier == parts[1] }) {
+                await startup.set(item, on: parts[2] == "on")
+            }
         case ("replaceOriginals", 2):
             compress.replacesOriginals = parts[1] == "on"
         case ("compressTab", 2):

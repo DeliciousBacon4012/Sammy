@@ -2,9 +2,11 @@ import AppKit
 import SwiftUI
 
 /// Privacy › Startup Items: what opens at login or runs in the background, by kind, with who
-/// signed each one. Unsigned items are marked, since nothing vouches for them.
+/// signed each one. Unsigned items are marked, since nothing vouches for them. Agents and
+/// daemons set up by a plist have a switch; turning one off asks first.
 struct StartupItemsView: View {
-    let model: StartupItemsModel
+    @Bindable var model: StartupItemsModel
+    @State private var turningOff: StartupItem?
     @Namespace private var glass
 
     var body: some View {
@@ -28,6 +30,35 @@ struct StartupItemsView: View {
                 }
             }
             .task { if !model.hasRead { await model.read() } }
+            .confirmationDialog(
+                turningOff.map { String(localized: "Turn Off \($0.displayName)?") } ?? "",
+                isPresented: Binding(get: { turningOff != nil }, set: { if !$0 { turningOff = nil } }),
+                presenting: turningOff
+            ) { item in
+                Button("Turn Off") { Task { await model.set(item, on: false) } }
+            } message: { item in
+                Text(Self.turnOffMessage(item))
+            }
+            .alert("Couldn't Change It", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+                Button("OK") { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
+    }
+
+    static func turnOffMessage(_ item: StartupItem) -> String {
+        var parts = [String(localized: "It stops now and won't start again until you turn it back on here.")]
+        if let app = item.parentName, app != item.developer {
+            parts.append(String(localized: "\(app) may not work as before."))
+        }
+        if item.kind == .daemon { parts.append(String(localized: "This needs an administrator password.")) }
+        return parts.joined(separator: " ")
+    }
+
+    static func openLoginItemsSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @ViewBuilder
@@ -52,7 +83,11 @@ struct StartupItemsView: View {
             List {
                 ForEach(model.sections, id: \.kind) { section in
                     Section {
-                        ForEach(section.items) { StartupItemRow(item: $0) }
+                        ForEach(section.items) { item in
+                            StartupItemRow(item: item, isChanging: model.changing.contains(item.id)) { on in
+                                if on { Task { await model.set(item, on: true) } } else { turningOff = item }
+                            }
+                        }
                     } header: {
                         Text(Self.title(section.kind))
                     } footer: {
@@ -71,11 +106,7 @@ struct StartupItemsView: View {
                 GlassSummary(text: summary, isBusy: model.isReading)
                     .glassEffectID("summary", in: glass)
                 Spacer(minLength: Design.spacingS)
-                Button("Open Login Items Settings") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
+                Button("Open Login Items Settings", action: Self.openLoginItemsSettings)
                 .buttonStyle(.glass)
                 .help("Where macOS switches login and background items on and off")
                 .glassEffectID("settings", in: glass)
@@ -95,9 +126,9 @@ struct StartupItemsView: View {
 
     private static func note(_ kind: StartupItem.Kind) -> String {
         switch kind {
-        case .loginItem: String(localized: "Open when you log in.")
-        case .agent: String(localized: "Run for you while you're logged in.")
-        case .daemon: String(localized: "Run for the whole Mac as root, even before anyone logs in.")
+        case .loginItem: String(localized: "Open when you log in. Switch these in Login Items settings.")
+        case .agent: String(localized: "Run for you while you're logged in. Turning one off stops it now and keeps it from starting again.")
+        case .daemon: String(localized: "Run for the whole Mac as root, even before anyone logs in. Turning one off needs an administrator password.")
         }
     }
 
@@ -117,10 +148,13 @@ struct StartupItemsView: View {
     }
 }
 
-/// One startup item: its app's icon, its name, who signed it and what it comes with, and
-/// whether it's off.
+/// One startup item: its app's icon, its name, who signed it and what it comes with, and a
+/// switch, or whether it's off when only Login Items settings can switch it.
 struct StartupItemRow: View {
     let item: StartupItem
+    var isChanging = false
+    /// Called with the switch's new position.
+    var onSwitch: @MainActor @Sendable (Bool) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: Design.spacingS) {
@@ -143,7 +177,20 @@ struct StartupItemRow: View {
                     .help("Not signed by a known developer")
                     .accessibilityLabel("Not signed by a known developer")
             }
-            if item.isOff {
+            if item.canSwitch {
+                if isChanging {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Toggle(isOn: Binding(get: { !item.isOff }, set: onSwitch)) {
+                        Text(item.displayName)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .labelsHidden()
+                    .help(item.isOff ? "Turn on" : "Turn off")
+                }
+            } else if item.isOff {
                 Text("Off")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -171,6 +218,8 @@ struct StartupItemRow: View {
                     NSPasteboard.general.setString(path, forType: .string)
                 }
             }
+            Divider()
+            Button("Open Login Items Settings", action: StartupItemsView.openLoginItemsSettings)
         }
     }
 

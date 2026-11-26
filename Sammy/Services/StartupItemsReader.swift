@@ -11,11 +11,28 @@ nonisolated struct StartupItemsReader: Sendable {
     @concurrent
     func read() async -> [StartupItem]? {
         guard let output = await commands.run(.sfltool, ["dumpbtm"]), output.status == 0 else { return nil }
+        async let user = commands.run(.launchctl, ["print-disabled", "gui/\(uid)"])
+        async let system = commands.run(.launchctl, ["print-disabled", "system"])
+        let disabledForUser = Self.disabledLabels(in: await user?.text ?? "")
+        let disabledForAll = Self.disabledLabels(in: await system?.text ?? "")
         return Self.parse(output.text, uid: uid, home: NSHomeDirectory()).map { item in
             var item = item
             item.appeared = item.url.flatMap { try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate }
+            if let label = item.label {
+                item.isDisabledByLaunchd = (item.kind == .daemon ? disabledForAll : disabledForUser).contains(label)
+            }
             return item
         }
+    }
+
+    /// The labels launchd keeps switched off: `"com.example.agent" => disabled` (or `=> true`
+    /// on older macOS) in `launchctl print-disabled`, which needs no password.
+    static func disabledLabels(in text: String) -> Set<String> {
+        Set(text.split(separator: "\n").compactMap { line -> String? in
+            let parts = line.components(separatedBy: "=>").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, parts[1] == "disabled" || parts[1] == "true" else { return nil }
+            return parts[0].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+        })
     }
 
     /// Picks the startup items out of `dumpbtm`'s records. Apps, developers, Quick Look and

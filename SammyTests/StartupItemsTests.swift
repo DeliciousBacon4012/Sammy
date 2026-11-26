@@ -159,7 +159,7 @@ final class StartupItemsTests: XCTestCase {
     func testModelGroupsByKind() async {
         let commands = FakeCommands()
         commands.set(.sfltool, ["dumpbtm"], dump)
-        let model = StartupItemsModel(reader: StartupItemsReader(commands: commands, uid: 501))
+        let model = StartupItemsModel(reader: StartupItemsReader(commands: commands, uid: 501), switcher: StartupSwitch(commands: commands, admin: FakeAdminRunner(), uid: 501, isDryRun: true))
         async let first: Void = model.read()
         async let second: Void = model.read()
         _ = await (first, second)
@@ -167,6 +167,104 @@ final class StartupItemsTests: XCTestCase {
         XCTAssertFalse(model.failed)
         XCTAssertEqual(model.sections.map(\.kind), [.loginItem, .agent, .daemon])
         XCTAssertEqual(model.unsigned.map(\.name), ["updater.plist"])
+    }
+
+    /// launchd's own off switch is read without a password and shows on the item.
+    func testReadsWhatLaunchdKeepsOff() async {
+        XCTAssertEqual(StartupItemsReader.disabledLabels(in: """
+            \tdisabled services = {
+            \t\t"com.example.helperd" => disabled
+            \t\t"com.example.on" => enabled
+            \t\t"com.example.old" => true
+            \t}
+            """), ["com.example.helperd", "com.example.old"])
+
+        let commands = FakeCommands()
+        commands.set(.sfltool, ["dumpbtm"], dump)
+        commands.set(.launchctl, ["print-disabled", "system"], "\"com.example.helperd\" => disabled")
+        commands.set(.launchctl, ["print-disabled", "gui/501"], "\"com.example.helperd\" => enabled")
+        let items = await StartupItemsReader(commands: commands, uid: 501).read() ?? []
+        let daemon = try? XCTUnwrap(items.first { $0.kind == .daemon })
+        XCTAssertEqual(daemon?.label, "com.example.helperd")
+        XCTAssertEqual(daemon?.isDisabledByLaunchd, true, "Daemons are looked up in the system list")
+        XCTAssertEqual(daemon?.isOff, true)
+        XCTAssertEqual(daemon?.canSwitch, true)
+        XCTAssertEqual(items.first { $0.kind == .agent }?.canSwitch, true)
+        XCTAssertEqual(items.first { $0.kind == .loginItem }?.canSwitch, false, "Login Items settings switches login items")
+    }
+
+    /// Agents switch without a password; daemons go through the administrator batch.
+    func testSwitchesAgentsAndDaemons() async throws {
+        let items = StartupItemsReader.parse(dump, uid: 501, home: "/Users/test")
+        let daemon = try XCTUnwrap(items.first { $0.kind == .daemon })
+        let agent = try XCTUnwrap(items.first { $0.kind == .agent })
+        let login = try XCTUnwrap(items.first { $0.kind == .loginItem })
+        let commands = FakeCommands()
+        commands.set(.launchctl, ["disable", "gui/501/com.unknown.updater"], "")
+        let admin = FakeAdminRunner()
+        let switcher = StartupSwitch(commands: commands, admin: admin, uid: 501, isDryRun: false)
+
+        try await switcher.set(agent, on: false)
+        XCTAssertEqual(commands.runs, [["disable", "gui/501/com.unknown.updater"], ["bootout", "gui/501/com.unknown.updater"]])
+        try await switcher.set(daemon, on: false)
+        XCTAssertEqual(admin.calls.first?.steps, [[.launchDaemon(label: "com.example.helperd", plist: "/Library/LaunchDaemons/com.example.helperd.plist", on: false)]])
+        do {
+            try await switcher.set(login, on: false)
+            XCTFail("A login item isn't Sammy's to switch")
+        } catch {
+            XCTAssertEqual(error as? StartupSwitchError, .unsupported)
+        }
+        // launchctl refusing is a failure.
+        do {
+            try await switcher.set(agent, on: true)
+            XCTFail("enable had no answer")
+        } catch {
+            XCTAssertEqual(error as? StartupSwitchError, .failed)
+        }
+
+        // A dry run runs nothing.
+        let quiet = FakeCommands()
+        try await StartupSwitch(commands: quiet, admin: FakeAdminRunner(), uid: 501, isDryRun: true).set(agent, on: false)
+        XCTAssertTrue(quiet.runs.isEmpty)
+    }
+
+    /// The daemon step's script, and labels checked before anything runs.
+    func testDaemonStepAndLabels() {
+        let off = AdminScript.shell([[.launchDaemon(label: "com.example.helperd", plist: "/Library/LaunchDaemons/com.example.helperd.plist", on: false)]])
+        XCTAssertTrue(off.contains("'/bin/launchctl' 'disable' 'system/com.example.helperd' >/dev/null 2>&1 && { '/bin/launchctl' 'bootout' 'system/com.example.helperd' >/dev/null 2>&1 || true; }"))
+        let on = AdminScript.shell([[.launchDaemon(label: "com.example.helperd", plist: "/Library/LaunchDaemons/com.example.helperd.plist", on: true)]])
+        XCTAssertTrue(on.contains("'enable' 'system/com.example.helperd'"))
+        XCTAssertTrue(on.contains("'bootstrap' 'system' '/Library/LaunchDaemons/com.example.helperd.plist'"))
+        XCTAssertTrue(AdminCommand.isLaunchLabel("org.wireshark.ChmodBPF"))
+        XCTAssertTrue(AdminCommand.isLaunchLabel("io.OpenMouse.OpenMouse-Bridge"))
+        for bad in ["", "a b", "../x", "x;rm", "-x", "naïve"] {
+            XCTAssertFalse(AdminCommand.isLaunchLabel(bad), bad)
+        }
+    }
+
+    /// Turning off asks nothing more of the model; a dry run shows the change until the next read,
+    /// a closed password dialog changes nothing, and a failure says so.
+    func testModelTurnsOff() async throws {
+        let commands = FakeCommands()
+        commands.set(.sfltool, ["dumpbtm"], dump)
+        let admin = FakeAdminRunner()
+        let dryRun = StartupItemsModel(reader: StartupItemsReader(commands: commands, uid: 501), switcher: StartupSwitch(commands: commands, admin: admin, uid: 501, isDryRun: true))
+        await dryRun.read()
+        let agent = try XCTUnwrap(dryRun.items.first { $0.kind == .agent })
+        await dryRun.set(agent, on: false)
+        XCTAssertEqual(dryRun.items.first { $0.kind == .agent }?.isOff, true)
+        XCTAssertTrue(dryRun.changing.isEmpty)
+        XCTAssertNil(dryRun.errorMessage)
+
+        admin.answer = .canceled
+        let live = StartupItemsModel(reader: StartupItemsReader(commands: commands, uid: 501), switcher: StartupSwitch(commands: commands, admin: admin, uid: 501, isDryRun: false))
+        await live.read()
+        let daemon = try XCTUnwrap(live.items.first { $0.kind == .daemon })
+        await live.set(daemon, on: false)
+        XCTAssertNil(live.errorMessage, "Closing the password dialog isn't an error")
+        admin.answer = .results([false])
+        await live.set(daemon, on: false)
+        XCTAssertEqual(live.errorMessage, "com.example.helperd couldn't be turned off.")
     }
 
     func testReadsThroughSfltool() async {

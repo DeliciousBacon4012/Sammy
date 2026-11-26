@@ -32,13 +32,20 @@ final class FakePreferences: PreferencesStore, @unchecked Sendable {
 /// Answers each command with prepared output, and remembers what was asked.
 final class FakeCommands: CommandRunning, @unchecked Sendable {
     var outputs: [String: CommandOutput] = [:]
+    /// Every run, in order, as the tool's arguments.
+    var runs: [[String]] { lock.withLock { recorded } }
+    private var recorded: [[String]] = []
+    private let lock = NSLock()
 
     func set(_ tool: Tool, _ arguments: [String], status: Int32 = 0, _ text: String) {
         outputs[([tool.rawValue] + arguments).joined(separator: " ")] = CommandOutput(status: status, text: text)
     }
 
     func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
-        outputs[([tool.rawValue] + arguments).joined(separator: " ")]
+        lock.withLock {
+            recorded.append(arguments)
+            return outputs[([tool.rawValue] + arguments).joined(separator: " ")]
+        }
     }
 }
 
