@@ -12,6 +12,7 @@ nonisolated struct SuspiciousFinder: Sendable {
     /// Whether Apple notarized the code, or nil when that can't be told.
     var notarization: @Sendable (URL) -> Bool? = Notarization.check
     var fileStart: @Sendable (String) -> Data = SuspiciousFinder.start(of:)
+    var extensions = BrowserExtensionReader()
 
     /// Startup items that break a rule; nil when macOS's list couldn't be read.
     @concurrent func startupFindings(now: Date = .now) async -> [SuspiciousFinding]? {
@@ -60,6 +61,36 @@ nonisolated struct SuspiciousFinder: Sendable {
                                            detail: hosts.joined(separator: ", "), url: hostsURL, rules: [.hosts]))
         }
         return found
+    }
+
+    /// Apps that aren't signed or that Apple never notarized. Apple's own are left out.
+    @concurrent func appFindings(roots: [URL] = AppScanner.defaultRoots) async -> [SuspiciousFinding] {
+        AppScanner.scan(roots).filter { !$0.isApple }.compactMap { app in
+            let program = signer(app.url)
+            var rules: [SuspicionRule] = []
+            if !program.isSigned {
+                rules.append(.notSigned)
+            } else if !program.isApple, notarization(app.url) == false {
+                rules.append(.notNotarized)
+            }
+            if SuspicionRules.isHiddenOrTemporary(app.url.path) { rules.append(.hiddenPlace) }
+            guard !rules.isEmpty else { return nil }
+            return SuspiciousFinding(id: "app \(app.url.path)", name: app.name, source: .app,
+                                     detail: app.url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
+                                     url: app.url, rules: rules, developer: program.developer)
+        }
+    }
+
+    /// Browser extensions that didn't come through their browser's store, or came in the last week.
+    @concurrent func extensionFindings(now: Date = .now) async -> [SuspiciousFinding] {
+        extensions.read().compactMap { item in
+            var rules: [SuspicionRule] = []
+            if !item.isFromStore { rules.append(.outsideStore) }
+            if let installed = item.installed, now.timeIntervalSince(installed) < 7 * 86_400 { rules.append(.recentlyAdded) }
+            guard !rules.isEmpty else { return nil }
+            return SuspiciousFinding(id: "extension \(item.browser) \(item.id)", name: item.name, source: .browserExtension,
+                                     detail: item.browser, url: item.folder, rules: rules)
+        }
     }
 
     /// The first two bytes, enough to see "#!".

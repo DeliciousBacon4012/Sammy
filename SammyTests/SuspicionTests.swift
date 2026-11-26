@@ -85,6 +85,67 @@ final class SuspicionTests: XCTestCase {
         XCTAssertEqual(SuspicionRules.check(recent, program: nil, notarized: true, isScript: false, parentTeam: "OTHER", now: .now), [.signerMismatch, .recentlyAdded])
     }
 
+    /// Extensions from Firefox- and Chromium-family profiles: the browser's own parts and
+    /// themes are left out; ones that skipped the store or came this week are findings.
+    func testBrowserExtensions() async throws {
+        let support = FileManager.default.temporaryDirectory.appendingPathComponent("support-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: support) }
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let old = now.addingTimeInterval(-90 * 86_400), recent = now.addingTimeInterval(-86_400)
+        func write(_ object: Any, _ path: String) throws {
+            let url = support.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONSerialization.data(withJSONObject: object).write(to: url)
+        }
+        try write(["addons": [
+            ["type": "extension", "location": "app-profile", "id": "ublock@example", "defaultLocale": ["name": "uBlock"], "signedState": 2, "installDate": old.timeIntervalSince1970 * 1000],
+            ["type": "extension", "location": "app-profile", "id": "sideload@example", "defaultLocale": ["name": "Coupons"], "signedState": 0, "installDate": recent.timeIntervalSince1970 * 1000],
+            ["type": "theme", "location": "app-builtin", "id": "dark@mozilla.org", "defaultLocale": ["name": "Dark"]],
+        ]], "MullvadBrowser/Profiles/abc.default/extensions.json")
+        func chromeTime(_ date: Date) -> String { String(Int64((date.timeIntervalSince1970 + 11_644_473_600) * 1_000_000)) }
+        try write(["extensions": ["settings": [
+            "aaaa": ["from_webstore": true, "location": 1, "manifest": ["name": "Password Manager"], "install_time": chromeTime(old)],
+            "bbbb": ["from_webstore": false, "location": 4, "install_time": chromeTime(old)],
+            "cccc": ["location": 5, "manifest": ["name": "Chrome PDF Viewer"]],
+        ]]], "Google/Chrome/Default/Preferences")
+        try write(["name": "__MSG_appName__", "default_locale": "en"], "Google/Chrome/Default/Extensions/bbbb/1.0_0/manifest.json")
+        try write(["appName": ["message": "Page Helper"]], "Google/Chrome/Default/Extensions/bbbb/1.0_0/_locales/en/messages.json")
+
+        let read = BrowserExtensionReader(support: support).read().sorted { $0.name < $1.name }
+        XCTAssertEqual(read.map(\.name), ["Coupons", "Page Helper", "Password Manager", "uBlock"])
+        XCTAssertEqual(read.map(\.browser), ["Mullvad Browser", "Chrome", "Chrome", "Mullvad Browser"])
+        XCTAssertEqual(read.map(\.isFromStore), [false, false, true, true])
+        XCTAssertEqual(read[2].installed?.timeIntervalSince1970 ?? 0, old.timeIntervalSince1970, accuracy: 1)
+
+        let commands = FakeCommands()
+        var finder = SuspiciousFinder(startup: StartupItemsReader(commands: commands, uid: 501), commands: commands)
+        finder.extensions = BrowserExtensionReader(support: support)
+        let found = await finder.extensionFindings(now: now).sorted { $0.name < $1.name }
+        XCTAssertEqual(found.map(\.name), ["Coupons", "Page Helper"])
+        XCTAssertEqual(found.map(\.rules), [[.outsideStore, .recentlyAdded], [.outsideStore]])
+    }
+
+    /// Apps nobody signed, and signed apps Apple never notarized.
+    func testApps() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("apps-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["Unsigned", "Signed", "Notarized"] {
+            let contents = root.appendingPathComponent("\(name).app/Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.\(name)", "CFBundleName": name], format: .xml, options: 0)
+                .write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        let commands = FakeCommands()
+        var finder = SuspiciousFinder(startup: StartupItemsReader(commands: commands, uid: 501), commands: commands)
+        finder.signer = { $0.lastPathComponent == "Unsigned.app" ? CodeSigner() : CodeSigner(developer: "Example", teamID: "EXAMPLE") }
+        finder.notarization = { $0.lastPathComponent == "Notarized.app" }
+        let found = await finder.appFindings(roots: [root]).sorted { $0.name < $1.name }
+        // The test folder is a temporary one, which is a rule of its own.
+        XCTAssertEqual(found.map(\.name), ["Notarized", "Signed", "Unsigned"])
+        XCTAssertEqual(found.map(\.rules), [[.hiddenPlace], [.notNotarized, .hiddenPlace], [.notSigned, .hiddenPlace]])
+        XCTAssertEqual(found[1].developer, "Example")
+    }
+
     func testSettings() async throws {
         let commands = FakeCommands()
         commands.set(.profiles, ["status", "-type", "enrollment"], "Enrolled via DEP: No\nMDM enrollment: Yes (User Approved)\n")
