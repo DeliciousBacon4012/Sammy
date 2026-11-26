@@ -12,6 +12,17 @@ final class FakeLockDown: LockDownActing, @unchecked Sendable {
     }
 }
 
+final class FakeShortcuts: ShortcutRegistering {
+    var registered: [GlobalShortcutChoice] = []
+    var refuses: Set<GlobalShortcutChoice> = []
+    var action: (@MainActor () -> Void)?
+    func register(_ choice: GlobalShortcutChoice, action: @escaping @MainActor () -> Void) -> Bool {
+        registered.append(choice)
+        self.action = action
+        return !refuses.contains(choice)
+    }
+}
+
 @MainActor
 final class LockDownTests: XCTestCase {
     private var defaults: UserDefaults!
@@ -63,5 +74,28 @@ final class LockDownTests: XCTestCase {
         XCTAssertTrue(LiveLockDown.shouldEject(isRoot: false, isInternal: false, isEjectable: true, isRemovable: true, isLocal: true))
         XCTAssertTrue(LiveLockDown.shouldEject(isRoot: false, isInternal: false, isEjectable: true, isRemovable: false, isLocal: true))
         XCTAssertTrue(LiveLockDown.shouldEject(isRoot: false, isInternal: false, isEjectable: false, isRemovable: false, isLocal: false))
+    }
+
+    /// The shortcut is off at first, registers at launch and on each change, says when another
+    /// app has it, persists, and runs Lock Down when pressed.
+    func testShortcut() async throws {
+        let fake = FakeLockDown()
+        let shortcuts = FakeShortcuts()
+        let model = LockDownModel(actor: fake, shortcuts: shortcuts, defaults: defaults)
+        XCTAssertEqual(model.shortcut, .none)
+        model.registerShortcut()
+        XCTAssertEqual(shortcuts.registered, [GlobalShortcutChoice.none])
+
+        shortcuts.refuses = [.controlOptionCommandK]
+        model.shortcut = .controlOptionCommandK
+        XCTAssertTrue(model.shortcutTaken)
+        model.shortcut = .controlOptionCommandL
+        XCTAssertFalse(model.shortcutTaken)
+        XCTAssertEqual(GlobalShortcutChoice.controlOptionCommandL.symbols, "⌃⌥⌘L")
+        XCTAssertEqual(LockDownModel(actor: fake, defaults: defaults).shortcut, .controlOptionCommandL)
+
+        shortcuts.action?()
+        for _ in 0..<50 where fake.ran.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(fake.ran, [.clearClipboard, .lockScreen])
     }
 }

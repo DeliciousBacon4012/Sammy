@@ -27,6 +27,23 @@ struct LockDownView: View {
                     .foregroundStyle(.secondary)
             }
             Section {
+                Picker("Keyboard Shortcut", selection: $model.shortcut) {
+                    ForEach(GlobalShortcutChoice.allCases) { choice in
+                        Text(choice.symbols ?? String(localized: "None")).tag(choice)
+                    }
+                }
+            } footer: {
+                Group {
+                    if model.shortcutTaken, let symbols = model.shortcut.symbols {
+                        Text("Another app already uses \(symbols). Pick another.")
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text("Works in every app while Sammy is open or in the menu bar.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section {
                 ForEach(model.apps, id: \.self) { id in
                     LockDownAppRow(bundleID: id) { model.remove(id) }
                 }

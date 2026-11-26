@@ -12,6 +12,15 @@ final class LockDownModel {
     var apps: [String] {
         didSet { defaults.set(apps, forKey: Keys.apps) }
     }
+    /// The shortcut that runs Lock Down from any app.
+    var shortcut: GlobalShortcutChoice {
+        didSet {
+            defaults.set(shortcut.rawValue, forKey: Keys.shortcut)
+            registerShortcut()
+        }
+    }
+    /// macOS refused the shortcut, usually because another app has it.
+    private(set) var shortcutTaken = false
     private(set) var isRunning = false
     private(set) var lastRun: Date?
     /// The steps that didn't work last time.
@@ -19,15 +28,19 @@ final class LockDownModel {
 
     @ObservationIgnored private let actor: any LockDownActing
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let shortcuts: (any ShortcutRegistering)?
 
     private enum Keys {
         static let steps = "lockDown.steps"
         static let apps = "lockDown.apps"
+        static let shortcut = "lockDown.shortcut"
     }
 
-    init(actor: any LockDownActing, defaults: UserDefaults = .standard) {
+    init(actor: any LockDownActing, shortcuts: (any ShortcutRegistering)? = nil, defaults: UserDefaults = .standard) {
         self.actor = actor
+        self.shortcuts = shortcuts
         self.defaults = defaults
+        shortcut = defaults.string(forKey: Keys.shortcut).flatMap(GlobalShortcutChoice.init(rawValue:)) ?? .none
         steps = defaults.stringArray(forKey: Keys.steps).map { Set($0.compactMap(LockDownStep.init(rawValue:))) } ?? LockDownStep.standard
         apps = defaults.stringArray(forKey: Keys.apps) ?? []
     }
@@ -44,6 +57,14 @@ final class LockDownModel {
         failed = failures
         lastRun = .now
         isRunning = false
+    }
+
+    /// Registers the saved shortcut; called once at launch, and again when it changes.
+    func registerShortcut() {
+        guard let shortcuts else { return }
+        shortcutTaken = !shortcuts.register(shortcut) { [weak self] in
+            Task { await self?.lockDown() }
+        }
     }
 
     func add(_ bundleID: String) {

@@ -117,7 +117,7 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `ListeningAppsReader` (Services) finds programs waiting for connections with lsof and netstat; `CodeSigner` says who signed a file. `ListeningAppsModel` and `ListeningAppsView` (Features/Listening) are Privacy › Listening Apps.
 
-`LockDownModel` (Features/LockDown) runs `LockDownStep`s through `LockDownActing` (`LiveLockDown`, or `DryRunLockDown` in a dry run); `LockDownView` is Privacy › Lock Down, and `MenuBarPanel` has its button.
+`LockDownModel` (Features/LockDown) runs `LockDownStep`s through `LockDownActing` (`LiveLockDown`, or `DryRunLockDown` in a dry run); `LockDownView` is Privacy › Lock Down, and `MenuBarPanel` has its button. `CarbonShortcut` (Services/GlobalShortcut) registers its `GlobalShortcutChoice` as a Carbon hot key.
 
 `StartupSwitch` (Services) turns a plist agent or daemon off or on with `launchctl`: agents directly in `gui/<uid>`, daemons through `AdminRunning` as `AdminCommand.launchDaemon`. `StartupItem.canSwitch` says which items it takes.
 

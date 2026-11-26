@@ -28,7 +28,7 @@ struct SammyApp: App {
     )
     @State private var media = MediaAlertsModel(notifier: isDryRun ? DryRunNotifier() as any MediaNotifying : LiveNotifier())
     @State private var listening = ListeningAppsModel(reader: ListeningAppsReader(commands: ProcessRunner()))
-    @State private var lockDown = LockDownModel(actor: isDryRun ? DryRunLockDown() as any LockDownActing : LiveLockDown())
+    @State private var lockDown = LockDownModel(actor: isDryRun ? DryRunLockDown() as any LockDownActing : LiveLockDown(), shortcuts: CarbonShortcut())
     @State private var startup = StartupItemsModel(
         reader: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))),
         switcher: StartupSwitch(commands: ProcessRunner(), admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), isDryRun: isDryRun)
@@ -113,6 +113,7 @@ struct SammyApp: App {
                     appDelegate.compress = compress
                     traces.startSchedule()
                     media.startWatching()
+                    lockDown.registerShortcut()
                     await watchMenuBarIconForDrops()
                 }
                 .onChange(of: showsMenuBarIcon) {
