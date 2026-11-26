@@ -41,6 +41,11 @@ struct SammyApp: App {
     @State private var scrub = ScrubModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var blur = ScrubModel(mode: .blur, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var suspicious = SuspiciousModel(finder: suspiciousFinder)
+    @State private var virusTotal = VirusTotalModel(
+        client: VirusTotalClient(fetcher: isDryRun ? DryRunFetcher() as any HTTPFetching : LiveFetcher()),
+        // `-SammyDebugVirusTotalKey <key>` starts a dry run with a made-up key in memory.
+        store: isDryRun ? MemoryKeyStore(UserDefaults.standard.string(forKey: "SammyDebugVirusTotalKey")) as any VirusTotalKeyStoring : KeychainKeyStore()
+    )
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
@@ -164,7 +169,7 @@ struct SammyApp: App {
         .windowToolbarStyle(.unified)
 
         Settings {
-            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal)
         }
 
         MenuBarExtra(isInserted: menuBarIconShown) {

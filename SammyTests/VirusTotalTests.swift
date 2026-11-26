@@ -49,6 +49,39 @@ final class VirusTotalTests: XCTestCase {
         XCTAssertEqual(fetcher.requests.count, before, "Nothing is sent for something that isn't a SHA-256")
     }
 
+    /// The model keeps the key, answers repeats at once, and waits once four went this minute.
+    @MainActor
+    func testModel() async {
+        let suite = FileManager.default.temporaryDirectory.appendingPathComponent("vt-\(UUID().uuidString)").path
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fetcher = FakeFetcher()
+        fetcher.body = Data(#"{"data":{"attributes":{"last_analysis_stats":{"malicious":0,"undetected":70}}}}"#.utf8)
+        let model = VirusTotalModel(client: VirusTotalClient(fetcher: fetcher), store: MemoryKeyStore(), defaults: defaults)
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        var pauses: [Duration] = []
+        model.now = { start }
+        model.pause = { pauses.append($0) }
+        XCTAssertFalse(model.hasKey)
+        XCTAssertFalse(model.saveKey("short"))
+        XCTAssertTrue(model.saveKey(" " + String(repeating: "ab", count: 32) + "\n"))
+        XCTAssertTrue(model.hasKey)
+
+        for digit in 1...4 {
+            let result = await model.check(sha256: String(repeating: "\(digit)", count: 64))
+            XCTAssertEqual(result, .found(VirusTotalReport(malicious: 0, suspicious: 0, clean: 70, sha256: String(repeating: "\(digit)", count: 64))))
+        }
+        XCTAssertTrue(pauses.isEmpty)
+        _ = await model.check(sha256: String(repeating: "1", count: 64))
+        XCTAssertEqual(fetcher.requests.count, 4, "A repeat is answered from before")
+        _ = await model.check(sha256: String(repeating: "5", count: 64))
+        XCTAssertEqual(pauses, [.seconds(60)], "The fifth this minute waits")
+        XCTAssertEqual((defaults.array(forKey: "virusTotal.lookupTimes") as? [Double])?.count, 5)
+
+        model.removeKey()
+        XCTAssertFalse(model.hasKey)
+    }
+
     func testAllowance() {
         let allowance = VirusTotalAllowance()
         let now = Date(timeIntervalSince1970: 1_790_000_000)

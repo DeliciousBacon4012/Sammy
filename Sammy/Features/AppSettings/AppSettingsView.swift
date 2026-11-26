@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Settings window's tabs. Each tool adds its tab once it's built.
 enum SettingsTab: String {
-    case general, menuBar, cleanUp
+    case general, menuBar, cleanUp, security
 }
 
 /// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
@@ -10,6 +10,7 @@ struct AppSettingsView: View {
     @Bindable var apps: AppsModel
     @Bindable var orphans: OrphansModel
     let loginItem: LoginItem
+    let virusTotal: VirusTotalModel
     @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
 
     var body: some View {
@@ -22,6 +23,9 @@ struct AppSettingsView: View {
             }
             Tab("Clean Up", systemImage: "shippingbox", value: .cleanUp) {
                 CleanUpTab(apps: apps, orphans: orphans)
+            }
+            Tab("Security", systemImage: "checkmark.shield", value: .security) {
+                SecurityTab(virusTotal: virusTotal)
             }
         }
         .frame(width: 540)
@@ -159,5 +163,58 @@ private struct CleanUpTab: View {
         }
         .formStyle(.grouped)
         .task { await apps.loadRemovals() }
+    }
+}
+
+/// VirusTotal with the user's own key, kept in the Keychain. Only fingerprints are sent.
+private struct SecurityTab: View {
+    let virusTotal: VirusTotalModel
+    @State private var key = ""
+    @State private var refused = false
+
+    var body: some View {
+        Form {
+            Section {
+                if virusTotal.hasKey {
+                    LabeledContent("API Key") {
+                        HStack(spacing: Design.spacingS) {
+                            Text("In the Keychain")
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                            Button("Remove") { virusTotal.removeKey() }
+                        }
+                    }
+                } else {
+                    LabeledContent("API Key") {
+                        HStack(spacing: Design.spacingS) {
+                            SecureField("API Key", text: $key, prompt: Text("64 letters and digits"))
+                                .labelsHidden()
+                                .onSubmit(save)
+                            Button("Save", action: save)
+                                .disabled(key.isEmpty)
+                        }
+                    }
+                }
+            } header: {
+                Text("VirusTotal")
+            } footer: {
+                VStack(alignment: .leading, spacing: Design.spacingXS) {
+                    Text("With your own free key, Sammy can ask VirusTotal how many malware scanners flag a file. It sends only the file's SHA-256 fingerprint, never the file. A free key allows 4 lookups a minute and 500 a day.")
+                    if refused {
+                        Text("That doesn't look like a VirusTotal key, or the Keychain didn't take it.")
+                            .foregroundStyle(.red)
+                    }
+                    Link("Get a Free Key…", destination: URL(string: "https://www.virustotal.com/gui/my-apikey")!)
+                }
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func save() {
+        refused = !virusTotal.saveKey(key)
+        if !refused { key = "" }
     }
 }
