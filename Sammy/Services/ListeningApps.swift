@@ -63,20 +63,46 @@ nonisolated struct ListeningApp: Identifiable, Hashable, Sendable {
     var name: String { MicrophoneUser(pid: pid, path: path).appName }
 }
 
-/// Reads every TCP port that's waiting for connections with `netstat`, which shows all users'
-/// programs without a password, and who signed each program.
+/// Reads every TCP port that's waiting for connections, and who signed each program. `lsof` sees
+/// the user's own programs from any app. `netstat` also sees root's, but macOS hides network
+/// sockets from it when an ad-hoc signed app runs it, so its lines are added when it has them.
 nonisolated struct ListeningAppsReader: Sendable {
     let commands: any CommandRunning
 
     func read() async -> [ListeningApp]? {
-        guard let output = await commands.run(.netstat, ["-anv", "-p", "tcp"]), output.status == 0 else { return nil }
-        let byPID = Dictionary(grouping: Self.sockets(fromNetstat: output.text), by: \.pid)
+        async let lsof = commands.run(.lsof, ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"])
+        async let netstat = commands.run(.netstat, ["-anv"])
+        let (owned, all) = await (lsof, netstat)
+        // lsof exits 1 when nothing is listening, so only a missing answer from both fails.
+        guard owned != nil || all != nil else { return nil }
+        let sockets = Self.sockets(fromLsof: owned?.text ?? "") + Self.sockets(fromNetstat: all?.text ?? "")
+        let byPID = Dictionary(grouping: sockets, by: \.pid)
         return byPID.compactMap { pid, sockets in
             guard let path = Self.path(of: pid) else { return nil }
             let unique = Array(Set(sockets)).sorted { ($0.port, $0.address) < ($1.port, $1.address) }
             return ListeningApp(pid: pid, path: path, sockets: unique, signer: CodeSigner.read(URL(fileURLWithPath: path)))
         }
         .sorted { ($0.isReachable ? 0 : 1, $0.name.localizedLowercase) < ($1.isReachable ? 0 : 1, $1.name.localizedLowercase) }
+    }
+
+    /// `lsof -F pn` prints "p<pid>", then "n<address>:<port>" for each socket; IPv6 addresses
+    /// come in brackets.
+    static func sockets(fromLsof text: String) -> [ListeningSocket] {
+        var pid: Int32?
+        return text.split(separator: "\n").compactMap { line in
+            switch line.first {
+            case "p":
+                pid = Int32(line.dropFirst())
+                return nil
+            case "n":
+                guard let pid, let colon = line.lastIndex(of: ":"), let port = Int(line[line.index(after: colon)...]) else { return nil }
+                var address = String(line[line.index(after: line.startIndex)..<colon])
+                if address.hasPrefix("["), address.hasSuffix("]") { address = String(address.dropFirst().dropLast()) }
+                return ListeningSocket(address: address, port: port, pid: pid)
+            default:
+                return nil
+            }
+        }
     }
 
     /// The LISTEN lines: the local address and port, and the pid at the end of "process:pid".

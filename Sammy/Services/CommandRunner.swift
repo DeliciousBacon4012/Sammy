@@ -8,6 +8,7 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case pmset = "/usr/bin/pmset"
     case networksetup = "/usr/sbin/networksetup"
     case netstat = "/usr/sbin/netstat"
+    case lsof = "/usr/sbin/lsof"
     case nvram = "/usr/sbin/nvram"
     case sysadminctl = "/usr/sbin/sysadminctl"
     case launchctl = "/bin/launchctl"

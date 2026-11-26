@@ -19,12 +19,19 @@ final class ListeningAppsTests: XCTestCase {
         XCTAssertEqual(sockets.map(\.pid), [45466, 671, 812, 120])
         XCTAssertEqual(sockets.map(\.port), [63023, 61980, 5000, 631])
         XCTAssertEqual(sockets.map(\.isLocalOnly), [true, false, false, true])
+        let lsof = "p631\nf9\nn*:7000\nf10\nn*:7000\np120\nf5\nn[::1]:631\nf6\nn127.0.0.1:631\n"
+        let owned = ListeningAppsReader.sockets(fromLsof: lsof)
+        XCTAssertEqual(owned.map(\.pid), [631, 631, 120, 120])
+        XCTAssertEqual(owned.map(\.address), ["*", "*", "::1", "127.0.0.1"])
+        XCTAssertEqual(owned.map(\.isLocalOnly), [false, false, true, true])
         XCTAssertEqual(CodeSigner.developerName(fromCertificate: "Developer ID Application: Jane Doe (ABCDE12345)"), "Jane Doe")
         XCTAssertEqual(CodeSigner.developerName(fromCertificate: "Software Signing"), "Software Signing")
 
         // This Mac: netstat runs without a password, and Apple's own programs read as Apple.
         let apps = await ListeningAppsReader(commands: ProcessRunner()).read()
-        XCTAssertNotNil(apps)
+        // A Mac always has something listening (rapportd, for Handoff), and lsof sees it from an
+        // ad-hoc signed app, where netstat shows no network sockets.
+        XCTAssertFalse(apps?.isEmpty ?? true)
         XCTAssertTrue(CodeSigner.read(URL(fileURLWithPath: "/usr/sbin/netstat")).isApple)
     }
 }

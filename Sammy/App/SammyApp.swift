@@ -27,6 +27,7 @@ struct SammyApp: App {
         isDryRun: isDryRun
     )
     @State private var media = MediaAlertsModel(notifier: isDryRun ? DryRunNotifier() as any MediaNotifying : LiveNotifier())
+    @State private var listening = ListeningAppsModel(reader: ListeningAppsReader(commands: ProcessRunner()))
     @State private var startup = StartupItemsModel(
         reader: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))),
         switcher: StartupSwitch(commands: ProcessRunner(), admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), isDryRun: isDryRun)
@@ -103,7 +104,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
@@ -118,7 +119,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
