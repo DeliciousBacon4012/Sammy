@@ -375,7 +375,7 @@ final class CompressModel {
     /// extension. If the original can't go to the Trash, or the name is taken (a "Clip.mp4"
     /// already beside "Clip.mov"), the copy keeps the name it has.
     @concurrent
-    private static func replace(_ original: URL, with copy: URL, trash: any Trashing) async -> URL {
+    static func replace(_ original: URL, with copy: URL, trash: any Trashing) async -> URL {
         guard (try? trash.trash(original)) != nil else { return copy }
         let target = original.deletingPathExtension().appendingPathExtension(copy.pathExtension)
         guard !FileManager.default.fileExists(atPath: target.path),

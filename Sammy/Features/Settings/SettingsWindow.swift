@@ -14,12 +14,13 @@ struct SettingsWindow: View {
     let startup: StartupItemsModel
     let permissions: PermissionsModel
     let compress: CompressModel
+    let scrub: ScrubModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -33,6 +34,7 @@ struct SettingsWindow: View {
             case .startup: StartupItemsView(model: startup)
             case .permissions: PermissionsView(model: permissions)
             case .compress: CompressView(model: compress)
+            case .scrub: ScrubView(model: scrub)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -134,6 +136,7 @@ private struct Sidebar: View {
     let plugins: PluginsModel
     let packages: PackagesModel
     let compress: CompressModel
+    let scrub: ScrubModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     @AppStorage("sidebar.privacyOpen") private var privacyOpen = true
@@ -202,6 +205,15 @@ private struct Sidebar: View {
                     .dropDestination(for: URL.self) { urls, _ in
                         guard compress.add(urls) > 0 else { return false }
                         model.selection = .compress
+                        return true
+                    }
+                Label("Remove Details", systemImage: "eye.slash")
+                    .badge(scrub.jobs.count)
+                    .tag(SettingsModel.SidebarItem.scrub)
+                    // Dropping files here cleans them.
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard scrub.add(urls) > 0 else { return false }
+                        model.selection = .scrub
                         return true
                     }
             }

@@ -32,9 +32,11 @@ final class SettingsModel {
         case permissions
         /// Smaller copies of videos.
         case compress
+        /// Copies without location, device, and author.
+        case scrub
 
         /// A tool rather than a list of settings.
-        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .traces, .startup, .permissions, .compress].contains(self) }
+        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .traces, .startup, .permissions, .compress, .scrub].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -529,7 +531,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .apps, .orphans, .developer, .plugins, .packages, .network, .traces, .startup, .permissions, .compress: []
+        case .apps, .orphans, .developer, .plugins, .packages, .network, .traces, .startup, .permissions, .compress, .scrub: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

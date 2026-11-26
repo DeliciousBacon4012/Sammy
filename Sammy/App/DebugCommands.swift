@@ -4,14 +4,14 @@ import SwiftUI
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
-/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|orphans|developer|plugins|packages|network|traces|startup|permissions|compress|all|group|category>",
+/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|orphans|developer|plugins|packages|network|traces|startup|permissions|compress|scrub|all|group|category>",
 /// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "removeOrphans", "dumpOrphans <path>", "appsChanged", "putBackLast",
 /// "removeDeveloper", "dumpDeveloper <path>", "removePlugins" (ticks every plug-in first), "dumpPlugins <path>",
 /// "removePackages" (ticks every row first), "dumpPackages <path>", "randomizeAddress <device>", "restoreAddress <device>",
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "compressTab <video|image|pdf>", "dumpCompress <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -20,17 +20,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, traces: traces, startup: startup, permissions: permissions, compress: compress) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -74,6 +74,8 @@ enum DebugCommands {
                 model.selection = .startup
             } else if parts[1] == "permissions" {
                 model.selection = .permissions
+            } else if parts[1] == "scrub" {
+                model.selection = .scrub
             } else if parts[1] == "network" {
                 model.selection = .network
             } else if parts[1] == "compress" {
@@ -207,6 +209,14 @@ enum DebugCommands {
             if let grant = permissions.grants.first(where: { $0.permission.serviceName == parts[1] && $0.client == parts[2] }) {
                 await permissions.reset(grant)
             }
+        case ("scrubAdd", 2):
+            scrub.add([URL(fileURLWithPath: parts[1])])
+        case ("scrubReplace", 2):
+            scrub.replacesOriginals = parts[1] == "on"
+        case ("dumpScrub", 2):
+            await scrub.waitUntilDone()
+            let lines = scrub.jobs.map { "\($0.source.lastPathComponent) kind=\($0.kind) state=\($0.state)" }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("replaceOriginals", 2):
             compress.replacesOriginals = parts[1] == "on"
         case ("compressTab", 2):

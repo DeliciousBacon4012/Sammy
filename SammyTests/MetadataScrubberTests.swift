@@ -133,6 +133,42 @@ final class MetadataScrubberTests: XCTestCase {
         }
     }
 
+    /// Remove Details: files start at once, copies go beside as "(Clean)", other files are
+    /// left out, a locked PDF says why, and Replace Originals gives the copy the original's name.
+    func testScrubModel() async throws {
+        defer { UserDefaults.standard.removeObject(forKey: ScrubModel.replacesKey) }
+        UserDefaults.standard.removeObject(forKey: ScrubModel.replacesKey)
+        let picture = try makePicture(.jpeg)
+        let note = folder.appendingPathComponent("note.txt")
+        try Data("hello".utf8).write(to: note)
+        let locked = folder.appendingPathComponent("locked.pdf")
+        var box = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let context = try XCTUnwrap(CGContext(locked as CFURL, mediaBox: &box, [kCGPDFContextUserPassword: "pw", kCGPDFContextOwnerPassword: "pw"] as CFDictionary))
+        context.beginPDFPage(nil)
+        context.endPDFPage()
+        context.closePDF()
+
+        let trash = FakeTrash(folder: folder.appendingPathComponent("Trash"))
+        let model = ScrubModel(trash: trash)
+        XCTAssertEqual(model.add([picture, note, locked]), 2, "Not a picture, video, or PDF")
+        await model.waitUntilDone()
+        XCTAssertEqual(model.jobs[0].state, .done(folder.appendingPathComponent("source (Clean).jpeg")))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: picture.path), "The original stays")
+        guard case .failed(let reason) = model.jobs[1].state else { return XCTFail("A locked PDF fails") }
+        XCTAssertTrue(reason.contains("password"))
+        XCTAssertEqual(model.doneCount, 1)
+        XCTAssertEqual(model.failedCount, 1)
+
+        model.clearFinished()
+        model.replacesOriginals = true
+        model.add([picture])
+        await model.waitUntilDone()
+        XCTAssertEqual(model.jobs[0].state, .done(picture), "The copy takes the original's name")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.folder.path).count, 1, "The original is in the Trash")
+        XCTAssertNil(try Data(contentsOf: picture).range(of: Data(secrets[2].utf8)), "And it's the clean one")
+        XCTAssertTrue(ScrubModel(trash: trash).replacesOriginals, "Kept between launches")
+    }
+
     // MARK: - Helpers
 
     private func XCTUnwrapAsync<T>(_ value: T?) async throws -> T { try XCTUnwrap(value) }
