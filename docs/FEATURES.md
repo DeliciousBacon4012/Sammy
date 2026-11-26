@@ -28,21 +28,6 @@
 - [~] D2. MAC address spoofer like LinkLiar: each interface's address, Randomize (realistic vendor or random), Restore Original, Private Wi-Fi Address; an admin password per change
 - [~] D3. Hostname spoofer: a random generic name in one click
 
-**F. Files: Compress and Convert (like Compresto, on Apple's own encoders)**
-- [~] F1. Videos: HEVC or H.264 on the Mac's hardware encoder; quality as a segmented choice (Smaller, Balanced, Best), resolution, frame rate, remove audio, MP4 or MOV; before and after sizes, progress, and a queue that runs a few at a time
-- [~] F2. Images: HEIC, JPEG, PNG, WebP where macOS can write it, and TIFF; quality, maximum size, and dropping location and camera details
-- [~] F3. PDFs (smaller images inside) and GIFs (GIF to video, video to GIF)
-- [~] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
-- [ ] F5. Transcribe and subtitle on device (SpeechAnalyzer): a text file or .srt subtitles beside a video or recording
-- [ ] F6. Translate on device: subtitles, and the text in pictures
-- [ ] F7. Make scans searchable: Vision reads the text, tables included, and adds an invisible text layer to scanned PDFs
-- [ ] F8. Cut out the subject: transparent PNGs from photos, many at once, like Photos' Copy Subject
-- [ ] F9. Find near-duplicate photos (Vision's feature prints), not only exact copies
-- [ ] F10. Photos to a 3D model with Object Capture (.usdz)
-- [ ] F11. Summarize a PDF or name files by what's in them, with Apple Intelligence's on-device model
-- [ ] F12. Text to speech: an audio file from text, in any system voice or my Personal Voice
-- [ ] F13. Small extras: save just a video's audio, read QR codes and barcodes in pictures
-
 **E. Privacy tools**
 - [~] E1. Wipe traces: the download log, recent items, Finder recents, and the clipboard, now or on a schedule
 - [~] E2. Startup items audit: everything that starts on its own, who signed it, when it appeared, and a way to turn it off
@@ -58,6 +43,36 @@
 - [ ] E12. App inspector: every file an app keeps (Roblox, for example), sorted into Logs, Caches, Preferences, Saved Windows, Crash Reports, Containers, and Data, with sizes; clear one app's logs and caches in one click
 - [ ] E13. Each app's permissions in one place (camera, microphone, location, screen recording, files, and the rest), in the app inspector too (with E3)
 - [ ] E14. MAC address on a schedule: a new address at login or every few hours. Each change asks for the password (no background helper), so also point to macOS's own Rotating Private Wi-Fi Address
+
+**S. Security: find malware and say why**
+- [ ] S1. Suspicious finder: startup items, apps, profiles, and settings checked against fixed rules, each finding naming the rule it broke: not signed or not notarized, signer doesn't match the app's developer, added recently, runs from a hidden folder or /tmp, a script that starts on its own, a configuration profile, proxy, or hosts-file change I didn't make, browser extensions. Like Objective-See's KnockKnock
+- [ ] S2. Malware scan with Apple's own XProtect rules (498 YARA rules on my Mac, kept updated by Apple), run over any folder on demand by the open-source YARA engine bundled in Sammy. macOS's `xprotect` tool can't scan a file itself
+- [ ] S3. VirusTotal with my own API key, kept in the Keychain: sends only a file's SHA-256 hash, never the file, and shows how many scanners flag it, through a slow queue (the free key allows 4 a minute, 500 a day). Uploading an unknown file is a separate button that warns first, since uploads are shared with VirusTotal's customers. Off until a key is added
+- [ ] S4. Verify a download (in Files, beside Compress): drop a file, paste the hash from the download page (SHA-256, SHA-1, or MD5), and see whether it matches, with the signature, notarization, and VirusTotal checks
+- [ ] S5. Explain a finding in plain words with Apple's on-device model (Foundation Models), when Apple Intelligence is on. The model explains; the fixed rules decide
+
+**G. Storage, iCloud, and updates**
+- [ ] G1. Disk map: a ring or tile chart of the disk, like DaisyDisk, to click into folders and see what's big and old, and what System Data really is (Time Machine snapshots, caches, space macOS frees by itself). Sees everything with Full Disk Access
+- [ ] G2. iCloud Drive: everything in it, each app's hidden folder too, with sizes, the oldest and biggest files, duplicates, and what's downloaded or only in iCloud. Remove Download frees the Mac without touching iCloud; deleting goes to iCloud's Recently Deleted for 30 days
+- [ ] G3. What iCloud syncs: which iCloud services are on, from macOS's own list, with a link to the right page in System Settings
+- [ ] G4. Old iPhone and iPad backups made on this Mac, with device, date, and size, to remove the ones I pick
+- [ ] G5. Photos cleanup, with my permission: big videos, screenshots, and duplicates (with F9). Deleting goes to Recently Deleted and frees iCloud space too
+- [ ] G6. Updater, like Pearcleaner's: updates through each app's Sparkle feed, the App Store, and Homebrew. Before installing, the update must be signed by the same developer as my copy, and notarized. Off until turned on, since each check tells that developer I have the app
+
+**F. Files: Compress and Convert (like Compresto, on Apple's own encoders)**
+- [~] F1. Videos: HEVC or H.264 on the Mac's hardware encoder; quality as a segmented choice (Smaller, Balanced, Best), resolution, frame rate, remove audio, MP4 or MOV; before and after sizes, progress, and a queue that runs a few at a time
+- [~] F2. Images: HEIC, JPEG, PNG, WebP where macOS can write it, and TIFF; quality, maximum size, and dropping location and camera details
+- [~] F3. PDFs (smaller images inside) and GIFs (GIF to video, video to GIF)
+- [~] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
+- [ ] F5. Transcribe and subtitle on device (SpeechAnalyzer): a text file or .srt subtitles beside a video or recording
+- [ ] F6. Translate on device: subtitles, and the text in pictures
+- [ ] F7. Make scans searchable: Vision reads the text, tables included, and adds an invisible text layer to scanned PDFs
+- [ ] F8. Cut out the subject: transparent PNGs from photos, many at once, like Photos' Copy Subject
+- [ ] F9. Find near-duplicate photos (Vision's feature prints), not only exact copies
+- [ ] F10. Photos to a 3D model with Object Capture (.usdz)
+- [ ] F11. Summarize a PDF or name files by what's in them, with Apple Intelligence's on-device model
+- [ ] F12. Text to speech: an audio file from text, in any system voice or my Personal Voice
+- [ ] F13. Small extras: save just a video's audio, read QR codes and barcodes in pictures
 
 **Then**
 - [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
@@ -88,7 +103,7 @@
 - [~] B5. Login and lock screen: password hints off, automatic login off, notification previews as a guide
 - [~] B6. Hidden tweaks: Tahoe's menu icons, menu bar spacing, mouse acceleration, Dock magnification, spring-loading, and single-app mode, Mission Control speed, tiling, F-keys
 
-Not planned: FFmpeg or any other bundled encoder (Apple's own handle it), stripping architectures or languages out of apps (breaks code signatures), an app updater, a background root helper (needs a paid Developer ID; spoofing asks for the password instead).
+Not planned: FFmpeg or any other bundled encoder (Apple's own handle it), stripping architectures or languages out of apps (breaks code signatures), signing into iCloud.com to read iCloud's own storage (iCloud backups, Messages): Apple gives apps no way to read it, and the web way needs my Apple ID password on private endpoints; a background root helper (needs a paid Developer ID; spoofing asks for the password instead).
 
 ## Rules for Claude
 
