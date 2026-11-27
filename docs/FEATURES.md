@@ -52,7 +52,7 @@
 - [x] S5. Explain a finding in plain words with Apple's on-device model (Foundation Models), when Apple Intelligence is on. The model explains; the fixed rules decide
 
 **G. Storage, iCloud, and updates**
-- [ ] G1. Disk map: a ring or tile chart of the disk, like DaisyDisk, to click into folders and see what's big and old, and what System Data really is (Time Machine snapshots, caches, space macOS frees by itself). Sees everything with Full Disk Access
+- [~] G1. Disk map: a ring or tile chart of the disk, like DaisyDisk, to click into folders and see what's big and old, and what System Data really is (Time Machine snapshots, caches, space macOS frees by itself). Sees everything with Full Disk Access
 - [ ] G2. iCloud Drive: everything in it, each app's hidden folder too, with sizes, the oldest and biggest files, duplicates, and what's downloaded or only in iCloud. Remove Download frees the Mac without touching iCloud; deleting goes to iCloud's Recently Deleted for 30 days
 - [ ] G3. What iCloud syncs: which iCloud services are on, from macOS's own list, with a link to the right page in System Settings
 - [ ] G4. Old iPhone and iPad backups made on this Mac, with device, date, and size, to remove the ones I pick
