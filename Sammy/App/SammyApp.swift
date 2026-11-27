@@ -49,6 +49,7 @@ struct SammyApp: App {
     @State private var backups = deviceBackups
     @State private var photos = photosCleanup
     @State private var updates = appUpdates
+    @State private var transcribe = appTranscribe
     // Dry runs use a stand-in, so they never depend on Apple Intelligence.
     @State private var explain = isDryRun
         ? ExplainModel(explainer: DryRunExplainer(), availability: { .available })
@@ -167,6 +168,16 @@ struct SammyApp: App {
         return isDryRun ? UpdatesModel(fetcher: noFeeds, brewTool: nil, installer: UpdateInstaller(downloader: FolderDownloader(folder: URL(fileURLWithPath: "/nonexistent")), trash: DryRunTrash()), brewInstall: NoCommandRunner()) : UpdatesModel()
     }
 
+    /// A dry run never downloads a speech model or runs Apple's: a made-up transcriber answers,
+    /// and `-SammyDebugSpeechInstalled en-US,fr-FR` says which languages are already here
+    /// (English by default, none when empty).
+    private static var appTranscribe: TranscribeModel {
+        guard isDryRun else { return TranscribeModel() }
+        let installed = (UserDefaults.standard.string(forKey: "SammyDebugSpeechInstalled") ?? "en-US").split(separator: ",").map { Locale(identifier: String($0)) }
+        let supported = ["en-US", "en-GB", "fr-FR", "de-DE", "es-ES", "ja-JP"].map { Locale(identifier: $0) }
+        return TranscribeModel(transcriber: FakeTranscriber(delay: .milliseconds(500)), models: FakeSpeechModels(supported: supported, installed: installed))
+    }
+
     /// Runs `sfltool dumpbtm` for Startup Items and Suspicious Items. A dry run never runs it:
     /// `-SammyDebugBTMDump <file>` answers with a saved list, or there are no startup items.
     private static var startupCommands: any CommandRunning {
@@ -263,7 +274,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
@@ -280,7 +291,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

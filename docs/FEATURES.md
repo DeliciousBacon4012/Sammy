@@ -64,7 +64,7 @@
 - [~] F2. Images: HEIC, JPEG, PNG, WebP where macOS can write it, and TIFF; quality, maximum size, and dropping location and camera details
 - [~] F3. PDFs (smaller images inside) and GIFs (GIF to video, video to GIF)
 - [~] F4. Ways in: drop on the window or the menu bar icon, or Finder's Services menu ("Compress with Sammy"); keep next to the original or replace it (the original goes to the Trash)
-- [ ] F5. Transcribe and subtitle on device (SpeechAnalyzer): a text file or .srt subtitles beside a video or recording
+- [~] F5. Transcribe and subtitle on device (SpeechAnalyzer): a text file or .srt subtitles beside a video or recording
 - [ ] F6. Translate on device: subtitles, and the text in pictures
 - [ ] F7. Make scans searchable: Vision reads the text, tables included, and adds an invisible text layer to scanned PDFs
 - [ ] F8. Cut out the subject: transparent PNGs from photos, many at once, like Photos' Copy Subject
