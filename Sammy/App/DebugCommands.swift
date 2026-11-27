@@ -375,6 +375,8 @@ enum DebugCommands {
                     }
                     return "\(app.app.name) | \(app.bundleVersion) | \(app.feed.host() ?? "") | \(status)"
                 }
+                + ["brew: \(updates.brewTool?.rawValue ?? "none") failed=\(updates.brewFailed)"]
+                + (updates.casks ?? []).map { "cask \($0.token) | \($0.installed) → \($0.current)" }
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("readICloud", 1):
             icloud.read()

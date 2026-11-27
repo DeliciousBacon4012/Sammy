@@ -69,6 +69,32 @@ struct UpdatesView: View {
                 Text("Each app names its own update server. A check reads only what the server sends back; nothing is downloaded or installed.")
                     .foregroundStyle(.secondary)
             }
+
+            if model.brewTool != nil {
+                Section {
+                    if !model.isEnabled {
+                        Text("Turn on checking to see which apps installed with Homebrew have a newer version.")
+                            .foregroundStyle(.secondary)
+                    } else if model.casks == nil {
+                        Text(model.isChecking ? "Asking Homebrew…" : "Not checked yet")
+                            .foregroundStyle(.secondary)
+                    } else if model.brewFailed {
+                        Text("Homebrew didn't answer.")
+                            .foregroundStyle(.secondary)
+                    } else if model.casks?.isEmpty == true {
+                        Text("Every app installed with Homebrew is up to date.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(model.casks ?? []) { cask in
+                        CaskRow(cask: cask)
+                    }
+                } header: {
+                    Text("Apps Installed with Homebrew")
+                } footer: {
+                    Text("From Homebrew's own list as of its last update. Sammy doesn't update Homebrew or send it anything.")
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
         .task { if model.apps == nil { model.findApps() } }
@@ -97,6 +123,36 @@ private struct UpdateAppRow<Detail: View, Trailing: View>: View {
             }
             Spacer(minLength: Design.spacingS)
             trailing
+        }
+    }
+}
+
+/// A Homebrew cask with a newer version.
+private struct CaskRow: View {
+    let cask: CaskUpdate
+
+    var body: some View {
+        HStack(spacing: Design.spacingS) {
+            Image(systemName: "shippingbox")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(cask.token)
+                    .lineLimit(1)
+                Text("\(cask.installed) → \(cask.current)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Design.spacingS)
+            Text("\(cask.current) Available")
+                .font(.caption)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(.quaternary, in: .capsule)
+                .foregroundStyle(.tint)
         }
     }
 }

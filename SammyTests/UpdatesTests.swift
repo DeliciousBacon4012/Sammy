@@ -117,4 +117,54 @@ final class UpdatesTests: XCTestCase {
         model.isEnabled = false
         XCTAssertTrue(model.results.isEmpty)
     }
+
+    private static let outdated = """
+    Warning: Some installed casks are deprecated.
+    {"formulae":[{"name":"wget","installed_versions":["1.21"],"current_version":"1.24"}],"casks":[{"name":"vlc","installed_versions":["3.0.18"],"current_version":"3.0.21"},{"name":"firefox","installed_versions":["120.0"],"current_version":"133.0"}]}
+    """
+
+    func testHomebrewListsOnlyCasks() {
+        let casks = Homebrew.parse(Self.outdated)
+        XCTAssertEqual(casks, [CaskUpdate(token: "firefox", installed: "120.0", current: "133.0"), CaskUpdate(token: "vlc", installed: "3.0.18", current: "3.0.21")])
+        XCTAssertNil(Homebrew.parse("Error: no such command"))
+        XCTAssertEqual(Homebrew.parse("{\"formulae\":[],\"casks\":[]}"), [])
+    }
+
+    private final class RecordingRunner: CommandRunning, @unchecked Sendable {
+        let text: String
+        private let lock = NSLock()
+        private var _calls: [[String]] = []
+        var calls: [[String]] { lock.withLock { _calls } }
+        init(text: String) { self.text = text }
+        func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+            lock.withLock { _calls.append([tool.rawValue] + arguments) }
+            return CommandOutput(status: 0, text: text)
+        }
+    }
+
+    @MainActor
+    func testHomebrewIsAskedOnlyWhenTurnedOn() async throws {
+        let runner = RecordingRunner(text: Self.outdated)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: base.appendingPathComponent("defaults").path))
+        let model = UpdatesModel(fetcher: FolderFeedFetcher(folder: base), roots: [base], defaults: defaults, brewTool: .brew, brew: runner)
+        model.check()
+        await model.waitUntilDone()
+        XCTAssertTrue(runner.calls.isEmpty)
+        XCTAssertNil(model.casks)
+
+        model.isEnabled = true
+        model.check()
+        await model.waitUntilDone()
+        XCTAssertEqual(runner.calls, [["/opt/homebrew/bin/brew", "outdated", "--cask", "--json=v2"]])
+        XCTAssertEqual(model.casks?.map(\.token), ["firefox", "vlc"])
+        XCTAssertFalse(model.brewFailed)
+
+        model.isEnabled = false
+        XCTAssertNil(model.casks)
+    }
+
+    func testHomebrewRunsWithoutUpdatingOrAnalytics() {
+        XCTAssertEqual(Homebrew.runner.environment["HOMEBREW_NO_AUTO_UPDATE"], "1")
+        XCTAssertEqual(Homebrew.runner.environment["HOMEBREW_NO_ANALYTICS"], "1")
+    }
 }

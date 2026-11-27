@@ -143,10 +143,12 @@ struct SammyApp: App {
         if isDryRun {
             let feeds = UserDefaults.standard.string(forKey: "SammyDebugFeeds").map { FolderFeedFetcher(folder: URL(fileURLWithPath: $0)) } ?? noFeeds
             let roots = UserDefaults.standard.string(forKey: "SammyDebugAppsRoot").map { [URL(fileURLWithPath: $0)] } ?? AppScanner.defaultRoots
-            return UpdatesModel(fetcher: feeds, roots: roots)
+            // `-SammyDebugBrewOutdated <file>` answers for Homebrew; without it there's none.
+            let brew = UserDefaults.standard.string(forKey: "SammyDebugBrewOutdated").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+            return UpdatesModel(fetcher: feeds, roots: roots, brewTool: brew == nil ? nil : .brew, brew: SavedOutputRunner(text: brew ?? ""))
         }
         #endif
-        return isDryRun ? UpdatesModel(fetcher: noFeeds) : UpdatesModel()
+        return isDryRun ? UpdatesModel(fetcher: noFeeds, brewTool: nil) : UpdatesModel()
     }
 
     /// Runs `sfltool dumpbtm` for Startup Items and Suspicious Items. A dry run never runs it:
@@ -163,6 +165,14 @@ struct SammyApp: App {
 
     #if DEBUG
     /// Answers `sfltool dumpbtm` with a saved list and runs everything else.
+    /// Answers every command with the same saved text, and runs nothing.
+    private struct SavedOutputRunner: CommandRunning {
+        let text: String
+        func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+            CommandOutput(status: 0, text: text)
+        }
+    }
+
     private struct SavedDumpRunner: CommandRunning {
         let dump: String
         func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {

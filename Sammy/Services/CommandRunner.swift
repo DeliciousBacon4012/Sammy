@@ -39,6 +39,10 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case profiles = "/usr/bin/profiles"
     /// Lists local Time Machine snapshots (`listlocalsnapshots`, read-only).
     case tmutil = "/usr/bin/tmutil"
+    /// Homebrew on Apple silicon, when it's installed: only `outdated --cask` is run.
+    case brew = "/opt/homebrew/bin/brew"
+    /// Homebrew on an Intel Mac.
+    case brewIntel = "/usr/local/bin/brew"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {
@@ -55,12 +59,17 @@ nonisolated protocol CommandRunning: Sendable {
 nonisolated struct ProcessRunner: CommandRunning {
     /// Status checks answer at once; anything slower is stuck.
     var timeout: Duration = .seconds(5)
+    /// Added to Sammy's own environment, for tools like Homebrew that read settings from it.
+    var environment: [String: String] = [:]
 
     @concurrent
     func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool.rawValue)
         process.arguments = arguments
+        if !environment.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+        }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

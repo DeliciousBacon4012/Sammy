@@ -15,7 +15,10 @@ final class UpdatesModel {
     var isEnabled: Bool {
         didSet {
             defaults.set(isEnabled, forKey: Self.enabledKey)
-            if !isEnabled { results = [:] }
+            if !isEnabled {
+                results = [:]
+                casks = nil
+            }
         }
     }
 
@@ -24,16 +27,25 @@ final class UpdatesModel {
     private(set) var isChecking = false
     private(set) var results: [URL: Status] = [:]
     private(set) var lastChecked: Date?
+    /// Homebrew casks with a newer version, after a check; nil before one.
+    private(set) var casks: [CaskUpdate]?
+    /// Homebrew was asked and didn't answer with a list.
+    private(set) var brewFailed = false
+    /// Where Homebrew is, when it's installed.
+    let brewTool: Tool?
 
     @ObservationIgnored private let fetcher: any FeedFetching
     @ObservationIgnored private let roots: [URL]
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let brew: any CommandRunning
     @ObservationIgnored private var task: Task<Void, Never>?
 
     static let enabledKey = "updates.enabled"
 
-    init(fetcher: any FeedFetching = LiveFeedFetcher(), roots: [URL] = AppScanner.defaultRoots, defaults: UserDefaults = .standard) {
+    init(fetcher: any FeedFetching = LiveFeedFetcher(), roots: [URL] = AppScanner.defaultRoots, defaults: UserDefaults = .standard, brewTool: Tool? = Homebrew.installed, brew: any CommandRunning = Homebrew.runner) {
         self.fetcher = fetcher
+        self.brewTool = brewTool
+        self.brew = brew
         self.roots = roots
         self.defaults = defaults
         isEnabled = defaults.bool(forKey: Self.enabledKey)
@@ -70,7 +82,14 @@ final class UpdatesModel {
         task = Task {
             await previous?.value
             if apps == nil { apps = await Self.find(roots) }
-            results = await Self.check(apps ?? [], fetcher: fetcher)
+            async let feeds = Self.check(apps ?? [], fetcher: fetcher)
+            async let outdated = Self.outdated(brewTool, commands: brew)
+            results = await feeds
+            if brewTool != nil {
+                let found = await outdated
+                casks = found ?? []
+                brewFailed = found == nil
+            }
             lastChecked = .now
             isChecking = false
         }
@@ -78,6 +97,11 @@ final class UpdatesModel {
 
     func waitUntilDone() async {
         await task?.value
+    }
+
+    @concurrent private static func outdated(_ tool: Tool?, commands: any CommandRunning) async -> [CaskUpdate]? {
+        guard let tool else { return nil }
+        return await Homebrew.outdatedCasks(tool, commands: commands)
     }
 
     @concurrent private static func find(_ roots: [URL]) async -> [SparkleApp] {
