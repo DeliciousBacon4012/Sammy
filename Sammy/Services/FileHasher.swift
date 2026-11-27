@@ -24,6 +24,23 @@ nonisolated enum FileHasher {
         }
     }
 
+    /// All three in one read, as lowercase hex, or nil when the file can't be read.
+    static func hashes(_ url: URL) -> [Algorithm: String]? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var sha256 = SHA256(), sha1 = Insecure.SHA1(), md5 = Insecure.MD5()
+        while true {
+            let chunk: Data
+            do { chunk = try handle.read(upToCount: 1 << 20) ?? Data() } catch { return nil }
+            if chunk.isEmpty { break }
+            sha256.update(data: chunk)
+            sha1.update(data: chunk)
+            md5.update(data: chunk)
+        }
+        func hex(_ digest: some Sequence<UInt8>) -> String { digest.map { String(format: "%02x", $0) }.joined() }
+        return [.sha256: hex(sha256.finalize()), .sha1: hex(sha1.finalize()), .md5: hex(md5.finalize())]
+    }
+
     /// Lowercase hex, or nil when the file can't be read.
     static func hash(_ url: URL, _ algorithm: Algorithm = .sha256) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
