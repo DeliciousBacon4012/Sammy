@@ -74,4 +74,41 @@ final class DiskScannerTests: XCTestCase {
         model.moveToTrash(try XCTUnwrap(model.root))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.path), "The folder being mapped is never trashed")
     }
+
+    func testReadsSnapshotDatesNewestFirst() {
+        let dates = SystemDataReader.snapshots("""
+        Snapshots for disk /:
+        com.apple.TimeMachine.2026-11-20-090000.local
+        com.apple.TimeMachine.2026-11-26-120000.local
+        com.apple.os.update-ABC
+        """)
+        XCTAssertEqual(dates.count, 2)
+        XCTAssertGreaterThan(dates[0], dates[1])
+        let parts = Calendar(identifier: .gregorian).dateComponents(in: .current, from: dates[0])
+        XCTAssertEqual([parts.year, parts.month, parts.day, parts.hour], [2026, 11, 26, 12])
+        XCTAssertEqual(SystemDataReader.snapshots("Snapshots for disk /:\n"), [])
+    }
+
+    func testReadsSystemDataParts() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("home-\(UUID().uuidString)")
+        let caches = home.appendingPathComponent("Library/Caches/com.example")
+        try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: home) }
+        let cache = caches.appendingPathComponent("blob")
+        try Data(count: 200_000).write(to: cache)
+        let commands = FakeCommands()
+        commands.set(.tmutil, ["listlocalsnapshots", "/"], "Snapshots for disk /:\ncom.apple.TimeMachine.2026-11-26-120000.local\n")
+
+        let data = await SystemDataReader.read(home: home, commands: commands)
+        XCTAssertGreaterThan(data.capacity, 0)
+        XCTAssertGreaterThanOrEqual(data.availableForImportant, data.available)
+        XCTAssertEqual(data.used + data.available, data.capacity)
+        XCTAssertEqual(data.snapshots.count, 1)
+        XCTAssertEqual(Set(data.parts.map(\.kind)), Set(SystemData.Kind.allCases))
+        let userCaches = try XCTUnwrap(data.parts.first { $0.kind == .userCaches })
+        XCTAssertEqual(userCaches.size, Int64(try cache.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize ?? 0))
+        XCTAssertEqual(userCaches.unreadable, 0)
+        XCTAssertEqual(data.parts.first { $0.kind == .userLogs }?.size, 0, "A missing folder takes no space")
+        XCTAssertEqual(commands.runs, [["listlocalsnapshots", "/"]])
+    }
 }

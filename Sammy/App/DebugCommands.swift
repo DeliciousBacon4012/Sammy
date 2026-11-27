@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path>", "openMap <name>", "dumpDiskMap <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -304,6 +304,15 @@ enum DebugCommands {
         case ("mapFolder", _) where parts.count >= 2:
             diskMap.scan(URL(fileURLWithPath: parts.dropFirst().joined(separator: " ")))
             await diskMap.waitUntilDone()
+        case ("systemData", 2):
+            diskMap.showsSystemData = parts[1] == "on"
+        case ("dumpSystemData", 2):
+            diskMap.readSystemData()
+            await diskMap.waitForSystemData()
+            let data = diskMap.systemData
+            let lines = ["capacity: \(data?.capacity ?? -1) available: \(data?.available ?? -1) purgeable: \(data?.purgeable ?? -1) snapshots: \(data?.snapshots.count ?? -1)"]
+                + (data?.parts.map { "\($0.kind.rawValue) | \($0.size) | unreadable=\($0.unreadable)" } ?? [])
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("openMap", 2):
             if let item = diskMap.current?.children.first(where: { $0.name == parts[1] }) { diskMap.open(item) }
         case ("dumpDiskMap", 2):

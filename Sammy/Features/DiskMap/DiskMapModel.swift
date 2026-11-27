@@ -11,13 +11,35 @@ final class DiskMapModel {
     private(set) var path: [URL] = []
     private(set) var isScanning = false
     var errorMessage: String?
+    /// What System Data holds, read when the inspector opens.
+    private(set) var systemData: SystemData?
+    private(set) var isReadingSystemData = false
+    /// Whether the System Data inspector is open.
+    var showsSystemData = false
 
     @ObservationIgnored private let trash: any Trashing
+    @ObservationIgnored private let commands: any CommandRunning
+    @ObservationIgnored private var systemDataTask: Task<Void, Never>?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var flag: StopFlag?
 
-    init(trash: any Trashing = LiveTrash()) {
+    init(trash: any Trashing = LiveTrash(), commands: any CommandRunning = ProcessRunner()) {
         self.trash = trash
+        self.commands = commands
+    }
+
+    /// Reads System Data's parts again. Only reads.
+    func readSystemData() {
+        guard !isReadingSystemData else { return }
+        isReadingSystemData = true
+        systemDataTask = Task {
+            systemData = await SystemDataReader.read(commands: commands)
+            isReadingSystemData = false
+        }
+    }
+
+    func waitForSystemData() async {
+        await systemDataTask?.value
     }
 
     /// The folder being shown.

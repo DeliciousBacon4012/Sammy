@@ -22,7 +22,17 @@ struct DiskMapView: View {
             .animation(.response, value: model.path)
             .animation(.response, value: model.isScanning)
             .navigationSubtitle(model.current.map { "\($0.name) · \($0.size.formatted(.byteCount(style: .file)))" } ?? "")
+            .inspector(isPresented: $model.showsSystemData) {
+                SystemDataInspector(model: model)
+                    .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
+            }
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle(isOn: $model.showsSystemData) {
+                        Label("System Data", systemImage: "internaldrive")
+                    }
+                    .help("What's in System Data, and the space macOS frees by itself")
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         choosing = true
@@ -149,13 +159,16 @@ struct DiskMapView: View {
                     }
                     .foregroundStyle(.secondary)
                 }
-            } footer: {
                 if folder.unreadable > 0 {
-                    Text(folder.unreadable == 1
+                    // A row, not a footer: list footers stay on one line.
+                    Label(folder.unreadable == 1
                         ? String(localized: "1 folder couldn't be read, so the size may be short. Full Disk Access lets Sammy see everything.")
-                        : String(localized: "\(folder.unreadable.formatted()) folders couldn't be read, so the size may be short. Full Disk Access lets Sammy see everything."))
+                        : String(localized: "\(folder.unreadable.formatted()) folders couldn't be read, so the size may be short. Full Disk Access lets Sammy see everything."),
+                        systemImage: "info.circle")
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .selectionDisabled()
                 }
             }
         }
@@ -263,5 +276,116 @@ private struct DiskItemRow: View {
 
     private var share: CGFloat {
         total > 0 ? CGFloat(Double(item.size) / Double(total)) : 0
+    }
+}
+
+/// The inspector beside the map: the disk's space, the folders behind System Data, and local
+/// Time Machine snapshots. Read each time it opens; nothing here changes anything.
+private struct SystemDataInspector: View {
+    let model: DiskMapModel
+
+    var body: some View {
+        Group {
+            if let data = model.systemData {
+                Form {
+                    Section("This Disk") {
+                        SpaceBar(data: data)
+                        SpaceRow(title: "Used", size: data.used - data.purgeable, color: SpaceBar.used)
+                        SpaceRow(title: "macOS Can Free", size: data.purgeable, color: SpaceBar.purgeable)
+                        SpaceRow(title: "Free", size: data.available, color: SpaceBar.free)
+                    }
+                    Section {
+                        ForEach(data.parts) { part in
+                            LabeledContent {
+                                Text(part.size.formatted(.byteCount(style: .file)))
+                                    .monospacedDigit()
+                            } label: {
+                                Text(part.kind.title)
+                                Text(part.kind.detail)
+                            }
+                            .contextMenu {
+                                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([part.url]) }
+                            }
+                        }
+                    } header: {
+                        Text("What's in System Data")
+                    } footer: {
+                        Text(data.parts.contains { $0.unreadable > 0 }
+                            ? "Some folders couldn't be read, so these may be short. Full Disk Access lets Sammy see everything."
+                            : "macOS manages these. Map a folder to see what's inside it.")
+                            .foregroundStyle(.secondary)
+                    }
+                    Section {
+                        if data.snapshots.isEmpty {
+                            Text("None on this Mac")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(data.snapshots, id: \.self) { date in
+                                Text(date.formatted(date: .abbreviated, time: .shortened))
+                            }
+                        }
+                    } header: {
+                        Text("Time Machine Snapshots")
+                    } footer: {
+                        Text("Time Machine keeps these on the disk until it can back up. macOS removes them by itself when space is needed, which is part of what it can free.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .formStyle(.grouped)
+            } else {
+                ProgressView("Reading System Data…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task { model.readSystemData() }
+    }
+}
+
+/// One part of the space bar, with its color as the legend.
+private struct SpaceRow: View {
+    let title: LocalizedStringKey
+    let size: Int64
+    let color: AnyShapeStyle
+
+    var body: some View {
+        LabeledContent {
+            Text(size.formatted(.byteCount(style: .file)))
+                .monospacedDigit()
+        } label: {
+            HStack(spacing: Design.spacingXS) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Text(title)
+            }
+        }
+    }
+}
+
+/// Used, what macOS can free, and free space as one bar.
+private struct SpaceBar: View {
+    static let used = AnyShapeStyle(.tint)
+    static let purgeable = AnyShapeStyle(Color.mint)
+    static let free = AnyShapeStyle(.quaternary)
+
+    let data: SystemData
+
+    var body: some View {
+        GeometryReader { proxy in
+            HStack(spacing: 2) {
+                Capsule().fill(Self.used)
+                    .frame(width: width(data.used - data.purgeable, in: proxy.size.width))
+                Capsule().fill(Self.purgeable)
+                    .frame(width: width(data.purgeable, in: proxy.size.width))
+                Capsule().fill(Self.free)
+            }
+        }
+        .frame(height: 10)
+        .accessibilityElement()
+        .accessibilityLabel(String(localized: "\(data.used.formatted(.byteCount(style: .file))) used of \(data.capacity.formatted(.byteCount(style: .file)))"))
+    }
+
+    private func width(_ part: Int64, in total: CGFloat) -> CGFloat {
+        guard data.capacity > 0 else { return 0 }
+        return max(2, total * CGFloat(Double(part) / Double(data.capacity)) - 2)
     }
 }

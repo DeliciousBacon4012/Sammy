@@ -30,6 +30,21 @@ nonisolated enum DiskScanner {
         return walk(url, volume: volume, smallestKept: smallestKept, isCancelled: isCancelled)
     }
 
+    /// A folder's whole size without keeping its tree, and how many folders couldn't be read.
+    static func totalSize(_ url: URL) -> (size: Int64, unreadable: Int) {
+        var unreadable = 0
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey], options: [], errorHandler: { _, _ in
+            unreadable += 1
+            return true
+        }) else { return (0, 1) }
+        var size: Int64 = 0
+        while let file = enumerator.nextObject() as? URL {
+            guard let values = try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey]), values.isRegularFile == true else { continue }
+            size += Int64(values.totalFileAllocatedSize ?? 0)
+        }
+        return (size, unreadable)
+    }
+
     private static let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey, .volumeIdentifierKey]
 
     private static func walk(_ folder: URL, volume: NSObject?, smallestKept: Int64, isCancelled: @Sendable () -> Bool) -> DiskItem {

@@ -37,6 +37,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case tccutil = "/usr/bin/tccutil"
     /// Lists configuration profiles and whether an organization manages the Mac.
     case profiles = "/usr/bin/profiles"
+    /// Lists local Time Machine snapshots (`listlocalsnapshots`, read-only).
+    case tmutil = "/usr/bin/tmutil"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {
