@@ -84,4 +84,61 @@ final class UpdateVerifierTests: XCTestCase {
         let none = await UpdateVerifier.unpack(unknown, into: base.appendingPathComponent("Other"), appName: "Alpha", commands: runner)
         XCTAssertNil(none)
     }
+
+    /// An installed Alpha 1, and a zip of Alpha 2 where the downloader finds it.
+    private func makeUpdate() async throws -> (SparkleApp, AppcastItem, URL) {
+        let installedFolder = base.appendingPathComponent("Applications")
+        let installed = try makeApp("Alpha", in: installedFolder)
+        let info: [String: Any] = ["CFBundleIdentifier": "com.example.Alpha", "CFBundleVersion": "1"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: installed.appendingPathComponent("Contents/Info.plist"))
+        let new = try makeApp("Alpha", in: base.appendingPathComponent("New"))
+        let downloads = base.appendingPathComponent("Downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let made = await ProcessRunner(timeout: .seconds(30)).run(.ditto, ["-c", "-k", "--keepParent", new.path, downloads.appendingPathComponent("Alpha-2.zip").path])
+        XCTAssertEqual(made?.status, 0)
+        let app = SparkleApp(app: AppInfo(url: installed, name: "Alpha", bundleID: "com.example.Alpha", version: "1"), bundleVersion: "1", feed: URL(string: "https://a.example/appcast.xml")!, publicKey: nil)
+        let item = AppcastItem(version: "2", shortVersion: "2.0", url: URL(string: "https://a.example/Alpha-2.zip"), length: nil, edSignature: nil, minimumSystemVersion: nil, channel: nil, releaseNotes: nil)
+        return (app, item, downloads)
+    }
+
+    private static let trusted: @Sendable (URL) -> UpdateFacts = { url in
+        var facts = UpdateFacts.read(url)
+        facts.teamID = "ABCDE12345"
+        facts.isIntact = true
+        facts.isNotarized = true
+        return facts
+    }
+
+    func testInstallSwapsInTheNewVersionAndTrashesTheOld() async throws {
+        let (app, item, downloads) = try await makeUpdate()
+        let trash = FolderTrash(folder: base.appendingPathComponent("Trash"))
+        let installer = UpdateInstaller(downloader: FolderDownloader(folder: downloads), commands: ProcessRunner(timeout: .seconds(30)), trash: trash, facts: Self.trusted)
+        let outcome = await installer.install(app, item: item)
+        XCTAssertEqual(outcome, .installed("2.0"))
+        XCTAssertEqual(UpdateFacts.read(app.app.url).version, "2")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.folder.path).count, 1)
+    }
+
+    func testAnotherDevelopersUpdateIsNotInstalled() async throws {
+        let (app, item, downloads) = try await makeUpdate()
+        let trash = FolderTrash(folder: base.appendingPathComponent("Trash"))
+        let installer = UpdateInstaller(downloader: FolderDownloader(folder: downloads), commands: ProcessRunner(timeout: .seconds(30)), trash: trash) { url in
+            var facts = Self.trusted(url)
+            if url.path.contains("Unpacked") { facts.teamID = "ZZZZZ99999" }
+            return facts
+        }
+        let outcome = await installer.install(app, item: item)
+        XCTAssertEqual(outcome, .blocked([.differentDeveloper]))
+        XCTAssertEqual(UpdateFacts.read(app.app.url).version, "1")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: trash.folder.path))
+    }
+
+    func testAnUnsignedDownloadIsRefusedWhenTheAppHasAKey() async throws {
+        let (app, item, downloads) = try await makeUpdate()
+        let keyed = SparkleApp(app: app.app, bundleVersion: "1", feed: app.feed, publicKey: Curve25519.Signing.PrivateKey().publicKey.rawRepresentation.base64EncodedString())
+        let installer = UpdateInstaller(downloader: FolderDownloader(folder: downloads), commands: ProcessRunner(timeout: .seconds(30)), trash: FolderTrash(folder: base.appendingPathComponent("Trash")), facts: Self.trusted)
+        let outcome = await installer.install(keyed, item: item)
+        XCTAssertEqual(outcome, .blocked([.missingEdDSASignature]))
+        XCTAssertEqual(UpdateFacts.read(app.app.url).version, "1")
+    }
 }

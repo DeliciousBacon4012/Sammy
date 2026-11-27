@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -9,6 +10,15 @@ final class UpdatesModel {
     enum Status: Equatable, Sendable {
         case upToDate
         case available(AppcastItem)
+        case failed(String)
+    }
+
+    enum InstallState: Equatable, Sendable {
+        case working
+        /// The app is open; it has to quit first.
+        case needsQuit
+        case done(String)
+        case blocked([UpdateProblem])
         case failed(String)
     }
 
@@ -39,6 +49,8 @@ final class UpdatesModel {
     private(set) var isChecking = false
     private(set) var results: [URL: Status] = [:]
     private(set) var lastChecked: Date?
+    /// Updates being installed, or that were, by app.
+    private(set) var installs: [URL: InstallState] = [:]
     /// Homebrew casks with a newer version, after a check; nil before one.
     private(set) var casks: [CaskUpdate]?
     /// Homebrew was asked and didn't answer with a list.
@@ -50,11 +62,14 @@ final class UpdatesModel {
     @ObservationIgnored private let roots: [URL]
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let brew: any CommandRunning
+    @ObservationIgnored private let installer: UpdateInstaller
+    @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     static let enabledKey = "updates.enabled"
 
-    init(fetcher: any FeedFetching = LiveFeedFetcher(), roots: [URL] = AppScanner.defaultRoots, defaults: UserDefaults = .standard, brewTool: Tool? = Homebrew.installed, brew: any CommandRunning = Homebrew.runner) {
+    init(fetcher: any FeedFetching = LiveFeedFetcher(), roots: [URL] = AppScanner.defaultRoots, defaults: UserDefaults = .standard, brewTool: Tool? = Homebrew.installed, brew: any CommandRunning = Homebrew.runner, installer: UpdateInstaller = UpdateInstaller()) {
+        self.installer = installer
         self.fetcher = fetcher
         self.brewTool = brewTool
         self.brew = brew
@@ -120,6 +135,39 @@ final class UpdatesModel {
 
     func waitUntilDone() async {
         await task?.value
+        await installTask?.value
+    }
+
+    /// Downloads, checks, and installs a Sparkle update. An open app is asked to quit first,
+    /// politely, so it can ask to save, and is opened again afterward.
+    func update(_ app: SparkleApp, quitFirst: Bool = false) {
+        guard case .available(let item) = results[app.id], installs[app.id] != .working else { return }
+        let open = app.app.bundleID.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }
+        if open != nil, !quitFirst {
+            installs[app.id] = .needsQuit
+            return
+        }
+        installs[app.id] = .working
+        installTask = Task {
+            if let open {
+                open.terminate()
+                for _ in 0..<20 where !open.isTerminated { try? await Task.sleep(for: .milliseconds(500)) }
+                guard open.isTerminated else {
+                    installs[app.id] = .failed(String(localized: "\(app.app.name) didn't quit."))
+                    return
+                }
+            }
+            switch await installer.install(app, item: item) {
+            case .installed(let version):
+                installs[app.id] = .done(version)
+                results[app.id] = .upToDate
+                if open != nil { _ = try? await NSWorkspace.shared.openApplication(at: app.app.url, configuration: NSWorkspace.OpenConfiguration()) }
+            case .blocked(let problems):
+                installs[app.id] = .blocked(problems)
+            case .failed(let message):
+                installs[app.id] = .failed(message)
+            }
+        }
     }
 
     @concurrent private static func outdated(_ tool: Tool?, commands: any CommandRunning) async -> [CaskUpdate]? {

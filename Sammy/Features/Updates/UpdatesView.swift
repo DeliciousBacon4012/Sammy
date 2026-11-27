@@ -41,13 +41,21 @@ struct UpdatesView: View {
                     ForEach(model.sorted(apps)) { app in
                         let status = model.results[app.id]
                         UpdateRow(url: app.app.url, name: app.app.name) {
-                            if case .available(let item) = status {
+                            if case .blocked(let problems)? = model.installs[app.id] {
+                                Text(problems.first?.message ?? "")
+                                    .foregroundStyle(.red)
+                            } else if case .failed(let message)? = model.installs[app.id] {
+                                Text(message)
+                                    .foregroundStyle(.red)
+                            } else if case .available(let item) = status {
                                 Text("\(app.app.version ?? app.bundleVersion) → \(item.displayVersion) · \(app.feed.host() ?? "")")
                             } else {
                                 Text(app.feed.host() ?? app.feed.absoluteString)
                             }
                         } trailing: {
-                            StatusCapsule(status: status)
+                            SparkleTrailing(status: status, install: model.installs[app.id]) { quitFirst in
+                                model.update(app, quitFirst: quitFirst)
+                            }
                         }
                         .contextMenu {
                             if case .available(let item) = status, let notes = item.releaseNotes {
@@ -176,6 +184,43 @@ private struct StatusCapsule: View {
         case .upToDate: StateCapsule(text: "Up to Date")
         case .available(let item): StateCapsule(text: "\(item.displayVersion) Available", isNew: true)
         case .failed(let reason): StateCapsule(text: "Couldn't Check", help: reason)
+        }
+    }
+}
+
+/// What a Sparkle app's row shows on the right: its status and Update, or how updating went.
+private struct SparkleTrailing: View {
+    let status: UpdatesModel.Status?
+    let install: UpdatesModel.InstallState?
+    let update: (Bool) -> Void
+
+    var body: some View {
+        switch install {
+        case .working?:
+            HStack(spacing: Design.spacingXS) {
+                ProgressView().controlSize(.small)
+                Text("Updating…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .needsQuit?:
+            Button("Quit and Update") { update(true) }
+                .controlSize(.small)
+                .help("The app is open. It's asked to quit, so it can ask to save, and opens again after.")
+        case .done(let version)?:
+            StateCapsule(text: "Updated to \(version)")
+        case .blocked(let problems)?:
+            StateCapsule(text: "Not Installed", help: problems.map(\.message).joined(separator: "\n"))
+        case .failed(let message)?:
+            StateCapsule(text: "Couldn't Update", help: message)
+        case nil:
+            HStack(spacing: Design.spacingS) {
+                StatusCapsule(status: status)
+                if case .available = status {
+                    Button("Update") { update(false) }
+                        .controlSize(.small)
+                }
+            }
         }
     }
 }

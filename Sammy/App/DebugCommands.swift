@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>", "show backups", "show icloudServices", "show photos", "photosAllow", "photosTab <videos|screenshots|duplicates>", "photosSelect <file name>", "photosSelectAll", "photosDeselect", "photosConfirmDelete" (shows the confirmation), "photosDelete" (the selection, without asking), "dumpPhotos <path>", "show updates", "updatesEnabled <on|off>", "updatesCheck", "dumpUpdates <path>", "trashBackup <device name>", "dumpBackups <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>", "show backups", "show icloudServices", "show photos", "photosAllow", "photosTab <videos|screenshots|duplicates>", "photosSelect <file name>", "photosSelectAll", "photosDeselect", "photosConfirmDelete" (shows the confirmation), "photosDelete" (the selection, without asking), "dumpPhotos <path>", "show updates", "updatesEnabled <on|off>", "updatesCheck", "updatesInstall <app name>", "dumpUpdates <path>", "trashBackup <device name>", "dumpBackups <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -359,6 +359,11 @@ enum DebugCommands {
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("updatesEnabled", 2):
             updates.isEnabled = parts[1] == "on"
+        case ("updatesInstall", _) where parts.count >= 2:
+            // The rest of the line is the app's name, which may have spaces.
+            let name = parts.dropFirst().joined(separator: " ")
+            if let app = updates.apps?.first(where: { $0.app.name == name }) { updates.update(app) }
+            await updates.waitUntilDone()
         case ("updatesCheck", 1):
             updates.check()
             await updates.waitUntilDone()
@@ -373,7 +378,7 @@ enum DebugCommands {
                     case .available(let item): "available \(item.displayVersion) (\(item.version))"
                     case .failed(let reason): "failed \(reason)"
                     }
-                    return "\(app.app.name) | \(app.bundleVersion) | \(app.feed.host() ?? "") | \(status)"
+                    return "\(app.app.name) | \(app.bundleVersion) | \(app.feed.host() ?? "") | \(status) | install=\(updates.installs[app.id].map { "\($0)" } ?? "-")"
                 }
                 + updates.storeApps.map { app in
                     let status = switch updates.storeResults[app.id] {

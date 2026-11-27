@@ -145,10 +145,23 @@ struct SammyApp: App {
             let roots = UserDefaults.standard.string(forKey: "SammyDebugAppsRoot").map { [URL(fileURLWithPath: $0)] } ?? AppScanner.defaultRoots
             // `-SammyDebugBrewOutdated <file>` answers for Homebrew; without it there's none.
             let brew = UserDefaults.standard.string(forKey: "SammyDebugBrewOutdated").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
-            return UpdatesModel(fetcher: feeds, roots: roots, brewTool: brew == nil ? nil : .brew, brew: SavedOutputRunner(text: brew ?? ""))
+            // Installing moves apps only inside a made-up apps folder; otherwise nothing moves.
+            let appsRoot = UserDefaults.standard.string(forKey: "SammyDebugAppsRoot")
+            var installer = UpdateInstaller(downloader: FolderDownloader(folder: URL(fileURLWithPath: UserDefaults.standard.string(forKey: "SammyDebugFeeds") ?? "/nonexistent")), trash: appsRoot == nil ? DryRunTrash() : FolderTrash.dryRun)
+            // `-SammyDebugTrustUpdates 1` passes the signature checks for made-up, unsigned apps.
+            if appsRoot != nil, UserDefaults.standard.bool(forKey: "SammyDebugTrustUpdates") {
+                installer.facts = { url in
+                    var facts = UpdateFacts.read(url)
+                    facts.teamID = "DRYRUN0000"
+                    facts.isIntact = true
+                    facts.isNotarized = true
+                    return facts
+                }
+            }
+            return UpdatesModel(fetcher: feeds, roots: roots, brewTool: brew == nil ? nil : .brew, brew: SavedOutputRunner(text: brew ?? ""), installer: installer)
         }
         #endif
-        return isDryRun ? UpdatesModel(fetcher: noFeeds, brewTool: nil) : UpdatesModel()
+        return isDryRun ? UpdatesModel(fetcher: noFeeds, brewTool: nil, installer: UpdateInstaller(downloader: FolderDownloader(folder: URL(fileURLWithPath: "/nonexistent")), trash: DryRunTrash())) : UpdatesModel()
     }
 
     /// Runs `sfltool dumpbtm` for Startup Items and Suspicious Items. A dry run never runs it:
