@@ -32,17 +32,32 @@ nonisolated enum PictureText {
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
         let uprightImage = CIImage(cgImage: original).oriented(orientation)
         guard let upright = CIContext().createCGImage(uprightImage, from: uprightImage.extent, format: .RGBA8, colorSpace: colorSpace) else { throw Failure.unreadable }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = true
-        request.automaticallyDetectsLanguage = true
-        try VNImageRequestHandler(cgImage: upright).perform([request])
-        let lines = (request.results ?? []).compactMap { observation -> Line? in
-            guard let text = observation.topCandidates(1).first?.string, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-            return Line(text: text, box: observation.boundingBox)
-        }
+        let lines = try recognize(upright)
         let type = CGImageSourceGetType(input).flatMap { UTType($0 as String) } ?? .png
         return Reading(image: upright, type: savable(type), lines: lines)
+    }
+
+    /// Reads the lines of text with Vision. When the Neural Engine is busy with other work and
+    /// refuses, it tries again a moment later, twice.
+    static func recognize(_ image: CGImage) throws -> [Line] {
+        var attempt = 0
+        while true {
+            do {
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = true
+                request.automaticallyDetectsLanguage = true
+                try VNImageRequestHandler(cgImage: image).perform([request])
+                return (request.results ?? []).compactMap { observation -> Line? in
+                    guard let text = observation.topCandidates(1).first?.string, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+                    return Line(text: text, box: observation.boundingBox)
+                }
+            } catch {
+                attempt += 1
+                guard attempt < 3 else { throw error }
+                Thread.sleep(forTimeInterval: 0.5 * Double(attempt))
+            }
+        }
     }
 
     /// The picture's own type when macOS can write it, or PNG.
