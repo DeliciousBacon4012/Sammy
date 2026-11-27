@@ -55,7 +55,7 @@
 - [x] G1. Disk map: a ring or tile chart of the disk, like DaisyDisk, to click into folders and see what's big and old, and what System Data really is (Time Machine snapshots, caches, space macOS frees by itself). Sees everything with Full Disk Access
 - [x] G2. iCloud Drive: everything in it, each app's hidden folder too, with sizes, the oldest and biggest files, duplicates, and what's downloaded or only in iCloud. Remove Download frees the Mac without touching iCloud; deleting goes to iCloud's Recently Deleted for 30 days
 - [ ] G3. What iCloud syncs: which iCloud services are on, from macOS's own list, with a link to the right page in System Settings
-- [ ] G4. Old iPhone and iPad backups made on this Mac, with device, date, and size, to remove the ones I pick
+- [x] G4. Old iPhone and iPad backups made on this Mac, with device, date, and size, to remove the ones I pick
 - [ ] G5. Photos cleanup, with my permission: big videos, screenshots, and duplicates (with F9). Deleting goes to Recently Deleted and frees iCloud space too
 - [ ] G6. Updater, like Pearcleaner's: updates through each app's Sparkle feed, the App Store, and Homebrew. Before installing, the update must be signed by the same developer as my copy, and notarized. Off until turned on, since each check tells that developer I have the app
 
