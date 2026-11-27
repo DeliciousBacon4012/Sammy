@@ -46,6 +46,7 @@ struct SammyApp: App {
     @State private var diskMap = DiskMapModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var icloud = icloudDrive
     @State private var backups = deviceBackups
+    @State private var photos = photosCleanup
     // Dry runs use a stand-in, so they never depend on Apple Intelligence.
     @State private var explain = isDryRun
         ? ExplainModel(explainer: DryRunExplainer(), availability: { .available })
@@ -114,6 +115,23 @@ struct SammyApp: App {
         }
         #endif
         return DeviceBackupsModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
+    }
+
+    /// A dry run never touches the Photos library or asks for access to it: `-SammyDebugPhotosRoot
+    /// <folder>` stands in for it, and `-SammyDebugPhotosAccess notAsked|denied` starts there.
+    private static var photosCleanup: PhotosCleanupModel {
+        #if DEBUG
+        if isDryRun {
+            let root = UserDefaults.standard.string(forKey: "SammyDebugPhotosRoot").map { URL(fileURLWithPath: $0) }
+            let access: PhotoAccess = switch UserDefaults.standard.string(forKey: "SammyDebugPhotosAccess") {
+            case "notAsked": .notAsked
+            case "denied": .denied
+            default: root == nil ? .notAsked : .allowed
+            }
+            return PhotosCleanupModel(library: FolderPhotoLibrary(root: root, access: access, trash: FolderTrash.dryRun))
+        }
+        #endif
+        return PhotosCleanupModel(library: isDryRun ? FolderPhotoLibrary(root: nil, access: .notAsked, trash: FolderTrash.dryRun) : LivePhotoLibrary())
     }
 
     /// Runs `sfltool dumpbtm` for Startup Items and Suspicious Items. A dry run never runs it:
@@ -188,7 +206,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
@@ -205,7 +223,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

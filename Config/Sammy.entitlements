@@ -5,5 +5,8 @@
 	<!-- Restart and Apply asks loginwindow to restart the Mac, which is an Apple event. -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- Clean Up › Photos reads the library once access is allowed. -->
+	<key>com.apple.security.personal-information.photos-library</key>
+	<true/>
 </dict>
 </plist>

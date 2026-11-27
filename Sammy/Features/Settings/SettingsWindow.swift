@@ -28,6 +28,7 @@ struct SettingsWindow: View {
     let diskMap: DiskMapModel
     let icloud: ICloudDriveModel
     let backups: DeviceBackupsModel
+    let photos: PhotosCleanupModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -46,6 +47,7 @@ struct SettingsWindow: View {
             case .icloud: ICloudDriveView(model: icloud)
             case .backups: DeviceBackupsView(model: backups)
             case .icloudServices: ICloudServicesView()
+            case .photos: PhotosCleanupView(model: photos)
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .media: MediaAlertsView(model: media)
@@ -217,6 +219,8 @@ private struct Sidebar: View {
                     .tag(SettingsModel.SidebarItem.icloud)
                 Label("Device Backups", systemImage: "iphone")
                     .tag(SettingsModel.SidebarItem.backups)
+                Label("Photos", systemImage: "photo.on.rectangle.angled")
+                    .tag(SettingsModel.SidebarItem.photos)
                 Label("Installer Packages", systemImage: "archivebox")
                     .badge(packages.hasFound ? packages.packages.count : 0)
                     .tag(SettingsModel.SidebarItem.packages)
