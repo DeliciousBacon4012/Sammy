@@ -167,4 +167,47 @@ final class UpdatesTests: XCTestCase {
         XCTAssertEqual(Homebrew.runner.environment["HOMEBREW_NO_AUTO_UPDATE"], "1")
         XCTAssertEqual(Homebrew.runner.environment["HOMEBREW_NO_ANALYTICS"], "1")
     }
+
+    func testAppStoreLookupReadsTheMatchingApp() throws {
+        let url = AppStoreLookup.url(for: "com.example.Notes", country: "gb")
+        XCTAssertEqual(url.absoluteString, "https://itunes.apple.com/lookup?bundleId=com.example.Notes&country=gb&entity=macSoftware")
+        let json = #"{"resultCount":1,"results":[{"bundleId":"com.example.Notes","version":"4.2","trackId":123456,"minimumOsVersion":"13.0"}]}"#
+        XCTAssertEqual(AppStoreLookup.parse(Data(json.utf8), bundleID: "com.example.Notes"), StoreRelease(version: "4.2", trackID: 123456, minimumSystemVersion: "13.0"))
+        XCTAssertNil(AppStoreLookup.parse(Data(json.utf8), bundleID: "com.example.Other"))
+        XCTAssertNil(AppStoreLookup.parse(Data(#"{"resultCount":0,"results":[]}"#.utf8), bundleID: "com.example.Notes"))
+        XCTAssertEqual(StoreRelease(version: "1", trackID: 42, minimumSystemVersion: nil).storeURL.absoluteString, "macappstore://apps.apple.com/app/id42")
+    }
+
+    @MainActor
+    func testAppStoreAppsAreCheckedOnlyWhenTurnedOn() async throws {
+        for (name, version) in [("Notes", "4.0"), ("Clock", "2.0"), ("Gone", "1.0")] {
+            try makeApp(name, version: version, feed: nil)
+            let receipt = base.appendingPathComponent("Apps/\(name).app/Contents/_MASReceipt")
+            try FileManager.default.createDirectory(at: receipt, withIntermediateDirectories: true)
+            try Data().write(to: receipt.appendingPathComponent("receipt"))
+        }
+        try makeApp("Plain", version: "1", feed: nil)
+        let answers = base.appendingPathComponent("Answers")
+        try FileManager.default.createDirectory(at: answers, withIntermediateDirectories: true)
+        try Data(#"{"results":[{"bundleId":"example.Notes","version":"4.2","trackId":1}]}"#.utf8).write(to: answers.appendingPathComponent("example.Notes.json"))
+        try Data(#"{"results":[{"bundleId":"example.Clock","version":"2.0","trackId":2}]}"#.utf8).write(to: answers.appendingPathComponent("example.Clock.json"))
+        try Data(#"{"results":[]}"#.utf8).write(to: answers.appendingPathComponent("example.Gone.json"))
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: base.appendingPathComponent("defaults").path))
+        let model = UpdatesModel(fetcher: FolderFeedFetcher(folder: answers), roots: [base.appendingPathComponent("Apps")], defaults: defaults, brewTool: nil)
+        model.findApps()
+        await model.waitUntilDone()
+        XCTAssertEqual(model.storeApps.map(\.app.name), ["Clock", "Gone", "Notes"])
+        model.check()
+        await model.waitUntilDone()
+        XCTAssertTrue(model.storeResults.isEmpty)
+
+        model.isEnabled = true
+        model.check()
+        await model.waitUntilDone()
+        let byName = Dictionary(uniqueKeysWithValues: model.storeApps.map { ($0.app.name, model.storeResults[$0.id]) })
+        XCTAssertEqual(byName["Notes"], .available(StoreRelease(version: "4.2", trackID: 1, minimumSystemVersion: nil)))
+        XCTAssertEqual(byName["Clock"], .upToDate)
+        XCTAssertEqual(byName["Gone"], .notListed)
+    }
 }

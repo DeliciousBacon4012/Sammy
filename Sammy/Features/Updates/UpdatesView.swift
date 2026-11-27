@@ -40,7 +40,7 @@ struct UpdatesView: View {
                     }
                     ForEach(model.sorted(apps)) { app in
                         let status = model.results[app.id]
-                        UpdateAppRow(app: app) {
+                        UpdateRow(url: app.app.url, name: app.app.name) {
                             if case .available(let item) = status {
                                 Text("\(app.app.version ?? app.bundleVersion) → \(item.displayVersion) · \(app.feed.host() ?? "")")
                             } else {
@@ -68,6 +68,19 @@ struct UpdatesView: View {
             } footer: {
                 Text("Each app names its own update server. A check reads only what the server sends back; nothing is downloaded or installed.")
                     .foregroundStyle(.secondary)
+            }
+
+            if !model.storeApps.isEmpty {
+                Section {
+                    ForEach(model.sortedStoreApps) { app in
+                        StoreAppRow(app: app, status: model.storeResults[app.id])
+                    }
+                } header: {
+                    Text("Apps from the App Store")
+                } footer: {
+                    Text("A check asks Apple's App Store for each app's newest version. Updates install from the App Store.")
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if model.brewTool != nil {
@@ -102,19 +115,20 @@ struct UpdatesView: View {
 }
 
 /// An app's icon and name, a line under it, and something on the right.
-private struct UpdateAppRow<Detail: View, Trailing: View>: View {
-    let app: SparkleApp
+private struct UpdateRow<Detail: View, Trailing: View>: View {
+    let url: URL
+    let name: String
     @ViewBuilder let detail: Detail
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
         HStack(spacing: Design.spacingS) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: app.app.url.path))
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                 .resizable()
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.app.name)
+                Text(name)
                     .lineLimit(1)
                 detail
                     .font(.caption)
@@ -147,12 +161,7 @@ private struct CaskRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: Design.spacingS)
-            Text("\(cask.current) Available")
-                .font(.caption)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: .capsule)
-                .foregroundStyle(.tint)
+            StateCapsule(text: "\(cask.current) Available", isNew: true)
         }
     }
 }
@@ -163,24 +172,57 @@ private struct StatusCapsule: View {
 
     var body: some View {
         switch status {
-        case nil:
-            EmptyView()
-        case .upToDate:
-            capsule("Up to Date", help: nil)
-        case .available(let item):
-            capsule("\(item.displayVersion) Available", help: nil)
-                .foregroundStyle(.tint)
-        case .failed(let reason):
-            capsule("Couldn't Check", help: reason)
+        case nil: EmptyView()
+        case .upToDate: StateCapsule(text: "Up to Date")
+        case .available(let item): StateCapsule(text: "\(item.displayVersion) Available", isNew: true)
+        case .failed(let reason): StateCapsule(text: "Couldn't Check", help: reason)
         }
     }
+}
 
-    private func capsule(_ text: LocalizedStringKey, help: String?) -> some View {
+/// An App Store app, what the App Store has, and the way to its page there.
+private struct StoreAppRow: View {
+    let app: StoreApp
+    let status: UpdatesModel.StoreStatus?
+
+    var body: some View {
+        UpdateRow(url: app.app.url, name: app.app.name) {
+            if case .available(let release) = status {
+                Text("\(app.app.version ?? "") → \(release.version) · App Store")
+            } else {
+                Text(app.app.version.map { String(localized: "\($0) · App Store") } ?? String(localized: "App Store"))
+            }
+        } trailing: {
+            switch status {
+            case nil: EmptyView()
+            case .upToDate: StateCapsule(text: "Up to Date")
+            case .available(let release): StateCapsule(text: "\(release.version) Available", isNew: true)
+            case .notListed: StateCapsule(text: "Not Listed", help: String(localized: "The App Store here doesn't list it anymore, or sells it in another region."))
+            case .failed(let reason): StateCapsule(text: "Couldn't Check", help: reason)
+            }
+        }
+        .contextMenu {
+            if case .available(let release) = status {
+                Button("Open in App Store") { NSWorkspace.shared.open(release.storeURL) }
+            }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.app.url]) }
+        }
+    }
+}
+
+/// A small capsule with a word or two about an app's state.
+private struct StateCapsule: View {
+    let text: LocalizedStringKey
+    var help: String?
+    var isNew = false
+
+    var body: some View {
         Text(text)
             .font(.caption)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(.quaternary, in: .capsule)
+            .foregroundStyle(isNew ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
             .help(help ?? "")
     }
 }

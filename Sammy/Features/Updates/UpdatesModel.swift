@@ -12,17 +12,29 @@ final class UpdatesModel {
         case failed(String)
     }
 
+    enum StoreStatus: Equatable, Sendable {
+        case upToDate
+        case available(StoreRelease)
+        /// The App Store doesn't list it here.
+        case notListed
+        case failed(String)
+    }
+
     var isEnabled: Bool {
         didSet {
             defaults.set(isEnabled, forKey: Self.enabledKey)
             if !isEnabled {
                 results = [:]
+                storeResults = [:]
                 casks = nil
             }
         }
     }
 
     private(set) var apps: [SparkleApp]?
+    /// Apps from the Mac App Store.
+    private(set) var storeApps: [StoreApp] = []
+    private(set) var storeResults: [URL: StoreStatus] = [:]
     private(set) var isFinding = false
     private(set) var isChecking = false
     private(set) var results: [URL: Status] = [:]
@@ -64,12 +76,21 @@ final class UpdatesModel {
         return apps.filter { hasUpdate.contains($0.id) } + apps.filter { !hasUpdate.contains($0.id) }
     }
 
+    /// App Store apps with an update first, then the rest by name.
+    var sortedStoreApps: [StoreApp] {
+        let hasUpdate = { (app: StoreApp) in
+            if case .available = self.storeResults[app.id] { return true }
+            return false
+        }
+        return storeApps.filter(hasUpdate) + storeApps.filter { !hasUpdate($0) }
+    }
+
     /// Reads which apps have a Sparkle feed. Nothing leaves the Mac.
     func findApps() {
         guard !isFinding else { return }
         isFinding = true
         task = Task {
-            apps = await Self.find(roots)
+            (apps, storeApps) = await Self.find(roots)
             isFinding = false
         }
     }
@@ -81,10 +102,12 @@ final class UpdatesModel {
         let previous = task
         task = Task {
             await previous?.value
-            if apps == nil { apps = await Self.find(roots) }
+            if apps == nil { (apps, storeApps) = await Self.find(roots) }
             async let feeds = Self.check(apps ?? [], fetcher: fetcher)
+            async let store = Self.check(storeApps, fetcher: fetcher)
             async let outdated = Self.outdated(brewTool, commands: brew)
             results = await feeds
+            storeResults = await store
             if brewTool != nil {
                 let found = await outdated
                 casks = found ?? []
@@ -104,8 +127,41 @@ final class UpdatesModel {
         return await Homebrew.outdatedCasks(tool, commands: commands)
     }
 
-    @concurrent private static func find(_ roots: [URL]) async -> [SparkleApp] {
-        SparkleApp.find(in: AppScanner.scan(roots))
+    @concurrent private static func find(_ roots: [URL]) async -> ([SparkleApp], [StoreApp]) {
+        let apps = AppScanner.scan(roots)
+        return (SparkleApp.find(in: apps), StoreApp.find(in: apps))
+    }
+
+    /// Asks the App Store about each app, a few at a time.
+    @concurrent private static func check(_ apps: [StoreApp], fetcher: any FeedFetching) async -> [URL: StoreStatus] {
+        await withTaskGroup(of: (URL, StoreStatus).self) { group in
+            var results: [URL: StoreStatus] = [:]
+            var pending = apps[...]
+            func add() {
+                guard let app = pending.popFirst() else { return }
+                group.addTask { (app.id, await status(of: app, fetcher: fetcher)) }
+            }
+            for _ in 0..<4 { add() }
+            while let (id, status) = await group.next() {
+                results[id] = status
+                add()
+            }
+            return results
+        }
+    }
+
+    @concurrent private static func status(of app: StoreApp, fetcher: any FeedFetching) async -> StoreStatus {
+        do {
+            let data = try await fetcher.fetch(AppStoreLookup.url(for: app.bundleID))
+            guard let release = AppStoreLookup.parse(data, bundleID: app.bundleID) else { return .notListed }
+            let system = ProcessInfo.processInfo.operatingSystemVersion
+            let running = "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
+            // A release this Mac can't run isn't offered by the App Store either.
+            if let minimum = release.minimumSystemVersion, Version.isNewer(minimum, than: running) { return .upToDate }
+            return Version.isNewer(release.version, than: app.app.version ?? "0") ? .available(release) : .upToDate
+        } catch {
+            return .failed(error.localizedDescription)
+        }
     }
 
     @concurrent private static func check(_ apps: [SparkleApp], fetcher: any FeedFetching) async -> [URL: Status] {

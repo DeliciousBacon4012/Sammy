@@ -375,6 +375,16 @@ enum DebugCommands {
                     }
                     return "\(app.app.name) | \(app.bundleVersion) | \(app.feed.host() ?? "") | \(status)"
                 }
+                + updates.storeApps.map { app in
+                    let status = switch updates.storeResults[app.id] {
+                    case nil: "-"
+                    case .upToDate: "upToDate"
+                    case .available(let release): "available \(release.version) id\(release.trackID)"
+                    case .notListed: "notListed"
+                    case .failed(let reason): "failed \(reason)"
+                    }
+                    return "store \(app.app.name) | \(app.app.version ?? "-") | \(status)"
+                }
                 + ["brew: \(updates.brewTool?.rawValue ?? "none") failed=\(updates.brewFailed)"]
                 + (updates.casks ?? []).map { "cask \($0.token) | \($0.installed) → \($0.current)" }
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)

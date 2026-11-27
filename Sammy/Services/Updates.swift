@@ -214,11 +214,14 @@ nonisolated struct LiveFeedFetcher: FeedFetching {
     }
 }
 
-/// Answers each feed from a file named after its host, like "example.com.xml", in a folder.
+/// Answers from files in a folder: a feed from one named after its host, like
+/// "example.com.xml", and an App Store lookup from one named after the bundle identifier, like
+/// "com.example.app.json".
 nonisolated struct FolderFeedFetcher: FeedFetching {
     let folder: URL
 
     func fetch(_ url: URL) async throws -> Data {
-        try Data(contentsOf: folder.appendingPathComponent((url.host() ?? "feed") + ".xml"))
+        let bundleID = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "bundleId" }?.value
+        return try Data(contentsOf: folder.appendingPathComponent(bundleID.map { $0 + ".json" } ?? (url.host() ?? "feed") + ".xml"))
     }
 }
