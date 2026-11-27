@@ -25,6 +25,7 @@ struct SettingsWindow: View {
     let virusTotal: VirusTotalModel
     let verify: VerifyModel
     let explain: ExplainModel
+    let diskMap: DiskMapModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -39,6 +40,7 @@ struct SettingsWindow: View {
             case .developer: DeveloperFilesView(model: developer)
             case .plugins: PluginsView(model: plugins)
             case .packages: PackagesView(model: packages)
+            case .diskMap: DiskMapView(model: diskMap)
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .media: MediaAlertsView(model: media)
@@ -204,6 +206,8 @@ private struct Sidebar: View {
                 Label("Plug-ins", systemImage: "puzzlepiece.extension")
                     .badge(plugins.hasFound ? plugins.items.count : 0)
                     .tag(SettingsModel.SidebarItem.plugins)
+                Label("Disk Map", systemImage: "chart.pie")
+                    .tag(SettingsModel.SidebarItem.diskMap)
                 Label("Installer Packages", systemImage: "archivebox")
                     .badge(packages.hasFound ? packages.packages.count : 0)
                     .tag(SettingsModel.SidebarItem.packages)
