@@ -1,0 +1,48 @@
+import XCTest
+@testable import Sammy
+
+/// Reading iCloud Drive from a made-up Mobile Documents folder, never the real one.
+final class ICloudDriveTests: XCTestCase {
+    func testNamesTheAppBehindEachFolder() {
+        XCTAssertNil(ICloudDriveReader.bundleID(forFolder: "com~apple~CloudDocs"))
+        XCTAssertEqual(ICloudDriveReader.bundleID(forFolder: "iCloud~com~apple~Pages"), "com.apple.Pages")
+        XCTAssertEqual(ICloudDriveReader.bundleID(forFolder: "57T9237FN3~net~whatsapp~WhatsApp"), "net.whatsapp.WhatsApp")
+        XCTAssertEqual(ICloudDriveReader.bundleID(forFolder: "com~apple~Numbers"), "com.apple.Numbers")
+    }
+
+    func testReadsContainersFilesAndWhatsOnlyInICloud() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mobile-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        func write(_ path: String, _ bytes: Int, modified: Date? = nil) throws {
+            let url = root.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(count: bytes).write(to: url)
+            if let modified { try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path) }
+        }
+        let old = Date(timeIntervalSince1970: 1_500_000_000)
+        try write("com~apple~CloudDocs/Taxes/2019.pdf", 300_000, modified: old)
+        try write("com~apple~CloudDocs/Movie only.mov", 900_000)
+        try write("com~apple~CloudDocs/.DS_Store", 6_000)
+        try write("com~apple~CloudDocs/Report.pages/Index.zip", 50_000)
+        try write("com~apple~CloudDocs/Report.pages/Preview.jpg", 20_000)
+        try write("57T9237FN3~net~whatsapp~WhatsApp/Accounts/backup.bin", 2_000_000)
+        try write("iCloud~com~example~Notes/Documents/note.txt", 10)
+
+        // Files with "only" in their name stand for ones not downloaded.
+        let drive = await ICloudDriveReader.read(root: root) { url, _ in url.lastPathComponent.contains("only") ? .cloudOnly : .downloaded }
+        XCTAssertEqual(drive.containers.map(\.bundleID), ["net.whatsapp.WhatsApp", nil, "com.example.Notes"])
+        let icloudDrive = try XCTUnwrap(drive.containers.first { $0.isDrive })
+        XCTAssertEqual(icloudDrive.fileCount, 3, "Two files and a package, without .DS_Store")
+        XCTAssertEqual(icloudDrive.size, 300_000 + 900_000 + 70_000)
+        XCTAssertEqual(drive.size, drive.containers.map(\.size).reduce(0, +))
+        XCTAssertEqual(drive.files.first { $0.name == "Movie only.mov" }?.status, .cloudOnly)
+        XCTAssertEqual(drive.files.first { $0.name == "Report.pages" }?.size, 70_000)
+        XCTAssertEqual(drive.biggest(2).map(\.name), ["backup.bin", "Movie only.mov"])
+        XCTAssertEqual(drive.oldest(1).map(\.name), ["2019.pdf"])
+        XCTAssertEqual(drive.unreadable, 0)
+
+        let missing = await ICloudDriveReader.read(root: root.appendingPathComponent("none"))
+        XCTAssertEqual(missing.unreadable, 1)
+        XCTAssertTrue(missing.containers.isEmpty)
+    }
+}
