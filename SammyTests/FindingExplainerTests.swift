@@ -38,4 +38,31 @@ final class FindingExplainerTests: XCTestCase {
         XCTAssertTrue(FindingExplainer.instructions.contains("Use only the facts given"))
         XCTAssertTrue(FindingExplainer.instructions.contains("Don't say whether it's malware"))
     }
+
+    private struct FakeExplainer: Explaining {
+        var answer: String?
+        func explain(_ prompt: String) async throws -> String {
+            guard let answer else { throw CancellationError() }
+            return "  \(answer) (\(prompt))\n"
+        }
+    }
+
+    @MainActor
+    func testModelKeepsEachFindingsExplanation() async {
+        let model = ExplainModel(explainer: FakeExplainer(answer: "It starts at login."), availability: { .available })
+        XCTAssertTrue(model.isAvailable)
+        model.explain("a", prompt: "Item: a")
+        XCTAssertEqual(model.states["a"], .working)
+        await model.waitUntilDone()
+        XCTAssertEqual(model.states["a"], .done("It starts at login. (Item: a)"))
+        XCTAssertNil(model.states["b"])
+        model.hide("a")
+        XCTAssertNil(model.states["a"])
+
+        let failing = ExplainModel(explainer: FakeExplainer(answer: nil), availability: { .notEnabled })
+        XCTAssertFalse(failing.isAvailable)
+        failing.explain("a", prompt: "Item: a")
+        await failing.waitUntilDone()
+        XCTAssertEqual(failing.states["a"], .failed)
+    }
 }

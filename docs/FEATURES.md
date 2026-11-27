@@ -49,7 +49,7 @@
 - [x] S2. Malware scan with Apple's own XProtect rules (498 YARA rules on my Mac, kept updated by Apple), run over any folder on demand by the open-source YARA engine bundled in Sammy. macOS's `xprotect` tool can't scan a file itself
 - [x] S3. VirusTotal with my own API key, kept in the Keychain: sends only a file's SHA-256 hash, never the file, and shows how many scanners flag it, through a slow queue (the free key allows 4 a minute, 500 a day). Uploading an unknown file is a separate button that warns first, since uploads are shared with VirusTotal's customers. Off until a key is added
 - [x] S4. Verify a download (in Files, beside Compress): drop a file, paste the hash from the download page (SHA-256, SHA-1, or MD5), and see whether it matches, with the signature, notarization, and VirusTotal checks
-- [~] S5. Explain a finding in plain words with Apple's on-device model (Foundation Models), when Apple Intelligence is on. The model explains; the fixed rules decide
+- [x] S5. Explain a finding in plain words with Apple's on-device model (Foundation Models), when Apple Intelligence is on. The model explains; the fixed rules decide
 
 **G. Storage, iCloud, and updates**
 - [ ] G1. Disk map: a ring or tile chart of the disk, like DaisyDisk, to click into folders and see what's big and old, and what System Data really is (Time Machine snapshots, caches, space macOS frees by itself). Sees everything with Full Disk Access

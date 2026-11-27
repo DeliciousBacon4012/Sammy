@@ -6,6 +6,7 @@ import SwiftUI
 struct SuspiciousView: View {
     @Bindable var model: SuspiciousModel
     let virusTotal: VirusTotalModel
+    let explain: ExplainModel
     @State private var sending: URL?
     @Namespace private var glass
 
@@ -50,7 +51,7 @@ struct SuspiciousView: View {
                 ForEach(model.sections, id: \.source) { section in
                     Section {
                         ForEach(section.findings) { finding in
-                            SuspiciousRow(finding: finding, virusTotal: virusTotal) { sending = $0 }
+                            SuspiciousRow(finding: finding, virusTotal: virusTotal, explain: explain) { sending = $0 }
                         }
                     } header: {
                         Text(Self.title(section.source))
@@ -102,6 +103,7 @@ struct SuspiciousView: View {
 struct SuspiciousRow: View {
     let finding: SuspiciousFinding
     let virusTotal: VirusTotalModel
+    let explain: ExplainModel
     /// Asks to send this file to VirusTotal.
     let onUpload: (URL) -> Void
 
@@ -136,6 +138,7 @@ struct SuspiciousRow: View {
                         VirusTotalCapsule(model: virusTotal, file: file)
                     }
                 }
+                ExplanationText(model: explain, id: finding.id)
             }
             Spacer(minLength: Design.spacingXS)
             if finding.isSerious {
@@ -161,6 +164,7 @@ struct SuspiciousRow: View {
                 Divider()
                 VirusTotalMenuItems(model: virusTotal, file: file) { onUpload(file) }
             }
+            ExplainMenuItem(model: explain, id: finding.id) { FindingExplainer.prompt(for: finding) }
             if let settings {
                 Divider()
                 Button(settings.title) { NSWorkspace.shared.open(settings.url) }
