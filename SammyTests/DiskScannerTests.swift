@@ -37,4 +37,41 @@ final class DiskScannerTests: XCTestCase {
         let stopped = await DiskScanner.scan(URL(fileURLWithPath: "/usr"), isCancelled: { true })
         XCTAssertTrue(stopped.children.isEmpty)
     }
+
+    @MainActor
+    func testModelOpensFoldersAndTrashesFromTheTree() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("diskmap-\(UUID().uuidString)")
+        let inner = root.appendingPathComponent("inner")
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        try Data(count: 2_000_000).write(to: root.appendingPathComponent("big.bin"))
+        let medium = inner.appendingPathComponent("medium.bin")
+        try Data(count: 1_500_000).write(to: medium)
+        let trashFolder = FileManager.default.temporaryDirectory.appendingPathComponent("diskmap-trash-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: trashFolder) }
+
+        let model = DiskMapModel(trash: FolderTrash(folder: trashFolder))
+        model.scan(root)
+        XCTAssertTrue(model.isScanning)
+        await model.waitUntilDone()
+        XCTAssertFalse(model.isScanning)
+        let total = try XCTUnwrap(model.root?.size)
+        let folder = try XCTUnwrap(model.current?.children.first { $0.name == "inner" })
+        model.open(folder)
+        XCTAssertEqual(model.path.map(\.lastPathComponent), [root.lastPathComponent, "inner"])
+        XCTAssertEqual(model.current?.children.map(\.name), ["medium.bin"])
+
+        let file = try XCTUnwrap(model.current?.children.first)
+        model.moveToTrash(file)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: medium.path))
+        XCTAssertEqual(model.current?.children, [])
+        XCTAssertEqual(model.current?.size, folder.size - file.size)
+        XCTAssertEqual(model.root?.size, total - file.size)
+
+        model.goUp()
+        XCTAssertEqual(model.path.map(\.lastPathComponent), [root.lastPathComponent])
+        model.moveToTrash(try XCTUnwrap(model.root))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.path), "The folder being mapped is never trashed")
+    }
 }
