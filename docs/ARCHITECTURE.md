@@ -131,6 +131,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `SearchablePDF` (Services) writes a copy of a PDF with Vision's text laid invisibly over its scanned pages. `SearchableModel` and `SearchableView` (Features/Searchable) are Files › Make Searchable.
 
+`PhotoSimilarity` (Services) groups photos that look alike by Vision feature prints, comparing only photos taken close together; `PhotosCleanupModel` shows them as the Similar tab.
+
 `SubjectCutter` (Services) writes a transparent PNG of a photo's subject with Vision's foreground mask. `CutOutModel` and `CutOutView` (Features/CutOut) are Files › Cut Out Subject.
 
 `ListeningAppsReader` (Services) finds programs waiting for connections with lsof and netstat; `CodeSigner` says who signed a file. `ListeningAppsModel` and `ListeningAppsView` (Features/Listening) are Privacy › Listening Apps.

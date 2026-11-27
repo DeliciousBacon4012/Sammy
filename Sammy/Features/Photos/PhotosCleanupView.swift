@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Clean Up › Photos: the biggest videos, screenshots, and exact duplicates in the Photos
-/// library as a grid, to select some and move them to Recently Deleted.
+/// Clean Up › Photos: the biggest videos, screenshots, exact duplicates, and similar photos in
+/// the Photos library as a grid, to select some and move them to Recently Deleted.
 struct PhotosCleanupView: View {
     @Bindable var model: PhotosCleanupModel
     @Namespace private var glass
@@ -20,9 +20,7 @@ struct PhotosCleanupView: View {
                 }
             }
             .task { if model.items == nil { model.read() } }
-            .onChange(of: model.tab) { _, tab in
-                if tab == .duplicates, model.duplicates == nil { model.findDuplicates() }
-            }
+            .onChange(of: model.tab) { model.compareIfNeeded() }
             .confirmationDialog(deleteTitle, isPresented: $model.isConfirmingDelete) {
                 Button("Delete", role: .destructive) { model.deleteSelected() }
             } message: {
@@ -40,6 +38,7 @@ struct PhotosCleanupView: View {
             Text("Big Videos").tag(PhotosCleanupModel.Tab.videos)
             Text("Screenshots").tag(PhotosCleanupModel.Tab.screenshots)
             Text("Duplicates").tag(PhotosCleanupModel.Tab.duplicates)
+            Text("Similar").tag(PhotosCleanupModel.Tab.similar)
         }
         .pickerStyle(.segmented)
         .disabled(model.items == nil)
@@ -52,7 +51,7 @@ struct PhotosCleanupView: View {
             ContentUnavailableView {
                 Label("Clean Up Photos", systemImage: "photo.on.rectangle.angled")
             } description: {
-                Text("Find big videos, screenshots, and duplicates in your Photos library. Sammy reads each item's kind, size, and date, and shows thumbnails. Nothing leaves this Mac, and nothing is deleted unless you choose it.")
+                Text("Find big videos, screenshots, duplicates, and photos that look alike in your Photos library. Sammy reads each item's kind, size, and date, and shows thumbnails. Nothing leaves this Mac, and nothing is deleted unless you choose it.")
             } actions: {
                 Button("Allow Access to Photos…") { model.requestAccess() }
                     .buttonStyle(.glassProminent)
@@ -79,19 +78,19 @@ struct PhotosCleanupView: View {
 
     @ViewBuilder
     private var grid: some View {
-        if model.tab == .duplicates, model.duplicates == nil {
+        if [.duplicates, .similar].contains(model.tab), model.sets == nil {
             ProgressView("Comparing Photos…")
         } else if model.shown.isEmpty {
             ContentUnavailableView(emptyTitle, systemImage: emptySymbol, description: Text(emptyDescription))
         } else {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: Design.spacingS)], alignment: .leading, spacing: Design.spacingS) {
-                    if model.tab == .duplicates {
-                        ForEach(model.duplicates ?? [], id: \.first!.id) { group in
+                    if let sets = model.sets {
+                        ForEach(sets, id: \.first!.id) { group in
                             Section {
                                 cells(group)
                             } header: {
-                                Text(String(localized: "\(group.count) copies · \(PhotoDuplicates.extra(group).formatted(.byteCount(style: .file))) extra"))
+                                Text(setTitle(group))
                                     .font(.headline)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.top, Design.spacingM)
@@ -118,11 +117,11 @@ struct PhotosCleanupView: View {
     private var bar: some View {
         GlassEffectContainer(spacing: Design.spacingS) {
             HStack(spacing: Design.spacingS) {
-                GlassSummary(text: summary, isBusy: model.isReading || model.isFindingDuplicates || model.isDeleting)
+                GlassSummary(text: summary, isBusy: model.isReading || model.isComparing || model.isDeleting)
                     .glassEffectID("summary", in: glass)
                 Spacer(minLength: Design.spacingS)
                 if model.selection.isEmpty {
-                    Button(model.tab == .duplicates ? "Select Extra Copies" : "Select All") { model.selectAll() }
+                    Button(selectTitle) { model.selectAll() }
                         .buttonStyle(.glass)
                         .disabled(model.shown.isEmpty)
                         .glassEffectID("select", in: glass)
@@ -155,10 +154,25 @@ struct PhotosCleanupView: View {
         case .screenshots:
             let shots = model.screenshots
             return String(localized: "\(shots.count) screenshots · \(shots.reduce(0) { $0 + ($1.size ?? 0) }.formatted(.byteCount(style: .file)))")
-        case .duplicates:
-            guard let groups = model.duplicates else { return String(localized: "Comparing photos…") }
-            if groups.isEmpty { return String(localized: "No duplicates") }
-            return String(localized: "\(groups.count) sets · \(groups.reduce(0) { $0 + PhotoDuplicates.extra($1) }.formatted(.byteCount(style: .file))) extra")
+        case .duplicates, .similar:
+            guard let groups = model.sets else { return String(localized: "Comparing photos…") }
+            if groups.isEmpty { return model.tab == .similar ? String(localized: "No similar photos") : String(localized: "No duplicates") }
+            let extra = groups.reduce(0) { $0 + PhotoDuplicates.extra($1) }.formatted(.byteCount(style: .file))
+            return groups.count == 1 ? String(localized: "1 set · \(extra) extra") : String(localized: "\(groups.count) sets · \(extra) extra")
+        }
+    }
+
+    /// "3 copies · 8 MB extra", or for photos that look alike, "3 alike · 8 MB extra".
+    private func setTitle(_ group: [PhotoItem]) -> String {
+        let extra = PhotoDuplicates.extra(group).formatted(.byteCount(style: .file))
+        return model.tab == .similar ? String(localized: "\(group.count) alike · \(extra) extra") : String(localized: "\(group.count) copies · \(extra) extra")
+    }
+
+    private var selectTitle: LocalizedStringKey {
+        switch model.tab {
+        case .duplicates: "Select Extra Copies"
+        case .similar: "Select All but the Largest"
+        case .videos, .screenshots: "Select All"
         }
     }
 
@@ -171,6 +185,7 @@ struct PhotosCleanupView: View {
         case .videos: "No Videos"
         case .screenshots: "No Screenshots"
         case .duplicates: "No Duplicates"
+        case .similar: "No Similar Photos"
         }
     }
 
@@ -179,6 +194,7 @@ struct PhotosCleanupView: View {
         case .videos: "There are no videos in your Photos library."
         case .screenshots: "There are no screenshots in your Photos library."
         case .duplicates: "No two photos or videos are exactly the same. Only originals on this Mac are compared, so nothing is downloaded from iCloud."
+        case .similar: "No photos taken within a few minutes of each other look alike. Sammy compares the small copies Photos keeps on this Mac, so nothing is downloaded from iCloud."
         }
     }
 
@@ -187,6 +203,7 @@ struct PhotosCleanupView: View {
         case .videos: "video"
         case .screenshots: "camera.viewfinder"
         case .duplicates: "square.on.square"
+        case .similar: "photo.stack"
         }
     }
 }

@@ -68,7 +68,7 @@
 - [~] F6. Translate on device: subtitles, and the text in pictures
 - [x] F7. Make scans searchable: Vision reads the text, tables included, and adds an invisible text layer to scanned PDFs
 - [x] F8. Cut out the subject: transparent PNGs from photos, many at once, like Photos' Copy Subject
-- [ ] F9. Find near-duplicate photos (Vision's feature prints), not only exact copies
+- [x] F9. Find near-duplicate photos (Vision's feature prints), not only exact copies
 - [ ] F10. Photos to a 3D model with Object Capture (.usdz)
 - [ ] F11. Summarize a PDF or name files by what's in them, with Apple Intelligence's on-device model
 - [ ] F12. Text to speech: an audio file from text, in any system voice or my Personal Voice

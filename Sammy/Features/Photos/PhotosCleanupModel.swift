@@ -2,12 +2,13 @@ import AppKit
 import Foundation
 import Observation
 
-/// Clean Up › Photos: the library's biggest videos, its screenshots, and exact duplicates, to
-/// pick some and move them to Recently Deleted. Nothing is read until access is allowed.
+/// Clean Up › Photos: the library's biggest videos, its screenshots, exact duplicates, and
+/// photos that look alike, to pick some and move them to Recently Deleted. Nothing is read
+/// until access is allowed.
 @Observable
 final class PhotosCleanupModel {
     enum Tab: String, CaseIterable {
-        case videos, screenshots, duplicates
+        case videos, screenshots, duplicates, similar
     }
 
     var tab = Tab.videos
@@ -16,6 +17,8 @@ final class PhotosCleanupModel {
     private(set) var isReading = false
     private(set) var duplicates: [[PhotoItem]]?
     private(set) var isFindingDuplicates = false
+    private(set) var similar: [[PhotoItem]]?
+    private(set) var isFindingSimilar = false
     private(set) var isDeleting = false
     var selection: Set<String> = []
     /// The Delete… confirmation is showing.
@@ -25,6 +28,7 @@ final class PhotosCleanupModel {
     @ObservationIgnored let library: any PhotoLibrary
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var duplicatesTask: Task<Void, Never>?
+    @ObservationIgnored private var similarTask: Task<Void, Never>?
     @ObservationIgnored private var deleteTask: Task<Void, Never>?
     @ObservationIgnored private let thumbnails = NSCache<NSString, NSImage>()
 
@@ -48,9 +52,20 @@ final class PhotosCleanupModel {
         switch tab {
         case .videos: bigVideos
         case .screenshots: screenshots
-        case .duplicates: duplicates?.flatMap { $0 } ?? []
+        case .duplicates, .similar: sets?.flatMap { $0 } ?? []
         }
     }
+
+    /// On Duplicates and Similar: the sets found so far, each with the one to keep first.
+    var sets: [[PhotoItem]]? {
+        switch tab {
+        case .duplicates: duplicates
+        case .similar: similar
+        case .videos, .screenshots: nil
+        }
+    }
+
+    var isComparing: Bool { isFindingDuplicates || isFindingSimilar }
 
     var selectedSize: Int64 {
         (items ?? []).filter { selection.contains($0.id) }.reduce(0) { $0 + ($1.size ?? 0) }
@@ -68,17 +83,19 @@ final class PhotosCleanupModel {
         guard access == .allowed, !isReading else { return }
         isReading = true
         duplicates = nil
+        similar = nil
         task = Task {
             items = await library.items()
             selection.formIntersection(Set(items?.map(\.id) ?? []))
             isReading = false
-            if tab == .duplicates { findDuplicates() }
+            compareIfNeeded()
         }
     }
 
     func waitUntilRead() async {
         await task?.value
         await duplicatesTask?.value
+        await similarTask?.value
         await deleteTask?.value
     }
 
@@ -92,14 +109,35 @@ final class PhotosCleanupModel {
         }
     }
 
+    /// Looks for photos that look alike, comparing those taken close together.
+    func findSimilar() {
+        guard let items, !isFindingSimilar else { return }
+        isFindingSimilar = true
+        similar = nil
+        similarTask = Task {
+            similar = await PhotoSimilarity.groups(in: items) { id in
+                guard let image = await library.smallImage(id, side: PhotoSimilarity.side) else { return nil }
+                return await FeaturePrint.make(image)
+            }
+            isFindingSimilar = false
+        }
+    }
+
+    /// Starts comparing for the current tab, the first time it's shown.
+    func compareIfNeeded() {
+        if tab == .duplicates, duplicates == nil { findDuplicates() }
+        if tab == .similar, similar == nil { findSimilar() }
+    }
+
     func toggle(_ item: PhotoItem) {
         if selection.contains(item.id) { selection.remove(item.id) } else { selection.insert(item.id) }
     }
 
-    /// Selects everything on the current tab; on Duplicates, every copy but the oldest.
+    /// Selects everything on the current tab; on Duplicates and Similar, all but the first of
+    /// each set: the oldest copy, or the largest of the photos that look alike.
     func selectAll() {
-        if tab == .duplicates {
-            selection = Set((duplicates ?? []).flatMap { $0.dropFirst().map(\.id) })
+        if let sets {
+            selection = Set(sets.flatMap { $0.dropFirst().map(\.id) })
         } else {
             selection = Set(shown.map(\.id))
         }
@@ -115,6 +153,7 @@ final class PhotosCleanupModel {
                 let gone = Set(ids)
                 items?.removeAll { gone.contains($0.id) }
                 duplicates = duplicates?.map { $0.filter { !gone.contains($0.id) } }.filter { $0.count > 1 }
+                similar = similar?.map { $0.filter { !gone.contains($0.id) } }.filter { $0.count > 1 }
                 selection.subtract(gone)
             } catch {
                 errorMessage = error.localizedDescription

@@ -38,6 +38,8 @@ protocol PhotoLibrary {
     func thumbnail(_ id: String, side: CGFloat) async -> NSImage?
     /// SHA-256 of the original, when it's on this Mac. Nothing is downloaded from iCloud.
     func fingerprint(_ id: String) async -> String?
+    /// A copy that fits in `side` pixels, for comparing how photos look. Nothing is downloaded.
+    func smallImage(_ id: String, side: CGFloat) async -> CGImage?
     /// Moves the items to Recently Deleted.
     func delete(_ ids: [String]) async throws
 }
@@ -61,9 +63,9 @@ nonisolated enum PhotoDuplicates {
         return groups.sorted { extra($0) > extra($1) }
     }
 
-    /// What removing every copy but the first would win back.
+    /// What removing every item but the first would win back.
     static func extra(_ group: [PhotoItem]) -> Int64 {
-        (group.first?.size ?? 0) * Int64(max(group.count - 1, 0))
+        group.dropFirst().reduce(0) { $0 + ($1.size ?? 0) }
     }
 }
 
@@ -83,18 +85,25 @@ final class LivePhotoLibrary: PhotoLibrary {
     }
 
     func thumbnail(_ id: String, side: CGFloat) async -> NSImage? {
+        await image(id, size: CGSize(width: side * 2, height: side * 2), mode: .aspectFill, resize: .fast).map { NSImage(cgImage: $0, size: .zero) }
+    }
+
+    func smallImage(_ id: String, side: CGFloat) async -> CGImage? {
+        await image(id, size: CGSize(width: side, height: side), mode: .aspectFit, resize: .exact)
+    }
+
+    /// Photos' own copy at about this size, from what's on this Mac.
+    private func image(_ id: String, size: CGSize, mode: PHImageContentMode, resize: PHImageRequestOptionsResizeMode) async -> CGImage? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
-        options.resizeMode = .fast
+        options.resizeMode = resize
         options.isNetworkAccessAllowed = false
-        let size = CGSize(width: side * 2, height: side * 2)
-        let image: CGImage? = await withCheckedContinuation { continuation in
-            PHImageManager.default().requestImage(for: asset, targetSize: size, contentMode: .aspectFill, options: options) { image, _ in
+        return await withCheckedContinuation { continuation in
+            PHImageManager.default().requestImage(for: asset, targetSize: size, contentMode: mode, options: options) { image, _ in
                 continuation.resume(returning: image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
             }
         }
-        return image.map { NSImage(cgImage: $0, size: .zero) }
     }
 
     func fingerprint(_ id: String) async -> String? {
@@ -185,6 +194,16 @@ final class FolderPhotoLibrary: PhotoLibrary {
 
     func fingerprint(_ id: String) async -> String? {
         FileHasher.hash(URL(fileURLWithPath: id))
+    }
+
+    func smallImage(_ id: String, side: CGFloat) async -> CGImage? {
+        await Self.smallImage(URL(fileURLWithPath: id), side: side)
+    }
+
+    @concurrent private nonisolated static func smallImage(_ url: URL, side: CGFloat) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side] as CFDictionary
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
     }
 
     func delete(_ ids: [String]) async throws {
