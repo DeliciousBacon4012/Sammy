@@ -21,6 +21,7 @@ struct SettingsWindow: View {
     let scrub: ScrubModel
     let blur: ScrubModel
     let suspicious: SuspiciousModel
+    let malware: MalwareScanModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -47,6 +48,7 @@ struct SettingsWindow: View {
             case .scrub: ScrubView(model: scrub)
             case .blur: ScrubView(model: blur)
             case .suspicious: SuspiciousView(model: suspicious)
+            case .malwareScan: MalwareScanView(model: malware)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -222,6 +224,8 @@ private struct Sidebar: View {
             Section("Security", isExpanded: $securityOpen) {
                 Label("Suspicious Items", systemImage: "exclamationmark.shield")
                     .tag(SettingsModel.SidebarItem.suspicious)
+                Label("Malware Scan", systemImage: "ladybug")
+                    .tag(SettingsModel.SidebarItem.malwareScan)
             }
             Section("Files", isExpanded: $filesOpen) {
                 Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")

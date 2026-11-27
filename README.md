@@ -37,3 +37,5 @@ scripts/check.sh
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Sammy includes [YARA](https://github.com/VirusTotal/yara) 4.6.0 in `Sammy/Vendor/YARA`, under YARA's BSD 3-clause license ([COPYING](Sammy/Vendor/YARA/COPYING)), which the app also carries in its Resources.

@@ -20,17 +20,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -84,6 +84,8 @@ enum DebugCommands {
                 model.selection = .permissions
             } else if parts[1] == "suspicious" {
                 model.selection = .suspicious
+            } else if parts[1] == "malware" {
+                model.selection = .malwareScan
             } else if parts[1] == "blur" {
                 model.selection = .blur
             } else if parts[1] == "scrub" {
@@ -254,6 +256,16 @@ enum DebugCommands {
             if !suspicious.hasScanned { await suspicious.scan() }
             let lines = suspicious.findings.map { "\($0.source.rawValue) | \($0.name) | \($0.rules.map(\.rawValue).joined(separator: ",")) | \($0.developer ?? "-") | \($0.detail ?? "-")" }
             try? (lines + ["missedStartup: \(suspicious.missedStartupItems)"]).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("scanMalware", 2):
+            malware.scan([URL(fileURLWithPath: parts[1])])
+        case ("stopMalware", 1):
+            malware.stop()
+        case ("dumpMalware", 2):
+            await malware.waitUntilDone()
+            let lines = malware.findings.map { "\($0.url.path) | \($0.matches.map(\.rule).joined(separator: ","))" }
+            let tally = malware.tally
+            try? (lines + ["phase: \(malware.phase) rules: \(malware.ruleCount ?? -1) total: \(tally.total) scanned: \(tally.scanned) tooBig: \(tally.tooBig) unreadable: \(tally.unreadable) timedOut: \(tally.timedOut)"])
+                .joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("addressSchedule", 2):
             network.schedule = AddressSchedule(rawValue: parts[1]) ?? .never
         case ("dumpNetwork", 2):

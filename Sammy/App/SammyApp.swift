@@ -41,6 +41,7 @@ struct SammyApp: App {
     @State private var scrub = ScrubModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var blur = ScrubModel(mode: .blur, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var suspicious = SuspiciousModel(finder: suspiciousFinder)
+    @State private var malware = malwareScan
     @State private var virusTotal = VirusTotalModel(
         client: VirusTotalClient(fetcher: isDryRun ? DryRunFetcher() as any HTTPFetching : LiveFetcher()),
         // `-SammyDebugVirusTotalKey <key>` starts a dry run with a made-up key in memory.
@@ -66,6 +67,18 @@ struct SammyApp: App {
         }
         #endif
         return finder
+    }
+
+    private static var malwareScan: MalwareScanModel {
+        var extra: [URL] = []
+        #if DEBUG
+        // `-SammyDebugYARARules <file>` adds rules to XProtect's in a dry run, so a scan of a
+        // made-up folder can show a match without real malware.
+        if isDryRun, let file = UserDefaults.standard.string(forKey: "SammyDebugYARARules") {
+            extra.append(URL(fileURLWithPath: file))
+        }
+        #endif
+        return MalwareScanModel(extraRules: extra, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     }
 
     private static var permissionsReader: PermissionsReader {
@@ -140,7 +153,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
@@ -157,7 +170,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
