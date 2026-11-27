@@ -109,4 +109,13 @@ final class ICloudDriveTests: XCTestCase {
         let groups = await ICloudDriveReader.duplicates(in: files)
         XCTAssertEqual(groups.map { $0.map(\.name) }, [["big1.bin", "big2.bin", "big3.bin"], ["a copy.txt", "a.txt"]])
     }
+
+    func testEveryICloudServiceSaysWhatItSends() {
+        XCTAssertEqual(ICloudService.settings.scheme, "x-apple.systempreferences")
+        for service in ICloudService.allCases {
+            XCTAssertFalse(service.title.isEmpty)
+            XCTAssertFalse(service.detail.isEmpty)
+            XCTAssertNotNil(NSImage(systemSymbolName: service.symbol, accessibilityDescription: nil), service.symbol)
+        }
+    }
 }

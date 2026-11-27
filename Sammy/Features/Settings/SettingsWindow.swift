@@ -45,6 +45,7 @@ struct SettingsWindow: View {
             case .diskMap: DiskMapView(model: diskMap)
             case .icloud: ICloudDriveView(model: icloud)
             case .backups: DeviceBackupsView(model: backups)
+            case .icloudServices: ICloudServicesView()
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .media: MediaAlertsView(model: media)
@@ -237,6 +238,8 @@ private struct Sidebar: View {
                     .tag(SettingsModel.SidebarItem.startup)
                 Label("App Permissions", systemImage: "hand.raised")
                     .tag(SettingsModel.SidebarItem.permissions)
+                Label("iCloud Syncing", systemImage: "icloud.and.arrow.up")
+                    .tag(SettingsModel.SidebarItem.icloudServices)
             }
             Section("Security", isExpanded: $securityOpen) {
                 Label("Suspicious Items", systemImage: "exclamationmark.shield")
