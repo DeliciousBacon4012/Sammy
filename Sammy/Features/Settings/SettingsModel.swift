@@ -27,6 +27,7 @@ final class SettingsModel {
         case backups
         case icloudServices
         case photos
+        case updates
         /// How the Mac shows itself on a network: its hardware addresses.
         case network
         /// The Wi-Fi networks this Mac has saved.
@@ -56,7 +57,7 @@ final class SettingsModel {
         case verify
 
         /// A tool rather than a list of settings.
-        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos].contains(self) }
+        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -551,7 +552,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos: []
+        case .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

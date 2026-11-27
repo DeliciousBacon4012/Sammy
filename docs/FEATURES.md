@@ -57,7 +57,7 @@
 - [x] G3. What iCloud syncs: which iCloud services are on, from macOS's own list, with a link to the right page in System Settings
 - [x] G4. Old iPhone and iPad backups made on this Mac, with device, date, and size, to remove the ones I pick
 - [~] G5. Photos cleanup, with my permission: big videos, screenshots, and duplicates (with F9). Deleting goes to Recently Deleted and frees iCloud space too
-- [ ] G6. Updater, like Pearcleaner's: updates through each app's Sparkle feed, the App Store, and Homebrew. Before installing, the update must be signed by the same developer as my copy, and notarized. Off until turned on, since each check tells that developer I have the app
+- [~] G6. Updater, like Pearcleaner's: updates through each app's Sparkle feed, the App Store, and Homebrew. Before installing, the update must be signed by the same developer as my copy, and notarized. Off until turned on, since each check tells that developer I have the app
 
 **F. Files: Compress and Convert (like Compresto, on Apple's own encoders)**
 - [~] F1. Videos: HEVC or H.264 on the Mac's hardware encoder; quality as a segmented choice (Smaller, Balanced, Best), resolution, frame rate, remove audio, MP4 or MOV; before and after sizes, progress, and a queue that runs a few at a time

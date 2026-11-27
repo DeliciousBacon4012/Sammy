@@ -29,6 +29,7 @@ struct SettingsWindow: View {
     let icloud: ICloudDriveModel
     let backups: DeviceBackupsModel
     let photos: PhotosCleanupModel
+    let updates: UpdatesModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -48,6 +49,7 @@ struct SettingsWindow: View {
             case .backups: DeviceBackupsView(model: backups)
             case .icloudServices: ICloudServicesView()
             case .photos: PhotosCleanupView(model: photos)
+            case .updates: UpdatesView(model: updates)
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .media: MediaAlertsView(model: media)
@@ -198,6 +200,8 @@ private struct Sidebar: View {
                 Label("Applications", systemImage: "shippingbox")
                     .badge(apps.hasScanned ? apps.listed.count : 0)
                     .tag(SettingsModel.SidebarItem.apps)
+                Label("App Updates", systemImage: "arrow.down.app")
+                    .tag(SettingsModel.SidebarItem.updates)
                     // Dropping an app here opens it in Applications.
                     .dropDestination(for: URL.self) { urls, _ in
                         guard apps.open(urls) else { return false }
