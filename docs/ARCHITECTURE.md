@@ -131,6 +131,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `SearchablePDF` (Services) writes a copy of a PDF with Vision's text laid invisibly over its scanned pages. `SearchableModel` and `SearchableView` (Features/Searchable) are Files › Make Searchable.
 
+`SubjectCutter` (Services) writes a transparent PNG of a photo's subject with Vision's foreground mask. `CutOutModel` and `CutOutView` (Features/CutOut) are Files › Cut Out Subject.
+
 `ListeningAppsReader` (Services) finds programs waiting for connections with lsof and netstat; `CodeSigner` says who signed a file. `ListeningAppsModel` and `ListeningAppsView` (Features/Listening) are Privacy › Listening Apps.
 
 `LockDownModel` (Features/LockDown) runs `LockDownStep`s through `LockDownActing` (`LiveLockDown`, or `DryRunLockDown` in a dry run); `LockDownView` is Privacy › Lock Down, and `MenuBarPanel` has its button. `CarbonShortcut` (Services/GlobalShortcut) registers its `GlobalShortcutChoice` as a Carbon hot key.

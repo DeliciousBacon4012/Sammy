@@ -6,14 +6,17 @@ import XCTest
 
 final class DetailBlurrerTests: XCTestCase {
     private var folder: URL!
+    private var vision: VisionTestLock!
 
     override func setUp() async throws {
+        vision = VisionTestLock()
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("SammyBlur-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: folder)
+        vision.release()
     }
 
     /// A white picture with three lines of black text, like a screenshot of a message.

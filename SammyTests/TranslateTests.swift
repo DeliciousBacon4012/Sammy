@@ -65,6 +65,8 @@ final class TranslateTests: XCTestCase {
 
     @MainActor
     func testPicturesGetTheirTextCoveredAndWrittenAgain() async throws {
+        let vision = VisionTestLock()
+        defer { vision.release() }
         let sign = base.appendingPathComponent("Sign.png")
         try PictureText.write(try Self.picture(saying: "OPEN DAILY"), as: .png, to: sign)
         let blank = base.appendingPathComponent("Blank.png")

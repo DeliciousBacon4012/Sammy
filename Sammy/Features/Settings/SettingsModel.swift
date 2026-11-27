@@ -53,6 +53,7 @@ final class SettingsModel {
         case transcribe
         case translate
         case searchable
+        case cutOut
         /// What breaks one of the fixed security rules.
         case suspicious
         /// Files checked against Apple's XProtect rules.
@@ -60,7 +61,7 @@ final class SettingsModel {
         case verify
 
         /// A tool rather than a list of settings.
-        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates].contains(self) }
+        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -555,7 +556,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates: []
+        case .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

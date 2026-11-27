@@ -19,6 +19,8 @@ final class SearchableTests: XCTestCase {
 
     @MainActor
     func testScansGetTextAndSearchablePDFsAreLeftAlone() async throws {
+        let vision = VisionTestLock()
+        defer { vision.release() }
         let scan = base.appendingPathComponent("Scan.pdf")
         try Self.scan(saying: "INVOICE TOTAL", to: scan)
         XCTAssertEqual(SearchablePDF.scannedPages(in: try XCTUnwrap(PDFDocument(url: scan))), 1)

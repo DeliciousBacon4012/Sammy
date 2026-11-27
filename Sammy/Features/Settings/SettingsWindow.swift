@@ -33,12 +33,13 @@ struct SettingsWindow: View {
     let transcribe: TranscribeModel
     let translate: TranslateModel
     let searchable: SearchableModel
+    let cutOut: CutOutModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, verify: verify)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, verify: verify)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -56,6 +57,7 @@ struct SettingsWindow: View {
             case .transcribe: TranscribeView(model: transcribe)
             case .translate: TranslateView(model: translate)
             case .searchable: SearchableView(model: searchable)
+            case .cutOut: CutOutView(model: cutOut)
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .media: MediaAlertsView(model: media)
@@ -176,6 +178,7 @@ private struct Sidebar: View {
     let transcribe: TranscribeModel
     let translate: TranslateModel
     let searchable: SearchableModel
+    let cutOut: CutOutModel
     let verify: VerifyModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
@@ -317,6 +320,15 @@ private struct Sidebar: View {
                     .dropDestination(for: URL.self) { urls, _ in
                         guard searchable.add(urls) > 0 else { return false }
                         model.selection = .searchable
+                        return true
+                    }
+                Label("Cut Out Subject", systemImage: "person.and.background.dotted")
+                    .badge(cutOut.jobs.count)
+                    .tag(SettingsModel.SidebarItem.cutOut)
+                    // Dropping photos here cuts out their subjects.
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard cutOut.add(urls) > 0 else { return false }
+                        model.selection = .cutOut
                         return true
                     }
                 Label("Verify Download", systemImage: "checkmark.seal")
