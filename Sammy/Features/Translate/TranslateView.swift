@@ -27,10 +27,10 @@ struct TranslateView: View {
                         Label("Add Files…", systemImage: "plus")
                     }
                     .keyboardShortcut("o")
-                    .help("Choose subtitles or text files (⌘O)")
+                    .help("Choose subtitles, text files, or pictures (⌘O)")
                 }
             }
-            .fileImporter(isPresented: $choosing, allowedContentTypes: [UTType(filenameExtension: "srt") ?? .plainText, .plainText], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [UTType(filenameExtension: "srt") ?? .plainText, .plainText, .image], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { model.add(urls) }
             }
             .task { model.loadLanguages() }
@@ -44,9 +44,9 @@ struct TranslateView: View {
     private var content: some View {
         if model.jobs.isEmpty {
             ContentUnavailableView {
-                Label("Drop Subtitles or Text to Translate", systemImage: "translate")
+                Label("Drop Subtitles, Text, or Pictures to Translate", systemImage: "translate")
             } description: {
-                Text("Subtitles (.srt) and text files. Sammy saves a translated copy beside each one, like “Talk.fr.srt”. Apple's Translation works on this Mac; nothing is sent anywhere.")
+                Text("Subtitles (.srt), text files, and pictures of signs, menus, or screenshots. Sammy saves a translated copy beside each one, like “Talk.fr.srt”. Reading and translating happen on this Mac; nothing is sent anywhere.")
             } actions: {
                 Button("Choose Files…") { choosing = true }
             }
@@ -104,7 +104,7 @@ struct TranslateView: View {
     }
 
     private var subtitle: String {
-        model.jobs.isEmpty ? String(localized: "Subtitles and text") : (model.jobs.count == 1 ? String(localized: "1 file") : String(localized: "\(model.jobs.count) files"))
+        model.jobs.isEmpty ? String(localized: "Subtitles, text, and pictures") : (model.jobs.count == 1 ? String(localized: "1 file") : String(localized: "\(model.jobs.count) files"))
     }
 }
 

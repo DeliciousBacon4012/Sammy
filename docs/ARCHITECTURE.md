@@ -127,7 +127,7 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `Transcriber` (Services) holds `Transcript` (phrases of `TimedText` words), `Subtitles` (SubRip cues), `Transcribing` (`LiveTranscriber` on `SpeechAnalyzer` and `SpeechTranscriber`, or `FakeTranscriber`), and `SpeechModels` (`LiveSpeechModels` on `AssetInventory`, or `FakeSpeechModels`). `TranscribeModel` and `TranscribeView` (Features/Transcribe) are Files › Transcribe.
 
-`Translator` (Services) holds `SubRip` (reading and writing subtitles), `Translating` (`LiveTranslator` around the `TranslationSession` that `.translationTask` hands `TranslateView`, or `FakeTranslator`), and `TranslationLanguages`. `TranslateModel` and `TranslateView` (Features/Translate) are Files › Translate.
+`Translator` (Services) holds `SubRip` (reading and writing subtitles), `Translating` (`LiveTranslator` around the `TranslationSession` that `.translationTask` hands `TranslateView`, or `FakeTranslator`), and `TranslationLanguages`. `PictureText` (Services) reads the lines in a picture with Vision and draws translations over them. `TranslateModel` and `TranslateView` (Features/Translate) are Files › Translate.
 
 `ListeningAppsReader` (Services) finds programs waiting for connections with lsof and netstat; `CodeSigner` says who signed a file. `ListeningAppsModel` and `ListeningAppsView` (Features/Listening) are Privacy › Listening Apps.
 

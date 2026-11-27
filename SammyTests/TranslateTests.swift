@@ -1,3 +1,5 @@
+import CoreText
+import UniformTypeIdentifiers
 import XCTest
 @testable import Sammy
 
@@ -59,6 +61,45 @@ final class TranslateTests: XCTestCase {
         model.add([empty])
         await model.waitUntilDone()
         XCTAssertEqual(model.jobs.first?.state, .failed(String(localized: "Sammy couldn't find any subtitles in this file.")))
+    }
+
+    @MainActor
+    func testPicturesGetTheirTextCoveredAndWrittenAgain() async throws {
+        let sign = base.appendingPathComponent("Sign.png")
+        try PictureText.write(try Self.picture(saying: "OPEN DAILY"), as: .png, to: sign)
+        let blank = base.appendingPathComponent("Blank.png")
+        try PictureText.write(try Self.picture(saying: nil), as: .png, to: blank)
+
+        let reading = try PictureText.read(sign)
+        XCTAssertEqual(reading.lines.map(\.text), ["OPEN DAILY"])
+        XCTAssertEqual(reading.type, .png)
+
+        let model = try makeModel()
+        XCTAssertEqual(model.add([sign, blank, base.appendingPathComponent("Loop.gif")]), 2)
+        await model.waitUntilDone()
+        guard case .done(let translated, let lines) = model.jobs[0].state else { return XCTFail("\(model.jobs[0].state)") }
+        XCTAssertEqual(translated.lastPathComponent, "Sign.fr.png")
+        XCTAssertEqual(lines, 1)
+        let output = try PictureText.read(translated)
+        XCTAssertEqual(output.image.width, reading.image.width)
+        XCTAssertEqual(output.image.height, reading.image.height)
+        XCTAssertNotEqual(output.lines.map(\.text), ["OPEN DAILY"])
+        XCTAssertEqual(model.jobs[1].state, .failed(String(localized: "Sammy didn't find any text in this picture.")))
+        XCTAssertEqual(PictureText.savable(UTType.webP), .png)
+    }
+
+    /// A white picture with big black text, or none.
+    private static func picture(saying text: String?) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 900, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 900, height: 300))
+        if let text {
+            let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 96, nil)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.init(kCTFontAttributeName as String): font, .init(kCTForegroundColorAttributeName as String): CGColor(gray: 0, alpha: 1)]))
+            context.textPosition = CGPoint(x: 60, y: 110)
+            CTLineDraw(line, context)
+        }
+        return try XCTUnwrap(context.makeImage())
     }
 
     @MainActor

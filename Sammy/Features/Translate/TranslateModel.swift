@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import Translation
+import UniformTypeIdentifiers
 import os
 
 /// One subtitle or text file in Translate.
@@ -84,12 +85,19 @@ final class TranslateModel {
     /// Adds the subtitle and text files among `urls`. Returns how many.
     @discardableResult
     func add(_ urls: [URL]) -> Int {
-        let new = urls.filter { url in ["srt", "txt"].contains(url.pathExtension.lowercased()) && !jobs.contains { $0.source == url && !$0.isFinished } }
+        let new = urls.filter { url in Self.canTranslate(url) && !jobs.contains { $0.source == url && !$0.isFinished } }
             .map { TranslateJob(source: $0) }
         jobs += new
         loadLanguages()
         translate()
         return new.count
+    }
+
+    /// Subtitles, text files, and still pictures.
+    nonisolated static func canTranslate(_ url: URL) -> Bool {
+        if ["srt", "txt"].contains(url.pathExtension.lowercased()) { return true }
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) && !type.conforms(to: .gif)
     }
 
     /// Starts on the waiting files: at once with a made-up translator, or by asking the view for
@@ -142,6 +150,9 @@ final class TranslateModel {
 
     private static func translate(_ source: URL, to target: String, with translator: any Translating) async -> TranslateJob.State {
         do {
+            if !["srt", "txt"].contains(source.pathExtension.lowercased()) {
+                return try await translatePicture(source, to: target, with: translator)
+            }
             let text = try await read(source)
             let isSubtitles = source.pathExtension.lowercased() == "srt"
             let output: String
@@ -169,6 +180,30 @@ final class TranslateModel {
         }
     }
 
+    /// A copy of the picture with each line of text covered and written again in the target
+    /// language.
+    private static func translatePicture(_ source: URL, to target: String, with translator: any Translating) async throws -> TranslateJob.State {
+        let reading: PictureText.Reading
+        do {
+            reading = try await readPicture(source)
+        } catch {
+            return .failed(String(localized: "Sammy couldn't read this picture."))
+        }
+        guard !reading.lines.isEmpty else { return .failed(String(localized: "Sammy didn't find any text in this picture.")) }
+        let translated = try await translator.translate(reading.lines.map(\.text))
+        let destination = destination(for: source, language: target, extension: reading.type.preferredFilenameExtension)
+        try await drawPicture(reading, translated, to: destination)
+        return .done(destination, reading.lines.count)
+    }
+
+    @concurrent private static func readPicture(_ url: URL) async throws -> PictureText.Reading {
+        try PictureText.read(url)
+    }
+
+    @concurrent private static func drawPicture(_ reading: PictureText.Reading, _ texts: [String], to url: URL) async throws {
+        try PictureText.write(PictureText.draw(texts, over: reading.lines, in: reading.image), as: reading.type, to: url)
+    }
+
     @concurrent private static func read(_ url: URL) async throws -> String {
         let data = try Data(contentsOf: url)
         return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
@@ -179,13 +214,14 @@ final class TranslateModel {
     }
 
     /// "Talk.fr.srt" beside "Talk.srt", or "Talk 2.fr.srt" if that's taken.
-    nonisolated static func destination(for source: URL, language: String) -> URL {
+    nonisolated static func destination(for source: URL, language: String, extension: String? = nil) -> URL {
         let folder = source.deletingLastPathComponent()
         let name = source.deletingPathExtension().lastPathComponent
+        let ext = `extension` ?? source.pathExtension.lowercased()
         var number = 1
         while true {
             let url = folder.appendingPathComponent(number == 1 ? name : "\(name) \(number)")
-                .appendingPathExtension(language).appendingPathExtension(source.pathExtension.lowercased())
+                .appendingPathExtension(language).appendingPathExtension(ext)
             if !FileManager.default.fileExists(atPath: url.path) { return url }
             number += 1
         }
