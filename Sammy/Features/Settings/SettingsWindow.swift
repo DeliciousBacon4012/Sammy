@@ -31,12 +31,13 @@ struct SettingsWindow: View {
     let photos: PhotosCleanupModel
     let updates: UpdatesModel
     let transcribe: TranscribeModel
+    let translate: TranslateModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, verify: verify)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, verify: verify)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -52,6 +53,7 @@ struct SettingsWindow: View {
             case .photos: PhotosCleanupView(model: photos)
             case .updates: UpdatesView(model: updates)
             case .transcribe: TranscribeView(model: transcribe)
+            case .translate: TranslateView(model: translate)
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .media: MediaAlertsView(model: media)
@@ -170,6 +172,7 @@ private struct Sidebar: View {
     let scrub: ScrubModel
     let blur: ScrubModel
     let transcribe: TranscribeModel
+    let translate: TranslateModel
     let verify: VerifyModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
@@ -293,6 +296,15 @@ private struct Sidebar: View {
                     .dropDestination(for: URL.self) { urls, _ in
                         guard transcribe.add(urls) > 0 else { return false }
                         model.selection = .transcribe
+                        return true
+                    }
+                Label("Translate", systemImage: "translate")
+                    .badge(translate.jobs.count)
+                    .tag(SettingsModel.SidebarItem.translate)
+                    // Dropping subtitles and text files here translates them.
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard translate.add(urls) > 0 else { return false }
+                        model.selection = .translate
                         return true
                     }
                 Label("Verify Download", systemImage: "checkmark.seal")
