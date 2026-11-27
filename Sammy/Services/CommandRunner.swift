@@ -39,6 +39,10 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case profiles = "/usr/bin/profiles"
     /// Lists local Time Machine snapshots (`listlocalsnapshots`, read-only).
     case tmutil = "/usr/bin/tmutil"
+    /// Unpacks a downloaded update's zip archive.
+    case ditto = "/usr/bin/ditto"
+    /// Opens a downloaded update's disk image, read-only and hidden from Finder, and closes it.
+    case hdiutil = "/usr/bin/hdiutil"
     /// Homebrew on Apple silicon, when it's installed: only `outdated --cask` is run.
     case brew = "/opt/homebrew/bin/brew"
     /// Homebrew on an Intel Mac.
