@@ -29,7 +29,8 @@ nonisolated struct SuspiciousFinder: Sendable {
                 id: "startup \(item.id)", name: item.displayName, source: .startupItem,
                 detail: (path ?? item.url?.path)?.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
                 url: item.url ?? path.map(URL.init(fileURLWithPath:)), rules: rules,
-                developer: item.developer ?? program?.developer
+                developer: item.developer ?? program?.developer,
+                program: path.map(URL.init(fileURLWithPath:))
             )
         }
     }
@@ -77,7 +78,7 @@ nonisolated struct SuspiciousFinder: Sendable {
             guard !rules.isEmpty else { return nil }
             return SuspiciousFinding(id: "app \(app.url.path)", name: app.name, source: .app,
                                      detail: app.url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~"),
-                                     url: app.url, rules: rules, developer: program.developer)
+                                     url: app.url, rules: rules, developer: program.developer, program: app.url)
         }
     }
 

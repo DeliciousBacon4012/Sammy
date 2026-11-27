@@ -153,7 +153,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
@@ -170,7 +170,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)

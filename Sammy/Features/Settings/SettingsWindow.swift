@@ -22,6 +22,7 @@ struct SettingsWindow: View {
     let blur: ScrubModel
     let suspicious: SuspiciousModel
     let malware: MalwareScanModel
+    let virusTotal: VirusTotalModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -47,8 +48,8 @@ struct SettingsWindow: View {
             case .compress: CompressView(model: compress)
             case .scrub: ScrubView(model: scrub)
             case .blur: ScrubView(model: blur)
-            case .suspicious: SuspiciousView(model: suspicious)
-            case .malwareScan: MalwareScanView(model: malware)
+            case .suspicious: SuspiciousView(model: suspicious, virusTotal: virusTotal)
+            case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }

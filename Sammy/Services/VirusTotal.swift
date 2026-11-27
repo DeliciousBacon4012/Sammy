@@ -16,6 +16,17 @@ nonisolated struct VirusTotalReport: Hashable, Sendable {
     var link: URL? { URL(string: "https://www.virustotal.com/gui/file/\(sha256)") }
 }
 
+/// How sending a file went.
+nonisolated enum VirusTotalUpload: Hashable, Sendable {
+    /// VirusTotal took it; its answer comes in a few minutes.
+    case sent
+    /// Over the 32 MB a direct upload allows.
+    case tooBig
+    case limited
+    case badKey
+    case failed
+}
+
 nonisolated enum VirusTotalResult: Hashable, Sendable {
     case found(VirusTotalReport)
     /// VirusTotal has never seen the file.
@@ -90,6 +101,38 @@ nonisolated struct VirusTotalClient: Sendable {
         switch response.statusCode {
         case 200: return Self.report(data, sha256: sha256.lowercased()).map(VirusTotalResult.found) ?? .failed
         case 404: return .unknown
+        case 429: return .limited
+        case 401, 403: return .badKey
+        default: return .failed
+        }
+    }
+
+    /// The most a direct upload may send.
+    static let maxUpload = 32 << 20
+
+    /// Sends the file itself with POST /api/v3/files. VirusTotal keeps it and shares it with
+    /// its customers, so the caller asks first. The file goes as "sample" with its extension,
+    /// not its own name, which may say who it belongs to.
+    @concurrent
+    func upload(_ file: URL, key: String, maxSize: Int = maxUpload) async -> VirusTotalUpload {
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return .failed }
+        guard data.count <= maxSize else { return .tooBig }
+        guard let url = URL(string: "https://www.virustotal.com/api/v3/files") else { return .failed }
+        let boundary = "Sammy-\(UUID().uuidString)"
+        let name = file.pathExtension.isEmpty ? "sample" : "sample.\(file.pathExtension)"
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: application/octet-stream\r\n\r\n".utf8)
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var request = URLRequest(url: url, timeoutInterval: 300)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.setValue(key, forHTTPHeaderField: "x-apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        guard let (_, response) = try? await fetcher.fetch(request) else { return .failed }
+        switch response.statusCode {
+        case 200: return .sent
+        case 413: return .tooBig
         case 429: return .limited
         case 401, 403: return .badKey
         default: return .failed

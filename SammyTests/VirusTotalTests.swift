@@ -82,6 +82,95 @@ final class VirusTotalTests: XCTestCase {
         XCTAssertFalse(model.hasKey)
     }
 
+    private func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vt-files-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    /// An app is checked by its main program; anything else by itself.
+    func testChecksAnAppByItsProgram() throws {
+        let app = try temporaryFolder().appendingPathComponent("Thing.app")
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+        try (["CFBundleExecutable": "thing", "CFBundleIdentifier": "test.thing"] as NSDictionary).write(to: app.appendingPathComponent("Contents/Info.plist"))
+        try Data("program".utf8).write(to: app.appendingPathComponent("Contents/MacOS/thing"))
+        XCTAssertEqual(VirusTotalModel.program(for: app).lastPathComponent, "thing")
+        let file = URL(fileURLWithPath: "/bin/ls")
+        XCTAssertEqual(VirusTotalModel.program(for: file), file)
+    }
+
+    @MainActor
+    func testCheckFileKeepsTheRowsAnswer() async throws {
+        let folder = try temporaryFolder()
+        let file = folder.appendingPathComponent("tool")
+        try Data("hello".utf8).write(to: file)
+        let fetcher = FakeFetcher()
+        fetcher.status = 404
+        let suite = folder.appendingPathComponent("defaults").path
+        let model = VirusTotalModel(client: VirusTotalClient(fetcher: fetcher), store: MemoryKeyStore(String(repeating: "ab", count: 32)), defaults: UserDefaults(suiteName: suite)!)
+        model.pause = { _ in }
+        await model.checkFile(file)
+        XCTAssertEqual(model.outcomes[file], .unknown)
+        XCTAssertTrue(model.checking.isEmpty)
+        XCTAssertEqual(fetcher.requests.first?.url?.lastPathComponent, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "Only the SHA-256 is sent")
+
+        await model.checkFile(folder.appendingPathComponent("missing"))
+        XCTAssertTrue(model.unreadable.contains(folder.appendingPathComponent("missing")))
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+
+    /// An upload goes as "sample" with the extension, never under the file's own name, and
+    /// the next check asks VirusTotal again.
+    @MainActor
+    func testUploadSendsTheFileWithoutItsName() async throws {
+        let folder = try temporaryFolder()
+        let file = folder.appendingPathComponent("Jane's secret tool.sh")
+        try Data("#!/bin/sh\necho hi\n".utf8).write(to: file)
+        let fetcher = FakeFetcher()
+        fetcher.status = 404
+        let suite = folder.appendingPathComponent("defaults").path
+        let model = VirusTotalModel(client: VirusTotalClient(fetcher: fetcher), store: MemoryKeyStore(String(repeating: "ab", count: 32)), defaults: UserDefaults(suiteName: suite)!)
+        model.pause = { _ in }
+        await model.checkFile(file)
+        XCTAssertEqual(model.outcomes[file], .unknown)
+
+        fetcher.status = 200
+        let sent = await model.upload(file)
+        XCTAssertEqual(sent, .sent)
+        let request = try XCTUnwrap(fetcher.requests.last)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.absoluteString, "https://www.virustotal.com/api/v3/files")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-apikey"), String(repeating: "ab", count: 32))
+        let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+        XCTAssertTrue(body.contains("filename=\"sample.sh\""))
+        XCTAssertTrue(body.contains("echo hi"))
+        XCTAssertFalse(body.contains("Jane"))
+        XCTAssertTrue(model.uploaded.contains(file))
+        XCTAssertNil(model.outcomes[file])
+
+        fetcher.body = Data(#"{"data":{"attributes":{"last_analysis_stats":{"malicious":1,"undetected":60}}}}"#.utf8)
+        await model.checkFile(file)
+        XCTAssertEqual(fetcher.requests.count, 3, "Asked again after the upload")
+        if case .found(let report)? = model.outcomes[file] { XCTAssertEqual(report.flagged, 1) } else { XCTFail("\(String(describing: model.outcomes[file]))") }
+        XCTAssertFalse(model.uploaded.contains(file))
+
+        fetcher.status = 429
+        let limited = await model.upload(file)
+        XCTAssertEqual(limited, .limited)
+        XCTAssertEqual(model.uploadFailures[file], .limited)
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+
+    func testUploadRefusesBigFiles() async throws {
+        let file = try temporaryFolder().appendingPathComponent("big.bin")
+        try Data(count: 2048).write(to: file)
+        let fetcher = FakeFetcher()
+        let result = await VirusTotalClient(fetcher: fetcher).upload(file, key: "k", maxSize: 1024)
+        XCTAssertEqual(result, .tooBig)
+        XCTAssertTrue(fetcher.requests.isEmpty)
+    }
+
     func testAllowance() {
         let allowance = VirusTotalAllowance()
         let now = Date(timeIntervalSince1970: 1_790_000_000)

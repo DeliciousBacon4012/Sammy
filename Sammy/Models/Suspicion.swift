@@ -77,6 +77,8 @@ nonisolated struct SuspiciousFinding: Identifiable, Hashable, Sendable {
     let rules: [SuspicionRule]
     /// Who signed it, when anyone did.
     var developer: String?
+    /// The program or app it runs, for VirusTotal.
+    var program: URL?
 
     var isSerious: Bool { rules.contains(where: \.isSerious) }
 }

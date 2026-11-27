@@ -20,17 +20,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -266,6 +266,13 @@ enum DebugCommands {
             let tally = malware.tally
             try? (lines + ["phase: \(malware.phase) rules: \(malware.ruleCount ?? -1) total: \(tally.total) scanned: \(tally.scanned) tooBig: \(tally.tooBig) unreadable: \(tally.unreadable) timedOut: \(tally.timedOut)"])
                 .joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("vtCheck", 2):
+            await virusTotal.checkFile(URL(fileURLWithPath: parts[1]))
+        case ("dumpVirusTotal", 2):
+            let lines = virusTotal.outcomes.map { "\($0.key.absoluteString) | \($0.value)" } + virusTotal.uploaded.map { "uploaded \($0.absoluteString)" }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("vtUpload", 2):
+            _ = await virusTotal.upload(URL(fileURLWithPath: parts[1]))
         case ("addressSchedule", 2):
             network.schedule = AddressSchedule(rawValue: parts[1]) ?? .never
         case ("dumpNetwork", 2):

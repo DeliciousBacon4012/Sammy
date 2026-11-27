@@ -5,6 +5,8 @@ import SwiftUI
 /// settings that break a fixed rule, each naming the rules it broke. Nothing is changed here.
 struct SuspiciousView: View {
     @Bindable var model: SuspiciousModel
+    let virusTotal: VirusTotalModel
+    @State private var sending: URL?
     @Namespace private var glass
 
     var body: some View {
@@ -28,6 +30,7 @@ struct SuspiciousView: View {
                 }
             }
             .task { if !model.hasScanned { await model.scan() } }
+            .virusTotalUploadDialog($sending, model: virusTotal)
     }
 
     @ViewBuilder
@@ -47,7 +50,7 @@ struct SuspiciousView: View {
                 ForEach(model.sections, id: \.source) { section in
                     Section {
                         ForEach(section.findings) { finding in
-                            SuspiciousRow(finding: finding)
+                            SuspiciousRow(finding: finding, virusTotal: virusTotal) { sending = $0 }
                         }
                     } header: {
                         Text(Self.title(section.source))
@@ -98,6 +101,9 @@ struct SuspiciousView: View {
 /// says why it matters.
 struct SuspiciousRow: View {
     let finding: SuspiciousFinding
+    let virusTotal: VirusTotalModel
+    /// Asks to send this file to VirusTotal.
+    let onUpload: (URL) -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Design.spacingS) {
@@ -126,6 +132,9 @@ struct SuspiciousRow: View {
                             .background(rule.isSerious ? AnyShapeStyle(.orange.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
                             .help(rule.detail)
                     }
+                    if let file {
+                        VirusTotalCapsule(model: virusTotal, file: file)
+                    }
                 }
             }
             Spacer(minLength: Design.spacingXS)
@@ -148,11 +157,20 @@ struct SuspiciousRow: View {
                     NSPasteboard.general.setString(detail, forType: .string)
                 }
             }
+            if let file {
+                Divider()
+                VirusTotalMenuItems(model: virusTotal, file: file) { onUpload(file) }
+            }
             if let settings {
                 Divider()
                 Button(settings.title) { NSWorkspace.shared.open(settings.url) }
             }
         }
+    }
+
+    /// The program VirusTotal checks: an app's main program, or the startup item's.
+    private var file: URL? {
+        finding.program.map(VirusTotalModel.program(for:))
     }
 
     /// Who signed it and where it is.
