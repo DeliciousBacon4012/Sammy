@@ -23,12 +23,13 @@ struct SettingsWindow: View {
     let suspicious: SuspiciousModel
     let malware: MalwareScanModel
     let virusTotal: VirusTotalModel
+    let verify: VerifyModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, verify: verify)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -50,6 +51,7 @@ struct SettingsWindow: View {
             case .blur: ScrubView(model: blur)
             case .suspicious: SuspiciousView(model: suspicious, virusTotal: virusTotal)
             case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal)
+            case .verify: VerifyView(model: verify, virusTotal: virusTotal)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -153,6 +155,7 @@ private struct Sidebar: View {
     let compress: CompressModel
     let scrub: ScrubModel
     let blur: ScrubModel
+    let verify: VerifyModel
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     @AppStorage("sidebar.privacyOpen") private var privacyOpen = true
@@ -254,6 +257,15 @@ private struct Sidebar: View {
                     .dropDestination(for: URL.self) { urls, _ in
                         guard blur.add(urls) > 0 else { return false }
                         model.selection = .blur
+                        return true
+                    }
+                Label("Verify Download", systemImage: "checkmark.seal")
+                    .tag(SettingsModel.SidebarItem.verify)
+                    // Dropping a file here checks it.
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard let url = urls.first else { return false }
+                        verify.open(url)
+                        model.selection = .verify
                         return true
                     }
             }

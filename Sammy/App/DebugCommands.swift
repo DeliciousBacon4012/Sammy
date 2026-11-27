@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -20,17 +20,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel, verify: VerifyModel) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel, verify: VerifyModel) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -86,6 +86,8 @@ enum DebugCommands {
                 model.selection = .suspicious
             } else if parts[1] == "malware" {
                 model.selection = .malwareScan
+            } else if parts[1] == "verify" {
+                model.selection = .verify
             } else if parts[1] == "blur" {
                 model.selection = .blur
             } else if parts[1] == "scrub" {
@@ -271,6 +273,17 @@ enum DebugCommands {
         case ("dumpVirusTotal", 2):
             let lines = virusTotal.outcomes.map { "\($0.key.absoluteString) | \($0.value)" } + virusTotal.uploaded.map { "uploaded \($0.absoluteString)" }
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("verifyFile", _) where parts.count >= 2:
+            verify.open(URL(fileURLWithPath: parts.dropFirst().joined(separator: " ")))
+            await verify.waitUntilRead()
+        case ("verifyPaste", _):
+            verify.pasted = parts.dropFirst().joined(separator: " ")
+        case ("dumpVerify", 2):
+            await verify.waitUntilRead()
+            let hashes = FileHasher.Algorithm.allCases.map { "\($0.title): \(verify.hashes?[$0] ?? "-")" }
+            let signature = verify.signature.map { "kind=\($0.kind) apple=\($0.isApple) developer=\($0.developer ?? "-") team=\($0.teamID ?? "-") notarized=\($0.notarized.map(String.init) ?? "-")" } ?? "-"
+            try? ([verify.file?.path ?? "-", "folder=\(verify.isFolder) unreadable=\(verify.unreadable)"] + hashes + ["comparison: \(verify.comparison)", "signature: \(signature)"])
+                .joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("vtUpload", 2):
             _ = await virusTotal.upload(URL(fileURLWithPath: parts[1]))
         case ("addressSchedule", 2):

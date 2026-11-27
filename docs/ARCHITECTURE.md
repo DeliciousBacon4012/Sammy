@@ -121,7 +121,7 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `VirusTotalClient` (Services/VirusTotal) looks a SHA-256 up and uploads a file through `HTTPFetching` (`LiveFetcher`, an ephemeral session, or `DryRunFetcher`); `KeychainKeyStore` keeps the key (`MemoryKeyStore` in tests and dry runs) and `VirusTotalAllowance` spaces requests. `VirusTotalModel` (Features/VirusTotal) runs lookups and uploads one at a time and keeps each row's answer by the file's plain path; `VirusTotalCapsule`, `VirusTotalMenuItems`, and `virusTotalUploadDialog` (VirusTotalRowItems) put it on any row, today in Suspicious Items and Malware Scan.
 
-`DownloadVerifier` (Services) compares a pasted fingerprint with `FileHasher.hashes` and reads a download's `DownloadSignature`: code signature and notarization for code, `pkgutil --check-signature` for installer packages.
+`DownloadVerifier` (Services) compares a pasted fingerprint with `FileHasher.hashes` and reads a download's `DownloadSignature`: code signature and notarization for code, `pkgutil --check-signature` for installer packages. `VerifyModel` (Features/Verify) holds one file for the Verify Download screen and reads its fingerprints and signature with `@concurrent` helpers.
 
 `ListeningAppsReader` (Services) finds programs waiting for connections with lsof and netstat; `CodeSigner` says who signed a file. `ListeningAppsModel` and `ListeningAppsView` (Features/Listening) are Privacy › Listening Apps.
 

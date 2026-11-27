@@ -98,4 +98,36 @@ final class DownloadVerifierTests: XCTestCase {
         XCTAssertTrue(tool.isApple)
         XCTAssertEqual(tool.notarized, true)
     }
+
+    @MainActor
+    func testModelReadsAFileAndComparesWhatWasPasted() async throws {
+        let model = VerifyModel(commands: FakeCommands())
+        model.pasted = "SHA256: \(sha256)"
+        model.open(try file("hello"))
+        XCTAssertTrue(model.isReading)
+        await model.waitUntilRead()
+        XCTAssertFalse(model.isReading)
+        XCTAssertEqual(model.size, 5)
+        XCTAssertEqual(model.hashes?[.md5], md5)
+        XCTAssertEqual(model.comparison, .matches(.sha256))
+        XCTAssertEqual(model.signature?.kind, .other)
+        model.pasted = sha1.replacingOccurrences(of: "a", with: "b")
+        XCTAssertEqual(model.comparison, .differs(.sha1))
+
+        // An app is a folder: no fingerprints, only a signature.
+        let app = try file("x").deletingLastPathComponent().appendingPathComponent("Thing.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        model.open(app)
+        await model.waitUntilRead()
+        XCTAssertTrue(model.isFolder)
+        XCTAssertFalse(model.unreadable)
+        XCTAssertNil(model.hashes)
+        XCTAssertEqual(model.comparison, .empty)
+        XCTAssertEqual(model.signature?.kind, .code)
+        XCTAssertFalse(model.signature?.isSigned ?? true)
+
+        model.clear()
+        XCTAssertNil(model.file)
+        XCTAssertEqual(model.pasted, "")
+    }
 }
