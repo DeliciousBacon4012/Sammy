@@ -30,7 +30,7 @@ struct SammyApp: App {
     @State private var listening = ListeningAppsModel(reader: ListeningAppsReader(commands: ProcessRunner()))
     @State private var lockDown = LockDownModel(actor: isDryRun ? DryRunLockDown() as any LockDownActing : LiveLockDown(), shortcuts: CarbonShortcut())
     @State private var startup = StartupItemsModel(
-        reader: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))),
+        reader: StartupItemsReader(commands: startupCommands),
         switcher: StartupSwitch(commands: ProcessRunner(), admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), isDryRun: isDryRun)
     )
     @State private var permissions = PermissionsModel(
@@ -58,18 +58,12 @@ struct SammyApp: App {
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
 
     private static var suspiciousFinder: SuspiciousFinder {
-        var finder = SuspiciousFinder(startup: StartupItemsReader(commands: ProcessRunner(timeout: .seconds(30))), commands: ProcessRunner())
+        var finder = SuspiciousFinder(startup: StartupItemsReader(commands: startupCommands), commands: ProcessRunner())
         #if DEBUG
         // `-SammyDebugBrowserSupport <folder>` reads browser profiles from a made-up Application
         // Support in a dry run, so testing doesn't ask for other apps' data.
         if isDryRun, let folder = UserDefaults.standard.string(forKey: "SammyDebugBrowserSupport") {
             finder.extensions = BrowserExtensionReader(support: URL(fileURLWithPath: folder))
-        }
-        // `-SammyDebugBTMDump <file>` reads startup items from a saved `sfltool dumpbtm` in a dry run.
-        if isDryRun, let file = UserDefaults.standard.string(forKey: "SammyDebugBTMDump"),
-           let dump = try? String(contentsOfFile: file, encoding: .utf8) {
-            let commands = SavedDumpRunner(dump: dump)
-            finder = SuspiciousFinder(startup: StartupItemsReader(commands: commands), commands: ProcessRunner(), extensions: finder.extensions)
         }
         #endif
         return finder
@@ -97,6 +91,18 @@ struct SammyApp: App {
         }
         #endif
         return PermissionsReader()
+    }
+
+    /// Runs `sfltool dumpbtm` for Startup Items and Suspicious Items. A dry run never runs it:
+    /// `-SammyDebugBTMDump <file>` answers with a saved list, or there are no startup items.
+    private static var startupCommands: any CommandRunning {
+        #if DEBUG
+        if isDryRun {
+            let dump = UserDefaults.standard.string(forKey: "SammyDebugBTMDump").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+            return SavedDumpRunner(dump: dump ?? "")
+        }
+        #endif
+        return ProcessRunner(timeout: .seconds(30))
     }
 
     #if DEBUG
