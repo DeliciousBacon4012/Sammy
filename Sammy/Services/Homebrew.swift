@@ -47,3 +47,51 @@ nonisolated enum Homebrew {
         .sorted { $0.token < $1.token }
     }
 }
+
+nonisolated extension Homebrew {
+    /// Downloads can be big and slow.
+    static let installRunner = ProcessRunner(timeout: .seconds(900), environment: environment)
+
+    /// The app a cask installs, from `brew info --cask --json=v2`. Nil for casks that install
+    /// something else, like an installer package, which Sammy can't check the same way.
+    static func appName(fromInfo text: String) -> String? {
+        guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end,
+              let json = try? JSONSerialization.jsonObject(with: Data(text[start...end].utf8)) as? [String: Any],
+              let cask = (json["casks"] as? [[String: Any]])?.first,
+              let artifacts = cask["artifacts"] as? [[String: Any]]
+        else { return nil }
+        for artifact in artifacts {
+            if let app = (artifact["app"] as? [Any])?.first as? String, app.hasSuffix(".app") { return app }
+        }
+        return nil
+    }
+
+    /// Downloads the cask's update into Homebrew's cache, checks the app in it against the
+    /// installed one the same way as Sparkle updates, and only then lets Homebrew install it.
+    @concurrent static func upgrade(_ cask: CaskUpdate, tool: Tool, commands: any CommandRunning, applications: URL, unpack: any CommandRunning, facts: @Sendable (URL) -> UpdateFacts) async -> InstallOutcome {
+        guard let info = await commands.run(tool, ["info", "--cask", "--json=v2", cask.token]), let appName = appName(fromInfo: info.text) else {
+            return .failed(String(localized: "Sammy can only check casks that install an app."))
+        }
+        let installed = applications.appendingPathComponent(appName)
+        guard FileManager.default.fileExists(atPath: installed.path) else {
+            return .failed(String(localized: "Sammy couldn't find \(appName) in Applications."))
+        }
+        guard let fetch = await commands.run(tool, ["fetch", "--cask", cask.token]), fetch.status == 0 else {
+            return .failed(String(localized: "Homebrew couldn't download the update."))
+        }
+        guard let cache = await commands.run(tool, ["--cache", "--cask", cask.token]),
+              let path = cache.text.split(separator: "\n").last.map({ String($0).trimmingCharacters(in: .whitespaces) }), path.hasPrefix("/")
+        else { return .failed(String(localized: "Homebrew didn't say where it saved the update.")) }
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("Sammy Update \(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: work) }
+        guard let new = await UpdateVerifier.unpack(URL(fileURLWithPath: path), into: work, appName: (appName as NSString).deletingPathExtension, commands: unpack) else {
+            return .failed(String(localized: "Sammy couldn't find the app in the download."))
+        }
+        let problems = UpdateVerifier.problems(new: facts(new), installed: facts(installed))
+        guard problems.isEmpty else { return .blocked(problems) }
+        guard let upgrade = await commands.run(tool, ["upgrade", "--cask", cask.token]), upgrade.status == 0 else {
+            return .failed(String(localized: "Homebrew couldn't install the update."))
+        }
+        return .installed(cask.current)
+    }
+}

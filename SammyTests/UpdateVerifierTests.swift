@@ -141,4 +141,47 @@ final class UpdateVerifierTests: XCTestCase {
         XCTAssertEqual(outcome, .blocked([.missingEdDSASignature]))
         XCTAssertEqual(UpdateFacts.read(app.app.url).version, "1")
     }
+
+    /// Answers Homebrew's commands from a script and records them; runs nothing.
+    private final class ScriptedBrew: CommandRunning, @unchecked Sendable {
+        let cachePath: String
+        private let lock = NSLock()
+        private var _calls: [String] = []
+        var calls: [String] { lock.withLock { _calls } }
+        init(cachePath: String) { self.cachePath = cachePath }
+        func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+            lock.withLock { _calls.append(arguments.prefix(2).joined(separator: " ")) }
+            switch arguments.first {
+            case "info": return CommandOutput(status: 0, text: #"{"casks":[{"token":"alpha","artifacts":[{"uninstall":[]},{"app":["Alpha.app"]}]}]}"#)
+            case "--cache": return CommandOutput(status: 0, text: "==> Downloading\n" + cachePath + "\n")
+            default: return CommandOutput(status: 0, text: "")
+            }
+        }
+    }
+
+    func testHomebrewReadsTheCasksApp() {
+        XCTAssertEqual(Homebrew.appName(fromInfo: #"{"casks":[{"artifacts":[{"app":["Firefox.app"]},{"zap":[]}]}]}"#), "Firefox.app")
+        XCTAssertNil(Homebrew.appName(fromInfo: #"{"casks":[{"artifacts":[{"pkg":["Thing.pkg"]}]}]}"#))
+    }
+
+    func testHomebrewInstallsOnlyAfterTheChecksPass() async throws {
+        let (app, _, downloads) = try await makeUpdate()
+        let cask = CaskUpdate(token: "alpha", installed: "1", current: "2.0")
+        let applications = app.app.url.deletingLastPathComponent()
+        let unpack = ProcessRunner(timeout: .seconds(30))
+
+        let brew = ScriptedBrew(cachePath: downloads.appendingPathComponent("Alpha-2.zip").path)
+        let outcome = await Homebrew.upgrade(cask, tool: .brew, commands: brew, applications: applications, unpack: unpack, facts: Self.trusted)
+        XCTAssertEqual(outcome, .installed("2.0"))
+        XCTAssertEqual(brew.calls, ["info --cask", "fetch --cask", "--cache --cask", "upgrade --cask"])
+
+        let refused = ScriptedBrew(cachePath: downloads.appendingPathComponent("Alpha-2.zip").path)
+        let blocked = await Homebrew.upgrade(cask, tool: .brew, commands: refused, applications: applications, unpack: unpack) { url in
+            var facts = Self.trusted(url)
+            if url.path.contains("Sammy Update") { facts.isNotarized = false }
+            return facts
+        }
+        XCTAssertEqual(blocked, .blocked([.notNotarized]))
+        XCTAssertFalse(refused.calls.contains("upgrade --cask"))
+    }
 }

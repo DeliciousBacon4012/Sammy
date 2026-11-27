@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import os
 
 @main
 struct SammyApp: App {
@@ -158,10 +159,12 @@ struct SammyApp: App {
                     return facts
                 }
             }
-            return UpdatesModel(fetcher: feeds, roots: roots, brewTool: brew == nil ? nil : .brew, brew: SavedOutputRunner(text: brew ?? ""), installer: installer)
+            // Homebrew installs never run in a dry run: answers come from the feeds folder.
+            let brewInstall: any CommandRunning = UserDefaults.standard.string(forKey: "SammyDebugFeeds").map { BrewFolderRunner(folder: URL(fileURLWithPath: $0)) } ?? NoCommandRunner()
+            return UpdatesModel(fetcher: feeds, roots: roots, brewTool: brew == nil ? nil : .brew, brew: SavedOutputRunner(text: brew ?? ""), installer: installer, brewInstall: brewInstall)
         }
         #endif
-        return isDryRun ? UpdatesModel(fetcher: noFeeds, brewTool: nil, installer: UpdateInstaller(downloader: FolderDownloader(folder: URL(fileURLWithPath: "/nonexistent")), trash: DryRunTrash())) : UpdatesModel()
+        return isDryRun ? UpdatesModel(fetcher: noFeeds, brewTool: nil, installer: UpdateInstaller(downloader: FolderDownloader(folder: URL(fileURLWithPath: "/nonexistent")), trash: DryRunTrash()), brewInstall: NoCommandRunner()) : UpdatesModel()
     }
 
     /// Runs `sfltool dumpbtm` for Startup Items and Suspicious Items. A dry run never runs it:
@@ -178,6 +181,22 @@ struct SammyApp: App {
 
     #if DEBUG
     /// Answers `sfltool dumpbtm` with a saved list and runs everything else.
+    /// Stands in for Homebrew's install steps from a folder, and runs nothing: `info` reads
+    /// "brew-info-<cask>.json", `--cache` points at "<cask>.zip", and `upgrade` only logs.
+    private struct BrewFolderRunner: CommandRunning {
+        let folder: URL
+        func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+            let cask = arguments.last ?? ""
+            switch arguments.first {
+            case "info": return (try? String(contentsOf: folder.appendingPathComponent("brew-info-\(cask).json"), encoding: .utf8)).map { CommandOutput(status: 0, text: $0) }
+            case "--cache": return CommandOutput(status: 0, text: folder.appendingPathComponent("\(cask).zip").path)
+            default:
+                Log.apply.info("Dry run: would run brew \(arguments.joined(separator: " "), privacy: .public)")
+                return CommandOutput(status: 0, text: "")
+            }
+        }
+    }
+
     /// Answers every command with the same saved text, and runs nothing.
     private struct SavedOutputRunner: CommandRunning {
         let text: String

@@ -60,6 +60,11 @@ nonisolated protocol CommandRunning: Sendable {
     func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput?
 }
 
+/// Runs nothing and answers nothing, for dry runs where a tool must never run.
+nonisolated struct NoCommandRunner: CommandRunning {
+    func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? { nil }
+}
+
 nonisolated struct ProcessRunner: CommandRunning {
     /// Status checks answer at once; anything slower is stuck.
     var timeout: Duration = .seconds(5)

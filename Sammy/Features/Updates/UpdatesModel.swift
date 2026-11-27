@@ -51,6 +51,8 @@ final class UpdatesModel {
     private(set) var lastChecked: Date?
     /// Updates being installed, or that were, by app.
     private(set) var installs: [URL: InstallState] = [:]
+    /// Homebrew updates being installed, or that were, by cask.
+    private(set) var caskInstalls: [String: InstallState] = [:]
     /// Homebrew casks with a newer version, after a check; nil before one.
     private(set) var casks: [CaskUpdate]?
     /// Homebrew was asked and didn't answer with a list.
@@ -63,13 +65,15 @@ final class UpdatesModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let brew: any CommandRunning
     @ObservationIgnored private let installer: UpdateInstaller
+    @ObservationIgnored private let brewInstall: any CommandRunning
     @ObservationIgnored private var installTask: Task<Void, Never>?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     static let enabledKey = "updates.enabled"
 
-    init(fetcher: any FeedFetching = LiveFeedFetcher(), roots: [URL] = AppScanner.defaultRoots, defaults: UserDefaults = .standard, brewTool: Tool? = Homebrew.installed, brew: any CommandRunning = Homebrew.runner, installer: UpdateInstaller = UpdateInstaller()) {
+    init(fetcher: any FeedFetching = LiveFeedFetcher(), roots: [URL] = AppScanner.defaultRoots, defaults: UserDefaults = .standard, brewTool: Tool? = Homebrew.installed, brew: any CommandRunning = Homebrew.runner, installer: UpdateInstaller = UpdateInstaller(), brewInstall: any CommandRunning = Homebrew.installRunner) {
         self.installer = installer
+        self.brewInstall = brewInstall
         self.fetcher = fetcher
         self.brewTool = brewTool
         self.brew = brew
@@ -136,6 +140,22 @@ final class UpdatesModel {
     func waitUntilDone() async {
         await task?.value
         await installTask?.value
+    }
+
+    /// Has Homebrew download the update, checks it like a Sparkle one, then has Homebrew
+    /// install it.
+    func upgrade(_ cask: CaskUpdate) {
+        guard let brewTool, caskInstalls[cask.id] != .working else { return }
+        caskInstalls[cask.id] = .working
+        let applications = roots.first ?? URL(fileURLWithPath: "/Applications")
+        let (commands, unpack, facts) = (brewInstall, installer.commands, installer.facts)
+        installTask = Task {
+            switch await Homebrew.upgrade(cask, tool: brewTool, commands: commands, applications: applications, unpack: unpack, facts: facts) {
+            case .installed(let version): caskInstalls[cask.id] = .done(version)
+            case .blocked(let problems): caskInstalls[cask.id] = .blocked(problems)
+            case .failed(let message): caskInstalls[cask.id] = .failed(message)
+            }
+        }
     }
 
     /// Downloads, checks, and installs a Sparkle update. An open app is asked to quit first,

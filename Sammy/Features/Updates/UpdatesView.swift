@@ -107,12 +107,12 @@ struct UpdatesView: View {
                             .foregroundStyle(.secondary)
                     }
                     ForEach(model.casks ?? []) { cask in
-                        CaskRow(cask: cask)
+                        CaskRow(cask: cask, install: model.caskInstalls[cask.id]) { model.upgrade(cask) }
                     }
                 } header: {
                     Text("Apps Installed with Homebrew")
                 } footer: {
-                    Text("From Homebrew's own list as of its last update. Sammy doesn't update Homebrew or send it anything.")
+                    Text("From Homebrew's own list as of its last update. Update has Homebrew download the new version, checks it like the apps above, and only then has Homebrew install it.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -152,6 +152,8 @@ private struct UpdateRow<Detail: View, Trailing: View>: View {
 /// A Homebrew cask with a newer version.
 private struct CaskRow: View {
     let cask: CaskUpdate
+    let install: UpdatesModel.InstallState?
+    let upgrade: () -> Void
 
     var body: some View {
         HStack(spacing: Design.spacingS) {
@@ -163,13 +165,43 @@ private struct CaskRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(cask.token)
                     .lineLimit(1)
-                Text("\(cask.installed) → \(cask.current)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                switch install {
+                case .blocked(let problems)?:
+                    Text(problems.first?.message ?? "")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                case .failed(let message)?:
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                default:
+                    Text("\(cask.installed) → \(cask.current)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: Design.spacingS)
-            StateCapsule(text: "\(cask.current) Available", isNew: true)
+            switch install {
+            case .working?:
+                HStack(spacing: Design.spacingXS) {
+                    ProgressView().controlSize(.small)
+                    Text("Updating…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            case .done(let version)?:
+                StateCapsule(text: "Updated to \(version)")
+            case .blocked(let problems)?:
+                StateCapsule(text: "Refused", help: problems.map(\.message).joined(separator: "\n"))
+            case .failed(let message)?:
+                StateCapsule(text: "Couldn't Update", help: message)
+            case .needsQuit?, nil:
+                StateCapsule(text: "\(cask.current) Available", isNew: true)
+                Button("Update", action: upgrade)
+                    .controlSize(.small)
+                    .help("Homebrew downloads it, Sammy checks it's signed by the same developer and notarized, then Homebrew installs it.")
+            }
         }
     }
 }
@@ -210,7 +242,7 @@ private struct SparkleTrailing: View {
         case .done(let version)?:
             StateCapsule(text: "Updated to \(version)")
         case .blocked(let problems)?:
-            StateCapsule(text: "Not Installed", help: problems.map(\.message).joined(separator: "\n"))
+            StateCapsule(text: "Refused", help: problems.map(\.message).joined(separator: "\n"))
         case .failed(let message)?:
             StateCapsule(text: "Couldn't Update", help: message)
         case nil:
