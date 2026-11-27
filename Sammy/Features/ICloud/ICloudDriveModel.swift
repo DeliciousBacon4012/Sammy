@@ -31,6 +31,9 @@ final class ICloudDriveModel {
     /// Downloads removed or asked for since the read, so rows change before the next one.
     private(set) var changed: [URL: ICloudStatus] = [:]
     var errorMessage: String?
+    /// Groups of files with the same contents, once they've been looked for.
+    private(set) var duplicates: [[ICloudFile]]?
+    private(set) var isFindingDuplicates = false
 
     @ObservationIgnored private let root: URL
     @ObservationIgnored private let readStatus: ICloudDriveReader.StatusReader
@@ -52,6 +55,7 @@ final class ICloudDriveModel {
             let read = await ICloudDriveReader.read(root: root, status: readStatus)
             appNames = Dictionary(uniqueKeysWithValues: read.containers.map { ($0.id, Self.name(of: $0)) })
             changed = [:]
+            duplicates = nil
             drive = read
             isReading = false
         }
@@ -59,6 +63,17 @@ final class ICloudDriveModel {
 
     func waitUntilRead() async {
         await task?.value
+    }
+
+    /// Compares the files on this Mac; ones only in iCloud would have to download first.
+    func findDuplicates() {
+        guard let files = drive?.files, !isFindingDuplicates else { return }
+        isFindingDuplicates = true
+        let onMac = files.filter { status(of: $0) == .downloaded }
+        task = Task {
+            duplicates = await ICloudDriveReader.duplicates(in: onMac)
+            isFindingDuplicates = false
+        }
     }
 
     func status(of file: ICloudFile) -> ICloudStatus {
@@ -113,6 +128,7 @@ final class ICloudDriveModel {
             _ = try trash.trash(file.url)
             changed[file.url] = nil
             drive?.files.removeAll { $0.id == file.id }
+            duplicates = duplicates?.map { $0.filter { $0.id != file.id } }.filter { $0.count > 1 }
             if let index = drive?.containers.firstIndex(where: { $0.id == file.container }) {
                 drive?.containers[index].size -= file.size
                 drive?.containers[index].onMac -= file.onMac

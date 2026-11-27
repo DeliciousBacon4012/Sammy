@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "dumpICloud <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -319,12 +319,17 @@ enum DebugCommands {
             case "icloudDownload": icloud.download(file)
             default: icloud.moveToTrash(file)
             }
+        case ("icloudDuplicates", 1):
+            await icloud.waitUntilRead()
+            icloud.findDuplicates()
+            await icloud.waitUntilRead()
         case ("dumpICloud", 2):
             await icloud.waitUntilRead()
             let drive = icloud.drive
             let lines = ["size: \(drive?.size ?? -1) onMac: \(drive?.onMac ?? -1) unreadable: \(drive?.unreadable ?? -1)"]
                 + (drive?.containers.map { "\(icloud.name(of: $0)) | \($0.size) | \($0.onMac) | \($0.fileCount)" } ?? [])
                 + (drive?.biggest(10).map { "file \($0.name) | \($0.size) | \(icloud.status(of: $0))" } ?? [])
+                + (icloud.duplicates?.map { "duplicates \($0.map(\.name).joined(separator: ", "))" } ?? [])
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("systemData", 2):
             diskMap.showsSystemData = parts[1] == "on"

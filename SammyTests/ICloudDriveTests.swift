@@ -90,4 +90,23 @@ final class ICloudDriveTests: XCTestCase {
         XCTAssertEqual(model.drive?.containers.first?.size, container.size - big.size)
         XCTAssertEqual(model.drive?.containers.first?.fileCount, 1)
     }
+
+    func testFindsExactDuplicates() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dupes-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        func file(_ name: String, _ text: String) throws -> ICloudFile {
+            let url = folder.appendingPathComponent(name)
+            try Data(text.utf8).write(to: url)
+            return ICloudFile(url: url, size: Int64(text.utf8.count), onMac: 4096, modified: nil, status: .downloaded, container: "c")
+        }
+        let files = [
+            try file("a.txt", "same words"), try file("a copy.txt", "same words"),
+            try file("b.txt", "other text"), // Same size, different contents.
+            try file("big1.bin", String(repeating: "x", count: 100)), try file("big2.bin", String(repeating: "x", count: 100)), try file("big3.bin", String(repeating: "x", count: 100)),
+            try file("empty1", ""), try file("empty2", ""),
+        ]
+        let groups = await ICloudDriveReader.duplicates(in: files)
+        XCTAssertEqual(groups.map { $0.map(\.name) }, [["big1.bin", "big2.bin", "big3.bin"], ["a copy.txt", "a.txt"]])
+    }
 }

@@ -10,12 +10,13 @@ struct ICloudDriveView: View {
     @Namespace private var glass
 
     enum FileList: String, CaseIterable {
-        case biggest, oldest
+        case biggest, oldest, duplicates
 
         var title: LocalizedStringKey {
             switch self {
             case .biggest: "Biggest"
             case .oldest: "Oldest"
+            case .duplicates: "Duplicates"
             }
         }
     }
@@ -38,6 +39,9 @@ struct ICloudDriveView: View {
                 }
             }
             .task { if model.drive == nil { model.read() } }
+            .onChange(of: list) { _, list in
+                if list == .duplicates, model.duplicates == nil { model.findDuplicates() }
+            }
             .confirmationDialog(
                 trashing.map { String(localized: "Move \($0.name) to the Trash?") } ?? "",
                 isPresented: Binding(get: { trashing != nil }, set: { if !$0 { trashing = nil } }),
@@ -68,10 +72,14 @@ struct ICloudDriveView: View {
                     Text("Apps keep their own folders in iCloud, often hidden from Finder.")
                         .foregroundStyle(.secondary)
                 }
-                Section(list == .biggest ? "Biggest Files" : "Oldest Files") {
-                    ForEach(list == .biggest ? drive.biggest() : drive.oldest()) { file in
-                        ICloudFileRow(file: file, status: model.status(of: file), place: place(of: file, in: drive))
-                            .contextMenu { menu(for: file) }
+                if list == .duplicates {
+                    duplicates(in: drive)
+                } else {
+                    Section(list == .biggest ? "Biggest Files" : "Oldest Files") {
+                        ForEach(list == .biggest ? drive.biggest() : drive.oldest()) { file in
+                            ICloudFileRow(file: file, status: model.status(of: file), place: place(of: file, in: drive))
+                                .contextMenu { menu(for: file) }
+                        }
                     }
                 }
             }
@@ -87,6 +95,42 @@ struct ICloudDriveView: View {
                     : "iCloud Drive is off, or nothing has been saved to it from this Mac.")
             } actions: {
                 Button("Read Again") { model.read() }
+            }
+        }
+    }
+
+    /// Each set of identical files, with what removing the extra copies would win back.
+    @ViewBuilder
+    private func duplicates(in drive: ICloudDrive) -> some View {
+        if let groups = model.duplicates {
+            if groups.isEmpty {
+                Section("Duplicates") {
+                    Text("No two files on this Mac are the same.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ForEach(groups, id: \.first!.id) { group in
+                Section {
+                    ForEach(group) { file in
+                        ICloudFileRow(file: file, status: model.status(of: file), place: place(of: file, in: drive))
+                            .contextMenu { menu(for: file) }
+                    }
+                } header: {
+                    Text(String(localized: "\(group.count) copies of \(group[0].name) · \((group[0].size * Int64(group.count - 1)).formatted(.byteCount(style: .file))) extra"))
+                }
+            }
+            Section {
+            } footer: {
+                Text("Only files on this Mac are compared, since reading the others would download them. Files match when their contents are exactly the same.")
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            Section("Duplicates") {
+                HStack(spacing: Design.spacingS) {
+                    ProgressView().controlSize(.small)
+                    Text("Comparing files…")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

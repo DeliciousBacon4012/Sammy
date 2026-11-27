@@ -106,6 +106,20 @@ nonisolated enum ICloudDriveReader {
         return drive
     }
 
+    /// Files with exactly the same contents, biggest groups first: same size, then the same
+    /// SHA-256. Only files on this Mac are given, since reading the others would download them.
+    @concurrent static func duplicates(in files: [ICloudFile]) async -> [[ICloudFile]] {
+        let bySize = Dictionary(grouping: files.filter { $0.size > 0 }, by: \.size).values.filter { $0.count > 1 }
+        var groups: [[ICloudFile]] = []
+        for candidates in bySize {
+            if Task.isCancelled { break }
+            let byHash = Dictionary(grouping: candidates) { FileHasher.hash($0.url, .sha256) ?? $0.url.path }
+            groups += byHash.values.filter { $0.count > 1 }.map { $0.sorted { $0.url.path < $1.url.path } }
+        }
+        // The most space to win back first: each copy past the first.
+        return groups.sorted { $0[0].size * Int64($0.count - 1) > $1[0].size * Int64($1.count - 1) }
+    }
+
     /// "iCloud~com~apple~Pages" and "57T9237FN3~net~whatsapp~WhatsApp" name the app that
     /// keeps them; "com~apple~CloudDocs" is iCloud Drive itself.
     static func bundleID(forFolder name: String) -> String? {
