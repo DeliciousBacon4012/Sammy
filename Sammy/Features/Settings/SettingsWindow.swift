@@ -26,6 +26,7 @@ struct SettingsWindow: View {
     let verify: VerifyModel
     let explain: ExplainModel
     let diskMap: DiskMapModel
+    let icloud: ICloudDriveModel
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
@@ -41,6 +42,7 @@ struct SettingsWindow: View {
             case .plugins: PluginsView(model: plugins)
             case .packages: PackagesView(model: packages)
             case .diskMap: DiskMapView(model: diskMap)
+            case .icloud: ICloudDriveView(model: icloud)
             case .network: NetworkIdentityView(model: network)
             case .wifiNetworks: WiFiNetworksView(model: wifi)
             case .media: MediaAlertsView(model: media)
@@ -208,6 +210,8 @@ private struct Sidebar: View {
                     .tag(SettingsModel.SidebarItem.plugins)
                 Label("Disk Map", systemImage: "chart.pie")
                     .tag(SettingsModel.SidebarItem.diskMap)
+                Label("iCloud Drive", systemImage: "icloud")
+                    .tag(SettingsModel.SidebarItem.icloud)
                 Label("Installer Packages", systemImage: "archivebox")
                     .badge(packages.hasFound ? packages.packages.count : 0)
                     .tag(SettingsModel.SidebarItem.packages)

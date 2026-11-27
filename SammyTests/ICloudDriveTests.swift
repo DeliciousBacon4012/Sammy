@@ -45,4 +45,49 @@ final class ICloudDriveTests: XCTestCase {
         XCTAssertEqual(missing.unreadable, 1)
         XCTAssertTrue(missing.containers.isEmpty)
     }
+
+    private final class RecordingFiles: ICloudFileActing, @unchecked Sendable {
+        var removed: [String] = []
+        var downloaded: [String] = []
+        func removeDownload(_ url: URL) throws { removed.append(url.lastPathComponent) }
+        func download(_ url: URL) throws { downloaded.append(url.lastPathComponent) }
+    }
+
+    @MainActor
+    func testModelRemovesDownloadsAndTrashes() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mobile-\(UUID().uuidString)")
+        let drive = root.appendingPathComponent("com~apple~CloudDocs")
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        try Data(count: 400_000).write(to: drive.appendingPathComponent("big.mov"))
+        try Data(count: 100_000).write(to: drive.appendingPathComponent("cloud only.zip"))
+        let trashFolder = FileManager.default.temporaryDirectory.appendingPathComponent("icloud-trash-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: trashFolder) }
+        let files = RecordingFiles()
+
+        let model = ICloudDriveModel(root: root, status: { url, _ in url.lastPathComponent.contains("only") ? .cloudOnly : .downloaded }, files: files, trash: FolderTrash(folder: trashFolder))
+        model.read()
+        await model.waitUntilRead()
+        let container = try XCTUnwrap(model.drive?.containers.first)
+        XCTAssertEqual(model.name(of: container), "iCloud Drive")
+        let big = try XCTUnwrap(model.drive?.files.first { $0.name == "big.mov" })
+        let cloud = try XCTUnwrap(model.drive?.files.first { $0.name == "cloud only.zip" })
+        XCTAssertEqual(model.status(of: cloud), .cloudOnly)
+
+        model.removeDownload(big)
+        XCTAssertEqual(model.status(of: big), .cloudOnly)
+        model.download(cloud)
+        XCTAssertEqual(model.status(of: cloud), .downloaded)
+        XCTAssertEqual(model.onMac, container.onMac - big.onMac + cloud.size - cloud.onMac)
+        XCTAssertEqual(model.onMac(container), model.onMac)
+        XCTAssertEqual(files.removed, ["big.mov"])
+        XCTAssertEqual(files.downloaded, ["cloud only.zip"])
+
+        model.moveToTrash(big)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: big.url.path))
+        XCTAssertEqual(model.drive?.files.map(\.name), ["cloud only.zip"])
+        XCTAssertEqual(model.drive?.containers.first?.size, container.size - big.size)
+        XCTAssertEqual(model.drive?.containers.first?.fileCount, 1)
+    }
 }

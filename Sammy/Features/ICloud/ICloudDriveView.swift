@@ -1,0 +1,219 @@
+import AppKit
+import SwiftUI
+
+/// Clean Up › iCloud Drive: what iCloud Drive and each app's folder hold, how much of it is on
+/// this Mac, and the biggest and oldest files, to remove downloads or move them to the Trash.
+struct ICloudDriveView: View {
+    @Bindable var model: ICloudDriveModel
+    @State private var list = FileList.biggest
+    @State private var trashing: ICloudFile?
+    @Namespace private var glass
+
+    enum FileList: String, CaseIterable {
+        case biggest, oldest
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .biggest: "Biggest"
+            case .oldest: "Oldest"
+            }
+        }
+    }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                if model.drive != nil || model.isReading { bar }
+            }
+            .animation(.response, value: model.isReading)
+            .navigationSubtitle(model.drive.map { String(localized: "\($0.size.formatted(.byteCount(style: .file))) in iCloud") } ?? "")
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Picker("Files", selection: $list) {
+                        ForEach(FileList.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(model.drive == nil)
+                }
+            }
+            .task { if model.drive == nil { model.read() } }
+            .confirmationDialog(
+                trashing.map { String(localized: "Move \($0.name) to the Trash?") } ?? "",
+                isPresented: Binding(get: { trashing != nil }, set: { if !$0 { trashing = nil } }),
+                presenting: trashing
+            ) { file in
+                Button("Move to Trash") { model.moveToTrash(file) }
+            } message: { _ in
+                Text("It's removed from iCloud on all your devices. iCloud keeps it in Recently Deleted for 30 days, where you can get it back.")
+            }
+            .alert("Couldn't Change the File", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+                Button("OK") { model.errorMessage = nil }
+            } message: {
+                Text(model.errorMessage ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let drive = model.drive, !drive.containers.isEmpty {
+            List {
+                Section {
+                    ForEach(drive.containers) { container in
+                        ContainerRow(container: container, name: model.name(of: container), onMac: model.onMac(container))
+                    }
+                } header: {
+                    Text("Folders")
+                } footer: {
+                    Text("Apps keep their own folders in iCloud, often hidden from Finder.")
+                        .foregroundStyle(.secondary)
+                }
+                Section(list == .biggest ? "Biggest Files" : "Oldest Files") {
+                    ForEach(list == .biggest ? drive.biggest() : drive.oldest()) { file in
+                        ICloudFileRow(file: file, status: model.status(of: file), place: place(of: file, in: drive))
+                            .contextMenu { menu(for: file) }
+                    }
+                }
+            }
+            .listStyle(.inset)
+        } else if model.isReading {
+            ProgressView("Reading iCloud Drive…")
+        } else {
+            ContentUnavailableView {
+                Label("Nothing in iCloud Drive", systemImage: "icloud")
+            } description: {
+                Text(model.drive?.unreadable ?? 0 > 0
+                    ? "Sammy couldn't read iCloud Drive's folder on this Mac."
+                    : "iCloud Drive is off, or nothing has been saved to it from this Mac.")
+            } actions: {
+                Button("Read Again") { model.read() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func menu(for file: ICloudFile) -> some View {
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
+        Divider()
+        if model.status(of: file) == .downloaded {
+            Button("Remove Download") { model.removeDownload(file) }
+        } else {
+            Button("Download") { model.download(file) }
+        }
+        Divider()
+        Button("Move to Trash…") { trashing = file }
+    }
+
+    /// The app's folder or iCloud Drive, then the folders inside it.
+    private func place(of file: ICloudFile, in drive: ICloudDrive) -> String {
+        guard let container = drive.containers.first(where: { $0.id == file.container }) else { return "" }
+        let inside = file.url.deletingLastPathComponent().path.replacingOccurrences(of: container.url.path, with: "")
+        return model.name(of: container) + inside.replacingOccurrences(of: "/", with: " › ")
+    }
+
+    private var bar: some View {
+        GlassEffectContainer(spacing: Design.spacingS) {
+            HStack(spacing: Design.spacingS) {
+                GlassSummary(text: summary, isBusy: model.isReading)
+                    .glassEffectID("summary", in: glass)
+                Spacer(minLength: Design.spacingS)
+                Button("Read Again") { model.read() }
+                    .buttonStyle(.glass)
+                    .disabled(model.isReading)
+                    .glassEffectID("action", in: glass)
+            }
+        }
+        .padding(.horizontal, Design.spacingL)
+        .padding(.vertical, Design.spacingM)
+    }
+
+    private var summary: String {
+        guard let drive = model.drive, !model.isReading else { return String(localized: "Reading iCloud Drive…") }
+        return String(localized: "\(drive.size.formatted(.byteCount(style: .file))) in iCloud · \(model.onMac.formatted(.byteCount(style: .file))) on this Mac")
+    }
+}
+
+/// iCloud Drive or one app's folder: its icon, name, files, and sizes.
+private struct ContainerRow: View {
+    let container: ICloudContainer
+    let name: String
+    let onMac: Int64
+
+    var body: some View {
+        HStack(spacing: Design.spacingS) {
+            icon
+                .resizable()
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .lineLimit(1)
+                Text(container.fileCount == 1 ? String(localized: "1 file") : String(localized: "\(container.fileCount.formatted()) files"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: Design.spacingS)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(container.size.formatted(.byteCount(style: .file)))
+                    .monospacedDigit()
+                Text(String(localized: "\(onMac.formatted(.byteCount(style: .file))) on this Mac"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([container.url]) }
+        }
+    }
+
+    private var icon: Image {
+        if let bundleID = container.bundleID, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
+        }
+        return Image(nsImage: NSWorkspace.shared.icon(forFile: container.url.path))
+    }
+}
+
+/// One file: name, where it is, size, date, and whether it's on this Mac.
+private struct ICloudFileRow: View {
+    let file: ICloudFile
+    let status: ICloudStatus
+    let place: String
+
+    var body: some View {
+        HStack(spacing: Design.spacingS) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: file.url.path))
+                .resizable()
+                .frame(width: 20, height: 20)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(file.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(place)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: Design.spacingS)
+            Text(status == .downloaded ? "On This Mac" : "Only in iCloud")
+                .font(.caption)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(.quaternary, in: .capsule)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(file.size.formatted(.byteCount(style: .file)))
+                    .monospacedDigit()
+                if let modified = file.modified {
+                    Text(modified, format: .dateTime.year().month().day())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minWidth: 80, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
