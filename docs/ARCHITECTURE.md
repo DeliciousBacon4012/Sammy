@@ -89,6 +89,8 @@ Duplicates (`Features/Duplicates`) walks with Large & Old Files' plan minus ever
 
 Disk Map's `DiskScanner` keeps its own tree-building walk (a map needs every folder, which `VolumeWalker` doesn't report), now reading the top two levels in parallel, skipping folders by path, and adding to a shared `WalkProgress`. `DiskMapModel.mapWholeDisk` maps `VolumeWalker.startupData` and names it after the startup disk.
 
+Smart Care (`Features/SmartCare`) owns no scan of its own: `SmartCareModel` holds the System Junk, Suspicious Items, Orphaned Files, Large & Old Files, Duplicates, and Maintenance models, starts their finds together, and reads each card's result from them, so a page and its card always agree. `CleanUpTools` builds it; `SammyApp` opens on it.
+
 Maintenance (`Features/Maintenance`) runs `MaintenanceTask`s (Models/Maintenance): the four that need the administrator password go through `AdminCommand.maintenance` as one `AdminRunning` call, so one password covers them; Rebuild Launch Services and Verify Startup Disk run as the user through `CommandRunning`. `MaintenanceModel` keeps each task's outcome and its last-run date in the defaults; dry runs use `DryRunAdminRunner` and don't run the others.
 
 `VolumeWalker` (Services) is the fast walk the whole-disk tools share: several folders listed at once from a shared queue, each walk on one volume, symlinks never followed, only sizes and dates read, files reported in batches with a `WalkProgress` tally and a `StopFlag`. Walking `/System/Volumes/Data` counts the startup disk once; `shownURL` turns its paths back into the firmlinked ones people know.

@@ -7,11 +7,13 @@ final class CleanUpTools {
     let large: LargeFilesModel
     let duplicates: DuplicatesModel
     let maintenance: MaintenanceModel
+    let smartCare: SmartCareModel
 
-    init(apps: AppsModel, isDryRun: Bool) {
+    init(apps: AppsModel, orphans: OrphansModel, suspicious: SuspiciousModel, isDryRun: Bool) {
         junk = SystemJunkModel(apps: apps)
         large = LargeFilesModel(apps: apps)
         duplicates = DuplicatesModel(apps: apps)
         maintenance = MaintenanceModel(admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)
+        smartCare = SmartCareModel(junk: junk, suspicious: suspicious, orphans: orphans, large: large, duplicates: duplicates, maintenance: maintenance)
     }
 }

@@ -16,6 +16,7 @@ The Mac settings worth changing, in one list, plus tools to clean up, protect yo
 
 ## Tools
 
+- **Smart Care:** one scan for junk, leftovers, big files, copies, upkeep, and anything suspicious, with a card for each to review or run.
 - **Clean Up:** System Junk (caches, logs, used installers, and broken preferences), Large & Old Files and Duplicates (home folder or whole disk), Maintenance (flush DNS, reindex Spotlight, thin snapshots, rebuild Launch Services, free memory, verify the disk), remove apps with their leftovers (and put them back), App Updates for Sparkle, Homebrew, and App Store apps (checked only when you turn it on), Orphaned Files, Developer Files, Plug-ins, Installer Packages, Disk Map, iCloud Drive, Device Backups, and Photos (big videos, screenshots, duplicates, and similar photos).
 - **Privacy:** Network Identity (MAC address and computer name), Wi-Fi Networks, Camera & Microphone alerts, Listening Apps, Lock Down, Wipe Traces, Startup Items, App Permissions, and iCloud Syncing.
 - **Security:** Suspicious Items and Malware Scan (with YARA rules), with VirusTotal checks only when you ask.

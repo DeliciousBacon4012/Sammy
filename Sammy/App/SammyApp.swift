@@ -11,7 +11,7 @@ struct SammyApp: App {
     /// `-SammyRealFileTools 1` lets a dry run use Apple's real translator and speech models on
     /// sample files. They only write copies beside the files given; no setting changes.
     private static let usesRealFileTools = UserDefaults.standard.bool(forKey: "SammyRealFileTools")
-    @State private var model = SettingsModel(services: .live(dryRun: isDryRun))
+    @State private var model: SettingsModel
     @State private var apps: AppsModel
     @State private var orphans: OrphansModel
     @State private var developer: DeveloperFilesModel
@@ -46,7 +46,7 @@ struct SammyApp: App {
     @State private var compress = CompressModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var scrub = ScrubModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var blur = ScrubModel(mode: .blur, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
-    @State private var suspicious = SuspiciousModel(finder: suspiciousFinder)
+    @State private var suspicious: SuspiciousModel
     @State private var malware = malwareScan
     @State private var verify = VerifyModel()
     @State private var diskMap = DiskMapModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
@@ -243,15 +243,22 @@ struct SammyApp: App {
             roots.append(URL(fileURLWithPath: extra))
         }
         #endif
+        // Sammy opens on Smart Care.
+        let model = SettingsModel(services: .live(dryRun: Self.isDryRun))
+        model.selection = .smartCare
+        _model = State(initialValue: model)
         let apps = AppsModel(services: .live(dryRun: Self.isDryRun), roots: roots)
         _apps = State(initialValue: apps)
-        _orphans = State(initialValue: OrphansModel(
+        let orphans = OrphansModel(
             apps: apps,
             watcher: AppWatcher(),
             notifier: Self.isDryRun ? DryRunNotifier() : LiveNotifier()
-        ))
+        )
+        _orphans = State(initialValue: orphans)
+        let suspicious = SuspiciousModel(finder: Self.suspiciousFinder)
+        _suspicious = State(initialValue: suspicious)
         _developer = State(initialValue: DeveloperFilesModel(apps: apps))
-        _tools = State(initialValue: CleanUpTools(apps: apps, isDryRun: Self.isDryRun))
+        _tools = State(initialValue: CleanUpTools(apps: apps, orphans: orphans, suspicious: suspicious, isDryRun: Self.isDryRun))
         _plugins = State(initialValue: PluginsModel(apps: apps))
         _packages = State(initialValue: PackagesModel(apps: apps))
         #if DEBUG

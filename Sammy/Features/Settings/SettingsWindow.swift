@@ -79,6 +79,7 @@ struct SettingsWindow: View {
             case .largeFiles: LargeFilesView(model: tools.large)
             case .duplicates: DuplicatesView(model: tools.duplicates)
             case .maintenance: MaintenanceView(model: tools.maintenance)
+            case .smartCare: SmartCareView(model: tools.smartCare) { model.selection = $0 }
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -226,6 +227,9 @@ private struct Sidebar: View {
 
     var body: some View {
         List(selection: $model.selection) {
+            Label("Smart Care", systemImage: "sparkle.magnifyingglass")
+                .rowStatus(count: 0, isBusy: work.isBusy(.smartCare))
+                .tag(SettingsModel.SidebarItem.smartCare)
             Section("Settings", isExpanded: $settingsOpen) {
                 Label("All Settings", systemImage: "switch.2")
                     .badge(model.totalCount)

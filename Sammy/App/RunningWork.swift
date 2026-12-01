@@ -110,6 +110,7 @@ struct RunningWork {
             (.largeFiles, tools.large.isFinding),
             (.duplicates, tools.duplicates.isFinding),
             (.maintenance, tools.maintenance.isRunning),
+            (.smartCare, tools.smartCare.isScanning),
         ]
     }
 }
@@ -154,6 +155,7 @@ extension SettingsModel.SidebarItem {
         case .largeFiles: String(localized: "Large & Old Files")
         case .duplicates: String(localized: "Duplicates")
         case .maintenance: String(localized: "Maintenance")
+        case .smartCare: String(localized: "Smart Care")
         }
     }
 }
