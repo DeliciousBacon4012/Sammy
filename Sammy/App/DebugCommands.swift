@@ -12,7 +12,7 @@ import SwiftUI
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
 /// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>", "show backups", "show icloudServices", "show photos", "photosAllow", "photosTab <videos|screenshots|duplicates|similar>", "photosSelect <file name>", "photosSelectAll", "photosDeselect", "photosConfirmDelete" (shows the confirmation), "photosDelete" (the selection, without asking), "dumpPhotos <path>", "show updates", "updatesEnabled <on|off>", "updatesCheck", "updatesInstall <app name>", "updatesUpgrade <cask>", "dumpUpdates <path>", "show transcribe", "transcribeAdd <path>", "transcribeFormat <srt|txt>", "transcribeLanguage <bcp47>", "transcribeInstall", "dumpTranscribe <path>", "show translate", "translateAdd <path>", "translateTo <language>", "dumpTranslate <path>", "show searchable", "searchableAdd <path>", "dumpSearchable <path>", "show cutOut", "cutOutAdd <path>", "dumpCutOut <path>", "trashBackup <device name>", "dumpBackups <path>",
-/// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen),
+/// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen), "windowWidth <points>",
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
 /// "menuBarIcon <on|off>" (as the Settings switch does), or "closeMain".
@@ -76,7 +76,8 @@ enum DebugCommands {
                 + model.restartQueue.map { "queued: \($0.settingID) -> \($0.value.map { String(describing: $0) } ?? "action")" }
             let error = model.errorMessage.map { ["error: \($0)"] } ?? []
             let access = ["needingFullDiskAccess: \(model.needingFullDiskAccess.count) noteHidden: \(model.hidesFullDiskAccessNote)"]
-            try? (readings + history + reopen + pending + error + access).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+            let status = ["status: " + StatusItem.allCases.map { "\($0.rawValue)=\(model.status(of: $0).map { String($0) } ?? "unknown")" }.joined(separator: " ")]
+            try? (readings + history + reopen + pending + error + access + status).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("show", 2):
             if parts[1] == "apps" {
                 model.selection = .apps
@@ -560,6 +561,13 @@ enum DebugCommands {
             if packages.hasFound { packages.find() }
         case ("settingsTab", 2):
             UserDefaults.standard.set(parts[1], forKey: AppPreference.settingsTab)
+        case ("windowWidth", 2):
+            // Narrows the main window, to check layouts that shorten to fit.
+            if let main = NSApp.windows.first(where: { $0.title == "Sammy" && $0.isVisible }), let width = Double(parts[1]) {
+                var frame = main.frame
+                frame.size.width = width
+                main.setFrame(frame, display: true)
+            }
         case ("settingsBesideMain", 1):
             let main = NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }
             let settings = NSApp.windows.first { $0 !== main && $0.isVisible && $0.frame.width > 300 }

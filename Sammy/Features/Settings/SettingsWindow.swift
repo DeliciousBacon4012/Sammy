@@ -138,6 +138,9 @@ private struct SettingsDetail: View {
                     RestartBar(model: model)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                if model.hasRead {
+                    StatusBar(model: model)
+                }
             }
         }
         .animation(.panel, value: model.appsToReopen)
@@ -399,30 +402,46 @@ private struct SettingsList: View {
         if categories.isEmpty {
             emptyState
         } else {
-            List {
-                ForEach(categories, id: \.category) { entry in
-                    Section {
-                        ForEach(entry.settings) { setting in
-                            SettingRow(
-                                setting: setting,
-                                reading: model.reading(of: setting),
-                                isChanged: model.isChanged(setting),
-                                blocker: model.blocker(for: setting),
-                                pending: model.pending(for: setting),
-                                queued: model.queued(for: setting),
-                                notKept: model.notKept.contains(setting.id)
-                            ) { value in
-                                Task { await model.change(setting, to: value, undoManager: undoManager) }
-                            }
-                        }
-                    } header: {
-                        Label(entry.category.title, systemImage: entry.category.symbol)
+            ScrollViewReader { proxy in
+                list(categories)
+                    // Show in List from the status bar.
+                    .task(id: model.revealedSettingID) {
+                        guard let id = model.revealedSettingID else { return }
+                        // Let the list show the setting's category first.
+                        await Task.yield()
+                        withAnimation(.panel) { proxy.scrollTo(id, anchor: .center) }
+                        model.revealedSettingID = nil
                     }
+            }
+        }
+    }
+
+    private func list(_ categories: [(category: Category, settings: [Setting])]) -> some View {
+        List {
+            ForEach(categories, id: \.category) { entry in
+                Section {
+                    ForEach(entry.settings) { setting in
+                        SettingRow(
+                            setting: setting,
+                            reading: model.reading(of: setting),
+                            isChanged: model.isChanged(setting),
+                            blocker: model.blocker(for: setting),
+                            pending: model.pending(for: setting),
+                            queued: model.queued(for: setting),
+                            notKept: model.notKept.contains(setting.id)
+                        ) { value in
+                            Task { await model.change(setting, to: value, undoManager: undoManager) }
+                        }
+                    }
+                } header: {
+                    Label(entry.category.title, systemImage: entry.category.symbol)
                 }
             }
-            .listStyle(.inset)
-            .environment(\.rowDisplay, RowDisplay(showsRecommendations: showsRecommendations, showsNotes: showsNotes, showsTags: showsTags))
         }
+        .listStyle(.inset)
+        // The status bar and the bars above it hold text, so rows don't show through them.
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
+        .environment(\.rowDisplay, RowDisplay(showsRecommendations: showsRecommendations, showsNotes: showsNotes, showsTags: showsTags))
     }
 
     @ViewBuilder

@@ -582,4 +582,47 @@ final class SettingsModelTests: XCTestCase {
         await model.refresh()
         XCTAssertTrue(model.needingFullDiskAccess.isEmpty)
     }
+
+    // MARK: Status bar
+
+    /// FileVault and SIP come from their tools, Gatekeeper and the firewall from the list's own
+    /// readings, and nothing shows before the first read.
+    func testStatusBarReadsEachProtection() async {
+        commands.set(.fdesetup, ["status"], "FileVault is Off.")
+        commands.set(.csrutil, ["status"], "System Integrity Protection status: enabled.")
+        commands.set(.spctl, ["--status"], "assessments enabled")
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        let files = FakeFiles()
+        var reader = SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: true)
+        reader.isAdministrator = { false }
+        let services = SammyServices(
+            reader: reader,
+            applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
+            history: HistoryFile(url: nil),
+            relauncher: FakeRelauncher(),
+            admin: admin,
+            restarter: restarter,
+            isDryRun: false
+        )
+        let model = SettingsModel(services: services, defaults: defaults)
+        XCTAssertTrue(StatusItem.allCases.allSatisfy { model.status(of: $0) == nil })
+
+        await model.refresh()
+        XCTAssertEqual(StatusItem.allCases.map { model.status(of: $0) }, [false, true, true, false, true, false])
+    }
+
+    /// Show in List opens the setting's category with nothing hiding it.
+    func testShowInListClearsWhatHidesTheSetting() {
+        model.selection = .apps
+        model.searchText = "dock"
+        model.show = .notSuggested
+        model.selectedTags = [.developer]
+        model.reveal("security.firewall")
+        XCTAssertEqual(model.selection, .category(.security))
+        XCTAssertEqual(model.searchText, "")
+        XCTAssertEqual(model.show, .everything)
+        XCTAssertTrue(model.selectedTags.isEmpty)
+        XCTAssertEqual(model.revealedSettingID, "security.firewall")
+        XCTAssertTrue(model.shownCategories.contains { $0.settings.contains { $0.id == "security.firewall" } })
+    }
 }

@@ -66,9 +66,23 @@ nonisolated struct SettingsReader: Sendable {
     var files: any FileChecking
     /// Safari keeps its settings where only apps with Full Disk Access can read them.
     var hasFullDiskAccess: Bool
+    var isAdministrator: @Sendable () -> Bool? = SystemStatus.currentUserIsAdministrator
 
     static func live() -> SettingsReader {
         SammyServices.live(dryRun: true).reader
+    }
+
+    /// FileVault, System Integrity Protection, and the account type, for the status bar.
+    @concurrent
+    func readSystemStatus() async -> SystemStatus {
+        async let fileVault = commands.run(.fdesetup, ["status"])
+        async let integrity = commands.run(.csrutil, ["status"])
+        let isAdministrator = isAdministrator()
+        return SystemStatus(
+            fileVault: await fileVault.flatMap(SystemStatus.fileVaultIsOn),
+            integrityProtection: await integrity.flatMap(SystemStatus.integrityProtectionIsOn),
+            isAdministrator: isAdministrator
+        )
     }
 
     /// Every setting in the catalog, read at the same time, off the main thread.

@@ -76,7 +76,7 @@
 
 **Then**
 - [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
-- [ ] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
+- [~] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
 - [~] Save my setup as a profile and load it on a fresh Mac (with Profiles below)
 - [ ] Release Sammy 1.1
 

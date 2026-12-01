@@ -158,9 +158,41 @@ final class SettingsModel {
             history = await services.history.load()
         }
         if let check = services.checkFullDiskAccess { services.reader.hasFullDiskAccess = check() }
-        readings = await services.reader.readAll(catalog)
+        let reader = services.reader
+        async let status = reader.readSystemStatus()
+        readings = await reader.readAll(catalog)
+        systemStatus = await status
         isReading = false
     }
+
+    // MARK: Status bar
+
+    /// FileVault, System Integrity Protection, and the account type, from the last read.
+    private(set) var systemStatus = SystemStatus()
+
+    /// Whether a protection is on, or for the account whether it's an administrator. Nil until read.
+    func status(of item: StatusItem) -> Bool? {
+        switch item {
+        case .fileVault: systemStatus.fileVault
+        case .integrityProtection: systemStatus.integrityProtection
+        case .gatekeeper, .firewall:
+            if case .value(.bool(let isOn), _) = item.settingID.flatMap({ readings[$0] }) { isOn } else { nil }
+        case .fullDiskAccess: hasRead ? services.reader.hasFullDiskAccess : nil
+        case .account: systemStatus.isAdministrator
+        }
+    }
+
+    /// Shows a setting in the list: its category, with the search and filters cleared, scrolled to it.
+    func reveal(_ settingID: String) {
+        guard let setting = Catalog.setting(settingID) else { return }
+        selection = .category(setting.category)
+        searchText = ""
+        showEverything()
+        revealedSettingID = settingID
+    }
+
+    /// The setting Show in List asked for; the list scrolls to it and clears this.
+    var revealedSettingID: String?
 
     /// Settings Sammy can't read or change until it has Full Disk Access.
     var needingFullDiskAccess: [Setting] {
