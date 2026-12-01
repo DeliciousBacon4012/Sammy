@@ -384,6 +384,7 @@ private struct LeftoversSection: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .keyboardShortcut(.delete, modifiers: .command)
             .disabled(model.chosen.isEmpty || model.isRemoving || model.isFindingLeftovers)
             .confirmationDialog(title, isPresented: $confirms) {
                 Button("Move to Trash", role: .destructive) {

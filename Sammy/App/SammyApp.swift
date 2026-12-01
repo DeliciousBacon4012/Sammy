@@ -312,6 +312,7 @@ struct SammyApp: App {
         .defaultSize(width: 1_100, height: 760)
         .windowToolbarStyle(.unified)
         .commands {
+            SidebarCommands()
             CommandGroup(replacing: .importExport) {
                 ProfileMenuItems(model: model)
             }

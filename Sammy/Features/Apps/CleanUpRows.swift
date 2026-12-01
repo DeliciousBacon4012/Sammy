@@ -205,6 +205,7 @@ struct CleanUpBar: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.red)
+                .keyboardShortcut(.delete, modifiers: .command)
                 .disabled(!canMove || isBusy)
                 .confirmationDialog(title, isPresented: $confirms) {
                     Button("Move to Trash", role: .destructive) {

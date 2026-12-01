@@ -1,5 +1,6 @@
 import AppKit
 import Charts
+import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -11,6 +12,8 @@ struct DiskMapView: View {
     @State private var selection: URL?
     @State private var angle: Int64?
     @State private var trashing: DiskItem?
+    /// The item Quick Look shows, from Space on the selected row.
+    @State private var previewing: URL?
     @Namespace private var glass
 
     var body: some View {
@@ -173,6 +176,18 @@ struct DiskMapView: View {
             }
         }
         .listStyle(.inset)
+        // Space shows the selected item in Quick Look, Delete asks to move it to the Trash, and
+        // Esc clears the selection, as in Finder.
+        .quickLookPreview($previewing)
+        .onKeyPress(.space) {
+            guard let selection else { return .ignored }
+            previewing = previewing == nil ? selection : nil
+            return .handled
+        }
+        .onDeleteCommand {
+            if let selection, let item = folder.children.first(where: { $0.url == selection }) { trashing = item }
+        }
+        .onExitCommand { selection = nil }
         .contextMenu(forSelectionType: URL.self) { urls in
             if let url = urls.first, let item = folder.children.first(where: { $0.url == url }) {
                 if item.isFolder { Button("Open") { model.open(item) } }
@@ -199,10 +214,14 @@ struct DiskMapView: View {
                 if model.isScanning {
                     Button("Stop") { model.stop() }
                         .buttonStyle(.glass)
+                        .keyboardShortcut(".", modifiers: .command)
+                        .help("Stop measuring (⌘.)")
                         .glassEffectID("action", in: glass)
                 } else if let first = model.path.first {
                     Button("Measure Again") { model.scan(first) }
                         .buttonStyle(.glass)
+                        .keyboardShortcut("r")
+                        .help("Measure this folder again (⌘R)")
                         .glassEffectID("action", in: glass)
                 }
             }

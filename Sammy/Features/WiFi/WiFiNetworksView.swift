@@ -68,6 +68,8 @@ struct WiFiNetworksView: View {
                 }
             }
             .listStyle(.inset)
+            .onDeleteCommand { if !model.selection.isEmpty { forgetting = model.selection } }
+            .onExitCommand { model.selection = [] }
             .contextMenu(forSelectionType: String.self) { names in
                 if !names.isEmpty {
                     Button("Forget…") { forgetting = names }

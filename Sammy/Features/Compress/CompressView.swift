@@ -132,6 +132,8 @@ struct CompressView: View {
                 if model.isCompressing {
                     Button("Stop All") { model.cancelAll() }
                         .buttonStyle(.glass)
+                        .keyboardShortcut(".", modifiers: .command)
+                        .help("Stop every file still compressing (⌘.)")
                         .glassEffectID("stop", in: glass)
                 }
                 if model.readyCount > 0 {
