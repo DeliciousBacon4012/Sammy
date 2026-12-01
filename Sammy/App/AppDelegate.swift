@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     weak var compress: CompressModel? {
         didSet { if compress != nil, !pendingFiles.isEmpty { openForCompress([]) } }
     }
+    /// Set once the main window appears: what quitting would stop.
+    var work: RunningWork?
     private var pendingFiles: [URL] = []
     private lazy var menuBarDrop = MenuBarDrop { [weak self] in self?.openForCompress($0) }
 
@@ -48,9 +50,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         showMainWindow()
     }
 
-    /// With the menu bar icon showing, closing the window leaves Sammy running there.
+    /// Closing the window leaves Sammy running, so scans, schedules, and alerts go on. The
+    /// menu bar icon or the Dock brings the window back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !AppPreference.showsMenuBarIconNow
+        false
+    }
+
+    /// ⌘Q quits at once, unless something would be lost: work that's halfway, or changes still
+    /// waiting for the password or a restart. Then it asks. Logging out, restarting, and shutting
+    /// down never wait for an answer.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !Self.quitCameFromTheSystem, let work else { return .terminateNow }
+        let stopped = work.stoppedByQuitting
+        let dropped = work.droppedByQuitting
+        guard !stopped.isEmpty || dropped > 0 else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Quit Sammy?")
+        var lines: [String] = []
+        if !stopped.isEmpty {
+            lines.append(String(localized: "Quitting stops \(stopped.formatted(.list(type: .and))) halfway."))
+        }
+        if dropped > 0 {
+            lines.append(String(localized: "\(dropped) changes waiting for your password or a restart will be dropped."))
+        }
+        alert.informativeText = lines.joined(separator: " ")
+        alert.addButton(withTitle: String(localized: "Quit"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    /// Logout, shutdown, and restart quit through an Apple event that says why.
+    private static var quitCameFromTheSystem: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventID == AEEventID(kAEQuitApplication)
+        else { return false }
+        // keyAEQuitReason, 'why?': present for logout, shutdown, and restart.
+        return event.paramDescriptor(forKeyword: AEKeyword(0x7768_793F)) != nil
     }
 
     /// Clicking a leftovers notification opens Orphaned Files; a camera or microphone one opens

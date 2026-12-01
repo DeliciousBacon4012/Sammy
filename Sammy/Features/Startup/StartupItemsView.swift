@@ -29,7 +29,7 @@ struct StartupItemsView: View {
                     .help("Read the list again (⌘R)")
                 }
             }
-            .task { if !model.hasRead { await model.read() } }
+            .startOnce(unless: model.hasRead) { await model.read() }
             .confirmationDialog(
                 turningOff.map { String(localized: "Turn Off \($0.displayName)?") } ?? "",
                 isPresented: Binding(get: { turningOff != nil }, set: { if !$0 { turningOff = nil } }),

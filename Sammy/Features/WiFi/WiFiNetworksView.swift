@@ -28,7 +28,7 @@ struct WiFiNetworksView: View {
                     .help("Read the saved networks again (⌘R)")
                 }
             }
-            .task { if !model.hasRead { await model.read() } }
+            .startOnce(unless: model.hasRead) { await model.read() }
             .confirmationDialog(
                 forgetting.map(title) ?? "",
                 isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),

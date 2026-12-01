@@ -87,9 +87,7 @@ struct AppsView: View {
                     .help(showsInspector ? "Hide the info panel (⌥⌘I)" : "Show the info panel (⌥⌘I)")
                 }
             }
-            .task {
-                if !model.hasScanned { await model.refresh() }
-            }
+            .startOnce(unless: model.hasScanned) { await model.refresh() }
     }
 
     @ViewBuilder

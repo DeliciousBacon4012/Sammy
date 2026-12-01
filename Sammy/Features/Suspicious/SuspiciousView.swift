@@ -30,7 +30,7 @@ struct SuspiciousView: View {
                     .help("Check everything again (⌘R)")
                 }
             }
-            .task { if !model.hasScanned { await model.scan() } }
+            .startOnce(unless: model.hasScanned) { await model.scan() }
             .virusTotalUploadDialog($sending, model: virusTotal)
     }
 

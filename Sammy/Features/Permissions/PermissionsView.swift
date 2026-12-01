@@ -28,7 +28,7 @@ struct PermissionsView: View {
                     .help("Read the permissions again (⌘R)")
                 }
             }
-            .task { if !model.hasRead { await model.read() } }
+            .startOnce(unless: model.hasRead) { await model.read() }
             .confirmationDialog(
                 resetting.map { String(localized: "Reset \(Self.title($0.permission)) for \(model.name(of: $0))?") } ?? "",
                 isPresented: Binding(get: { resetting != nil }, set: { if !$0 { resetting = nil } }),

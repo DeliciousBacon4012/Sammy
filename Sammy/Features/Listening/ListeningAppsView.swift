@@ -26,7 +26,7 @@ struct ListeningAppsView: View {
                     .help("Read the list again (⌘R)")
                 }
             }
-            .task { if !model.hasRead { await model.read() } }
+            .startOnce(unless: model.hasRead) { await model.read() }
     }
 
     @ViewBuilder

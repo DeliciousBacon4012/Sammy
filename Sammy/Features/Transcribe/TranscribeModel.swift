@@ -56,7 +56,7 @@ final class TranscribeModel {
     @ObservationIgnored private let transcriber: any Transcribing
     @ObservationIgnored private let models: any SpeechModels
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var running: Task<Void, Never>?
+    private var running: Task<Void, Never>?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var installing: Task<Void, Never>?
 

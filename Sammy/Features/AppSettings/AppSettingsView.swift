@@ -101,7 +101,7 @@ private struct MenuBarTab: View {
             Section {
                 Toggle(isOn: $showsIcon) {
                     Text("Show Sammy in the menu bar")
-                    Text("See what's waiting, undo the last change, and open Sammy. Closing Sammy's window leaves it running there.")
+                    Text("See what's waiting, undo the last change, and open Sammy. Closing the window keeps Sammy running, here or in the Dock; ⌘Q quits.")
                 }
                 Toggle(isOn: $showsAlerts) {
                     Text("Mark the icon when changes wait")

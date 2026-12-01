@@ -29,7 +29,7 @@ struct CutOutJob: Identifiable, Equatable {
 @Observable
 final class CutOutModel {
     private(set) var jobs: [CutOutJob] = []
-    @ObservationIgnored private var running: Task<Void, Never>?
+    private var running: Task<Void, Never>?
 
     var isWorking: Bool { running != nil }
     var doneCount: Int { jobs.filter { if case .done = $0.state { true } else { false } }.count }

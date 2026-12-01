@@ -30,7 +30,7 @@ struct SearchableJob: Identifiable, Equatable {
 @Observable
 final class SearchableModel {
     private(set) var jobs: [SearchableJob] = []
-    @ObservationIgnored private var running: Task<Void, Never>?
+    private var running: Task<Void, Never>?
 
     var isWorking: Bool { running != nil }
     var doneCount: Int { jobs.filter { if case .done = $0.state { true } else { false } }.count }

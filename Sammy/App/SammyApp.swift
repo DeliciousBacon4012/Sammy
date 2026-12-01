@@ -277,14 +277,19 @@ struct SammyApp: App {
         )
     }
 
+    private var work: RunningWork {
+        RunningWork(settings: model, apps: apps, updates: updates, orphans: orphans, developer: developer, plugins: plugins, packages: packages, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, network: network, wifi: wifi, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, suspicious: suspicious, malware: malware, verify: verify)
+    }
+
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, work: work)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
                 .task {
                     appDelegate.settings = model
                     appDelegate.compress = compress
+                    appDelegate.work = work
                     traces.startSchedule()
                     network.startSchedule()
                     media.startWatching()

@@ -26,7 +26,7 @@ struct OrphansView: View {
             .navigationSubtitle(subtitle)
             .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look for orphaned files again (⌘R)") { model.find() }
             .task {
-                if !model.hasFound { model.find() }
+                if !model.hasFound, !model.isFinding { model.find() }
             }
     }
 

@@ -64,9 +64,7 @@ struct NetworkIdentityView: View {
             } message: {
                 Text(model.errorMessage ?? model.names.errorMessage ?? "")
             }
-            .task {
-                if !model.hasRead { await model.read() }
-            }
+            .startOnce(unless: model.hasRead) { await model.read() }
     }
 
     @ViewBuilder

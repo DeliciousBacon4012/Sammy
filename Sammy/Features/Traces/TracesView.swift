@@ -30,7 +30,7 @@ struct TracesView: View {
         }
         .formStyle(.grouped)
         .safeAreaBar(edge: .bottom, spacing: 0) { bar }
-        .task { if !model.hasRead { await model.read() } }
+        .startOnce(unless: model.hasRead) { await model.read() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {

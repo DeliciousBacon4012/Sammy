@@ -25,7 +25,7 @@ struct PackagesView: View {
             .navigationSubtitle(subtitle)
             .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look for installer packages again (⌘R)") { model.find() }
             .task {
-                if !model.hasFound { model.find() }
+                if !model.hasFound, !model.isFinding { model.find() }
             }
     }
 

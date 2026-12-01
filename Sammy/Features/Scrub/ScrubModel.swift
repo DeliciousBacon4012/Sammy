@@ -48,7 +48,7 @@ final class ScrubModel {
     private var replacesKey: String { mode == .blur ? "blur.replacesOriginals" : Self.replacesKey }
 
     @ObservationIgnored private let trash: any Trashing
-    @ObservationIgnored private var running: Task<Void, Never>?
+    private var running: Task<Void, Never>?
 
     init(mode: Mode = .removeDetails, trash: any Trashing = LiveTrash()) {
         self.mode = mode
