@@ -6,5 +6,22 @@
     <title>Sammy</title>
     <link>https://github.com/DeliciousBacon4012/Sammy</link>
     <language>en</language>
+    <item>
+      <title>Sammy 1.2.0</title>
+      <pubDate>Tue, 01 Dec 2026 14:51:54 -0500</pubDate>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+        <ul>
+          <li>Sammy now updates itself. Settings › Updates changes how often it looks.</li>
+          <li>A Welcome window with every permission Sammy uses and its live status.</li>
+          <li>Work keeps going when you click another section, and closing the window keeps Sammy in the menu bar.</li>
+          <li>New keys: ⌘. stops, ⌘R scans again, ⌘⌫ moves to the Trash.</li>
+          <li>Fixes for Cut Out Subject, Make Searchable, Translate, and Transcribe, which now say the real reason when something fails.</li>
+        </ul>
+      ]]></description>
+      <enclosure url="https://github.com/DeliciousBacon4012/Sammy/releases/download/v1.2.0/Sammy-1.2.0.dmg" type="application/octet-stream" sparkle:edSignature="l2Um5y9gZr3r/zfDGYm6/jU7sRF7S7vgnS2kwGdDIbeKL/o/t6XFRrHgfG+7Clp56yuwHVaNZkYufnpg9BevDQ==" length="8823432" />
+    </item>
   </channel>
 </rss>
