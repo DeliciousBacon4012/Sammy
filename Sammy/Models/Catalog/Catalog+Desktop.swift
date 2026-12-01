@@ -94,6 +94,12 @@ nonisolated extension Catalog {
             note: "One app on screen at a time: switching from the Dock hides every other app.", owner: false,
             relaunches: [.dock]
         ),
+        .toggle(
+            "dock.processIndicators", .dock, "Show a dot under open apps", .user("com.apple.dock", "show-process-indicators"),
+            suggest: true, defaultOn: true, rating: .optional, tags: [.looks],
+            note: "The small dot under an app's icon while it's open. Off makes open and closed apps look the same.", owner: false,
+            relaunches: [.dock]
+        ),
         .action(
             "dock.clearApps", .dock, "Remove all apps from the Dock", .dockClearApps, button: "Remove All",
             rating: .optional, tags: [.declutter],
@@ -148,6 +154,18 @@ nonisolated extension Catalog {
             suggest: false, defaultOn: true, rating: .optional, tags: [.looks],
             note: "Off puts tiled windows edge to edge, using every pixel.", owner: false
         ),
+        .toggle(
+            "windows.desktopWidgets", .windows, "Show widgets on the desktop", .user("com.apple.WindowManager", "StandardHideWidgets"),
+            on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
+            note: "Widgets you add sit on the desktop behind your windows. Off keeps them in Notification Center only.", owner: false,
+            relaunches: [.windowManager]
+        ),
+        .toggle(
+            "windows.stageManagerWidgets", .windows, "Show widgets in Stage Manager", .user("com.apple.WindowManager", "StageManagerHideWidgets"),
+            on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
+            note: "With Stage Manager on, desktop widgets show beside your apps. Off hides them there.", owner: false,
+            relaunches: [.windowManager]
+        ),
         .number(
             "windows.resizeTime", .windows, "Sheet and dialog animation time", .global("NSWindowResizeTime"),
             range: 0.001...1, step: 0.05, unit: .seconds, suggest: .double(0.001),
@@ -179,6 +197,23 @@ nonisolated extension Catalog {
             [Choice(.string("Automatic"), "Automatically"), Choice(.string("WhenScrolling"), "When Scrolling"), Choice(.string("Always"), "Always")],
             suggest: .string("Always"), default: .string("Automatic"), rating: .optional, tags: [.convenience],
             note: "Always shows how long a page is and where you are in it.", owner: false
+        ),
+        .choice(
+            "windows.preferTabs", .windows, "Open documents in tabs", .global("AppleWindowTabbingMode"),
+            [Choice(.string("manual"), "Never"), Choice(.string("fullscreen"), "In Full Screen"), Choice(.string("always"), "Always")],
+            suggest: .string("fullscreen"), default: .string("fullscreen"), rating: .optional, tags: [.declutter],
+            note: "Always opens new documents as tabs in the window you're in, instead of new windows. Apps use it once they're reopened.", owner: false
+        ),
+        .toggle(
+            "windows.askToKeepChanges", .windows, "Ask to keep changes when closing documents", .global("NSCloseAlwaysConfirmsChanges"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
+            note: "Off saves every change quietly when you close a document. On asks first, so a stray edit isn't kept without you knowing.", owner: false
+        ),
+        .toggle(
+            "windows.dragWithGesture", .windows, "Move windows by dragging anywhere with ⌃⌘", .global("NSWindowShouldDragOnGesture"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience, .hidden],
+            note: "Hold Control and Command and drag anywhere in a window, not only its title bar. A few apps use ⌃⌘-click for their own menus.", owner: false,
+            needs: [.logout]
         ),
     ]
 
@@ -328,6 +363,12 @@ nonisolated extension Catalog {
             "finder.allowQuit", .finder, "Let ⌘Q quit Finder", .user("com.apple.finder", "QuitMenuItem"),
             suggest: true, defaultOn: false, rating: .optional, tags: [.convenience, .hidden],
             note: "Adds Quit Finder to its menu. Quitting also hides the desktop icons until Finder opens again.", owner: false,
+            relaunches: [.finder]
+        ),
+        .toggle(
+            "finder.removeOldTrash", .finder, "Empty the Trash of items older than 30 days", .user("com.apple.finder", "FXRemoveOldTrashItems"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.freesSpace],
+            note: "Anything in the Trash for 30 days is deleted for good, so it stops taking space without you thinking about it.", owner: false,
             relaunches: [.finder]
         ),
     ]

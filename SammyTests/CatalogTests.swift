@@ -66,7 +66,9 @@ final class CatalogTests: XCTestCase {
                 default:
                     XCTFail("\(setting.id) suggests a number of the wrong type")
                 }
-            case .text:
+            case .text(let kind):
+                // A message is the owner's own words, so Sammy suggests none.
+                if kind == .message, setting.suggested == nil { continue }
                 guard case .string(let text) = setting.suggested else {
                     return XCTFail("\(setting.id) suggests text of the wrong type")
                 }

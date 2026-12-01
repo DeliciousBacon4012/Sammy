@@ -340,7 +340,7 @@ private struct TextControl: View {
             TextField(title, text: $draft)
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 200)
+                .frame(width: kind == .message ? 280 : 200)
                 .onSubmit { if draft != text { commit(draft) } }
             if kind == .folder {
                 Button("Choose…") { chooseFolder() }

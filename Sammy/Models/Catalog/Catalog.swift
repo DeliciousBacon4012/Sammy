@@ -52,7 +52,7 @@ nonisolated extension Setting {
 
     static func text(
         _ id: String, _ category: Category, _ title: String, _ storage: Storage,
-        kind: TextKind, suggest: Value, default macDefault: Value? = nil,
+        kind: TextKind, suggest: Value?, default macDefault: Value? = nil,
         rating: Rating, tags: Set<Tag>, note: String, owner: Bool = true,
         needs: Needs = [], relaunches: Set<RelaunchedApp> = [], retired: String? = nil
     ) -> Setting {

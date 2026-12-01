@@ -157,10 +157,26 @@ nonisolated extension Catalog {
             suggest: true, defaultOn: false, rating: .optional, tags: [.opsec, .security],
             note: "Hides the list of accounts, so someone at the login screen doesn't learn your account name.", owner: false
         ),
+        .text(
+            "security.lockMessage", .security, "Message on the lock screen", .system("/Library/Preferences/com.apple.loginwindow", "LoginwindowText"),
+            kind: .message, suggest: nil, default: .string(""),
+            rating: .optional, tags: [.security],
+            note: "Shows under the password field, so whoever finds a lost Mac knows how to return it, like an email address. Empty shows nothing.", owner: false
+        ),
         .toggle(
             "security.autoSecurityUpdates", .security, "Install security fixes automatically", .recipe(.autoSecurityUpdates),
             suggest: true, defaultOn: true, rating: .recommended, tags: [.security],
             note: "Security responses and system data files install on their own. Full macOS upgrades still ask."
+        ),
+        .toggle(
+            "security.autoDownloadUpdates", .security, "Download macOS updates automatically", .system("/Library/Preferences/com.apple.SoftwareUpdate", "AutomaticDownload"),
+            suggest: true, defaultOn: true, rating: .recommended, tags: [.security],
+            note: "Updates download in the background, so a security fix is ready to install the moment you are.", owner: false
+        ),
+        .toggle(
+            "security.autoInstallMacOS", .security, "Install macOS updates automatically", .system("/Library/Preferences/com.apple.SoftwareUpdate", "AutomaticallyInstallMacOSUpdates"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.security, .convenience],
+            note: "Installs downloaded updates overnight, restarting if needed. Off lets you pick the time, so an update never surprises you mid-task.", owner: false
         ),
         .toggle(
             "security.shareAnalytics", .security, "Share Mac analytics and crash reports", .recipe(.shareAnalytics),

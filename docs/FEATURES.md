@@ -121,7 +121,7 @@ Not planned: FFmpeg or any other bundled encoder (Apple's own handle it), stripp
 ## The list
 
 - [~] Every setting from setup.macos.sh: Dock, Windows and Spaces, Finder, TextEdit, Keyboard, Trackpad, Screenshots, Menu Bar, Privacy, Security, Safari, Terminal, Activity Monitor, other apps, Sound, removing Apple apps, and risky ones
-- [ ] More settings researched on top: no-brainers most people change, privacy and telemetry, and hidden ones only Terminal can change
+- [~] More settings researched on top: no-brainers most people change, privacy and telemetry, and hidden ones only Terminal can change
 - [~] Each setting has a plain-English title and a note on what it does and what you give up
 - [~] Each setting is rated Recommended, Optional, or Risky, in green, orange, and red, like ShutUp10
 - [~] Each setting is tagged (Convenience, Speed, Looks, Declutter, Privacy, Opsec, Security, Hidden, Developer, Frees Space), and the Filter menu picks several at once, like Billy's Library

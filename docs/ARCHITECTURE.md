@@ -58,6 +58,7 @@ A setting with `retired` set is one macOS stopped reading (the clock's format ke
 - `Profile` (Models) is a saved setup: setting IDs and values as plain JSON. `SettingsModel.currentProfile()` collects every setting that differs from macOS's own value; `openProfile(_:)` reads one and `reviewProfile(_:named:)` turns what it would change into a `BatchReview`. File › Save Profile… and Apply Profile… (`ProfileMenuItems` in SammyApp) set flags the window answers with its save and open panels.
 - `SammyServices.checkFullDiskAccess` is asked before every read, so `SettingsReader.hasFullDiskAccess` follows the switch in System Settings; `SettingsModel.needingFullDiskAccess` drives the note above the list.
 - The status bar under the list asks `SettingsModel.status(of:)` for each `StatusItem`: FileVault, SIP, and the account type come from `SettingsReader.readSystemStatus()` (`fdesetup status`, `csrutil status`, and the admin group, read beside every settings read); Gatekeeper and the firewall from their settings' readings; Full Disk Access from the reader. `reveal(_:)` is Show in List: it selects the setting's category, clears the filters, and searches for the setting's title. Scrolling to the row didn't work: on the Mac a `List` scrolls only until a row shows, ignoring the anchor and the bars at the bottom, so the row ended up under them.
+- A text setting of kind `.message` (the lock screen message) may be empty: `storedForm` trims it and caps it at one line of 300 characters, and `adminPlan` turns an empty one into a removed key, as System Settings does.
 - In a dry run, `DryRunAdminRunner` logs the prompt and script instead of running them.
 
 ## The restart queue
@@ -136,6 +137,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 `SearchablePDF` (Services) writes a copy of a PDF with Vision's text laid invisibly over its scanned pages. `SearchableModel` and `SearchableView` (Features/Searchable) are Files › Make Searchable.
 
 `PhotoSimilarity` (Services) groups photos that look alike by Vision feature prints, comparing only photos taken close together; `PhotosCleanupModel` shows them as the Similar tab.
+
+`VisionRetry` (Services) runs every Vision request: three quick tries, then the same requests on the CPU, since the Neural Engine refuses while macOS's own photo analysis uses it.
 
 `SubjectCutter` (Services) writes a transparent PNG of a photo's subject with Vision's foreground mask. `CutOutModel` and `CutOutView` (Features/CutOut) are Files › Cut Out Subject.
 

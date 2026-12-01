@@ -156,6 +156,8 @@ nonisolated enum TextKind: Hashable, Sendable {
     case dateFormat
     /// A name for the Mac on networks: letters, digits, and hyphens.
     case computerName
+    /// A line of text for others to read; empty removes it.
+    case message
 }
 
 /// What a setting needs besides the change itself.
@@ -187,6 +189,8 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
     case music = "Music"
     case diskUtility = "Disk Utility"
     case photos = "Photos"
+    /// Draws desktop widgets, Stage Manager, and window tiling.
+    case windowManager = "WindowManager"
 
     /// Regular apps are never quit for you, since they may hold unsaved work; Sammy offers to
     /// reopen them. The rest are system processes that relaunch the moment they quit.
@@ -196,7 +200,7 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
 
     var bundleIdentifier: String? {
         switch self {
-        case .dock, .finder, .systemUIServer, .controlCenter, .sharingd: nil
+        case .dock, .finder, .systemUIServer, .controlCenter, .sharingd, .windowManager: nil
         case .safari: "com.apple.Safari"
         case .textEdit: "com.apple.TextEdit"
         case .terminal: "com.apple.Terminal"

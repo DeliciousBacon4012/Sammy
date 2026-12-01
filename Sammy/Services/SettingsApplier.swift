@@ -79,7 +79,9 @@ nonisolated struct SettingsApplier: Sendable {
         switch setting.storage {
         case .preference(let key):
             guard let value else { throw ApplyError.invalidValue }
-            let stored = try Self.storedForm(value, for: setting)
+            var stored: Value? = try Self.storedForm(value, for: setting)
+            // An empty message is no message: the key goes, as System Settings does it.
+            if case .text(.message) = setting.control, stored == .string("") { stored = nil }
             return ([.systemDefault(path: key.domain, key: key.key, value: stored)],
                     [.systemDefault(path: key.domain, key: key.key, value: preferences.value(for: key))])
         case .recipe(let recipe):
@@ -210,6 +212,12 @@ nonisolated struct SettingsApplier: Sendable {
         case .number(let range, _, let unit):
             guard let number = value.number, range.contains(number) else { throw ApplyError.invalidValue }
             return unit.isWhole ? .int(Int(number.rounded())) : .double(number)
+        case .text(.message):
+            // One line for the lock screen; empty is allowed and removes it.
+            guard case .string(let text) = value, text.count <= 300,
+                  text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) })
+            else { throw ApplyError.invalidValue }
+            return .string(text.trimmingCharacters(in: .whitespaces))
         case .text:
             guard case .string(let text) = value, !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw ApplyError.invalidValue }
             return .string(text)

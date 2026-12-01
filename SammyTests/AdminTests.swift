@@ -113,6 +113,34 @@ final class AdminTests: XCTestCase {
         }
     }
 
+    /// The lock screen message is written as typed, removed when emptied (as System Settings
+    /// does), and refused when it has line breaks or runs too long.
+    func testLockScreenMessage() async throws {
+        let file = "/Library/Preferences/com.apple.loginwindow"
+        let message = setting("security.lockMessage")
+        let set = try await applier.adminPlan(for: message, to: .string(" If found, write to finder@example.com "))
+        XCTAssertEqual(set.commands, [.systemDefault(path: file, key: "LoginwindowText", value: .string("If found, write to finder@example.com"))])
+        XCTAssertEqual(set.undo, [.systemDefault(path: file, key: "LoginwindowText", value: nil)])
+        XCTAssertEqual(
+            AdminCommand.systemDefault(path: file, key: "LoginwindowText", value: .string("It's mine")).arguments,
+            [["/usr/bin/defaults", "write", file, "LoginwindowText", "-string", "It's mine"]]
+        )
+
+        preferences[file, "LoginwindowText", .system] = .string("Old message")
+        let clear = try await applier.adminPlan(for: message, to: .string("   "))
+        XCTAssertEqual(clear.commands, [.systemDefault(path: file, key: "LoginwindowText", value: nil)])
+        XCTAssertEqual(clear.undo, [.systemDefault(path: file, key: "LoginwindowText", value: .string("Old message"))])
+
+        for refused in ["Two\nlines", String(repeating: "a", count: 301)] {
+            do {
+                _ = try await applier.adminPlan(for: message, to: .string(refused))
+                XCTFail("\(refused.prefix(10)) isn't allowed")
+            } catch {
+                XCTAssertEqual(error as? ApplyError, .invalidValue)
+            }
+        }
+    }
+
     func testGatekeeperAndDNS() async throws {
         XCTAssertEqual(AdminCommand.gatekeeper(false).arguments, [["/usr/sbin/spctl", "--master-disable"]])
         XCTAssertEqual(AdminCommand.wifiDNS([]).arguments, [["/usr/sbin/networksetup", "-setdnsservers", "Wi-Fi", "Empty"]])

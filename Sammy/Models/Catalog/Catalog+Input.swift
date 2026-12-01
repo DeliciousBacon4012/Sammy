@@ -104,6 +104,12 @@ nonisolated extension Catalog {
             note: "Move windows and select text by sliding three fingers, no clicking. Three-finger swipes between Spaces become four-finger swipes.", owner: false,
             needs: [.logout]
         ),
+        .toggle(
+            "trackpad.naturalScrolling", .trackpad, "Natural scrolling", .global("com.apple.swipescrolldirection"),
+            suggest: true, defaultOn: true, rating: .optional, tags: [.convenience],
+            note: "Content follows your fingers, like on iPhone. Off scrolls the other way, like an old mouse wheel; it changes mice too.", owner: false,
+            needs: [.logout]
+        ),
     ]
 
     static let sound: [Setting] = [
