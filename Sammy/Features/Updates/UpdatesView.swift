@@ -294,12 +294,7 @@ private struct StateCapsule: View {
     var isNew = false
 
     var body: some View {
-        Text(text)
-            .font(.caption)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(.quaternary, in: .capsule)
-            .foregroundStyle(isNew ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+        Badge(text, color: isNew ? .accentColor : nil)
             .help(help ?? "")
     }
 }

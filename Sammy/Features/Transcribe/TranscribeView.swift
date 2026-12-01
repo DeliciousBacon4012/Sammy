@@ -45,7 +45,7 @@ struct TranscribeView: View {
             } actions: {
                 Button("Choose Files…") { choosing = true }
             }
-            .background(isTargeted ? Color.accentColor.opacity(0.08) : .clear)
+            .dropHighlight(isTargeted)
         } else {
             List {
                 ForEach(model.jobs) { job in

@@ -55,6 +55,7 @@ struct WiFiNetworksView: View {
             ContentUnavailableView("No Wi-Fi", systemImage: "wifi.slash", description: Text("This Mac has no Wi-Fi."))
         } else if model.networks.isEmpty {
             ContentUnavailableView("No Saved Networks", systemImage: "checkmark.circle", description: Text("This Mac doesn't remember any Wi-Fi network."))
+                .bounceOnAppear()
         } else {
             List(selection: $model.selection) {
                 Section {

@@ -41,6 +41,7 @@ struct SuspiciousView: View {
         } else if model.findings.isEmpty {
             ContentUnavailableView {
                 Label("Nothing Suspicious", systemImage: "checkmark.shield")
+                    .bounceOnAppear()
             } description: {
                 Text(model.missedStartupItems
                     ? "Apps, extensions, and settings pass every rule. macOS didn't give Sammy its list of startup items, so they weren't checked."
@@ -126,12 +127,7 @@ struct SuspiciousRow: View {
                 }
                 HStack(spacing: Design.spacingXS) {
                     ForEach(finding.rules, id: \.self) { rule in
-                        Text(rule.title)
-                            .font(.caption)
-                            .foregroundStyle(rule.isSerious ? .primary : .secondary)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(rule.isSerious ? AnyShapeStyle(.orange.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
+                        Badge(rule.title, color: rule.isSerious ? .orange : nil)
                             .help(rule.detail)
                     }
                     if let file {

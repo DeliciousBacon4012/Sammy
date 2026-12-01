@@ -108,7 +108,7 @@ struct VerifyView: View {
             } actions: {
                 Button("Choose File…") { choosing = true }
             }
-            .background(isTargeted ? Color.accentColor.opacity(0.08) : .clear)
+            .dropHighlight(isTargeted)
         }
     }
 

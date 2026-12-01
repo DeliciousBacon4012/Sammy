@@ -70,7 +70,7 @@ struct DiskMapView: View {
         if let current = model.current, !model.isScanning {
             HStack(spacing: 0) {
                 ring(current)
-                    .frame(minWidth: 260, idealWidth: 320, maxWidth: 380)
+                    .frame(minWidth: 200, idealWidth: 320, maxWidth: 380)
                     .padding(Design.spacingL)
                 list(current)
             }
@@ -139,7 +139,8 @@ struct DiskMapView: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                 Text(folder.size.formatted(.byteCount(style: .file)))
-                    .font(.title3.monospacedDigit())
+                    .font(.title3)
+                    .rollingNumber(folder.size)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: 140)
@@ -158,7 +159,7 @@ struct DiskMapView: View {
                 if folder.smallerCount > 0 {
                     LabeledContent(folder.smallerCount == 1 ? String(localized: "1 smaller file") : String(localized: "\(folder.smallerCount.formatted()) smaller files")) {
                         Text(folder.smallerSize.formatted(.byteCount(style: .file)))
-                            .monospacedDigit()
+                            .rollingNumber(folder.smallerSize)
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -269,10 +270,15 @@ private struct DiskItemRow: View {
                 Text(item.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Capsule()
-                    .fill(.tint.opacity(0.6))
-                    .frame(width: max(2, 160 * share), height: 4)
-                    .accessibilityHidden(true)
+                // Up to 160 points for the whole folder, narrower when the window is.
+                GeometryReader { proxy in
+                    Capsule()
+                        .fill(.tint.opacity(0.6))
+                        .frame(width: max(2, proxy.size.width * share))
+                }
+                .frame(maxWidth: 160)
+                .frame(height: 4)
+                .accessibilityHidden(true)
             }
             Spacer(minLength: Design.spacingS)
             VStack(alignment: .trailing, spacing: 2) {
@@ -284,6 +290,7 @@ private struct DiskItemRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .fixedSize()
             if item.isFolder {
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.tertiary)
@@ -369,7 +376,7 @@ private struct SpaceRow: View {
     var body: some View {
         LabeledContent {
             Text(size.formatted(.byteCount(style: .file)))
-                .monospacedDigit()
+                .rollingNumber(size)
         } label: {
             HStack(spacing: Design.spacingXS) {
                 Circle().fill(color).frame(width: 8, height: 8)
@@ -389,22 +396,24 @@ private struct SpaceBar: View {
     let data: SystemData
 
     var body: some View {
-        GeometryReader { proxy in
-            HStack(spacing: 2) {
-                Capsule().fill(Self.used)
-                    .frame(width: width(data.used - data.purgeable, in: proxy.size.width))
-                Capsule().fill(Self.purgeable)
-                    .frame(width: width(data.purgeable, in: proxy.size.width))
-                Capsule().fill(Self.free)
-            }
+        Chart(parts, id: \.name) { part in
+            BarMark(x: .value("Size", part.size), stacking: .normalized)
+                .foregroundStyle(part.style)
         }
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .chartLegend(.hidden)
+        .chartPlotStyle { $0.clipShape(.capsule) }
         .frame(height: 10)
         .accessibilityElement()
         .accessibilityLabel(String(localized: "\(data.used.formatted(.byteCount(style: .file))) used of \(data.capacity.formatted(.byteCount(style: .file)))"))
     }
 
-    private func width(_ part: Int64, in total: CGFloat) -> CGFloat {
-        guard data.capacity > 0 else { return 0 }
-        return max(2, total * CGFloat(Double(part) / Double(data.capacity)) - 2)
+    private var parts: [(name: String, size: Int64, style: AnyShapeStyle)] {
+        [
+            ("used", max(data.used - data.purgeable, 0), Self.used),
+            ("purgeable", max(data.purgeable, 0), Self.purgeable),
+            ("free", max(data.available, 0), Self.free),
+        ]
     }
 }

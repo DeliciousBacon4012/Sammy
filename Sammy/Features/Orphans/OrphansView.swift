@@ -37,6 +37,7 @@ struct OrphansView: View {
         } else if model.groups.isEmpty {
             ContentUnavailableView {
                 Label("No Orphaned Files", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("Every file named for an app belongs to one that's still installed.")
             } actions: {

@@ -199,8 +199,9 @@ private struct ContainerRow: View {
             Spacer(minLength: Design.spacingS)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(container.size.formatted(.byteCount(style: .file)))
-                    .monospacedDigit()
+                    .rollingNumber(container.size)
                 Text(String(localized: "\(onMac.formatted(.byteCount(style: .file))) on this Mac"))
+                    .rollingNumber(onMac)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -242,11 +243,7 @@ private struct ICloudFileRow: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: Design.spacingS)
-            Text(status == .downloaded ? "On This Mac" : "Only in iCloud")
-                .font(.caption)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: .capsule)
+            Badge(status == .downloaded ? "On This Mac" : "Only in iCloud")
             VStack(alignment: .trailing, spacing: 2) {
                 Text(file.size.formatted(.byteCount(style: .file)))
                     .monospacedDigit()

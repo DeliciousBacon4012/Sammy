@@ -122,15 +122,10 @@ private struct CleanUpTab: View {
     var body: some View {
         Form {
             Section("Leftovers") {
-                Picker(selection: $apps.strictness) {
-                    ForEach(Strictness.allCases) { level in
-                        Text(level.title).tag(level)
-                    }
-                } label: {
+                LevelSlider(levels: Strictness.allCases, selection: $apps.strictness, name: \.title) {
                     Text("How hard to look")
                     Text(apps.strictness.detail)
                 }
-                .pickerStyle(.segmented)
             }
 
             Section("Applications") {

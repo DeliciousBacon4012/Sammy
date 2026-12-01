@@ -61,6 +61,7 @@ struct PermissionsView: View {
         } else if model.grants.isEmpty {
             ContentUnavailableView {
                 Label("No Permissions Given", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("No app has asked for a privacy permission yet.")
             }
@@ -200,12 +201,7 @@ struct PermissionRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: Design.spacingXS)
-            Text(status)
-                .font(.caption)
-                .foregroundStyle(grant.isAllowed ? .primary : .secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(.quaternary, in: .capsule)
+            Badge(status, color: grant.isAllowed ? .green : nil)
             if model.resetting.contains(grant.id) {
                 ProgressView()
                     .controlSize(.small)

@@ -20,14 +20,7 @@ struct CompressView: View {
             .dropDestination(for: URL.self) { urls, _ in
                 model.add(urls) > 0
             } isTargeted: { isTargeted = $0 }
-            .overlay {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: Design.radiusM)
-                        .strokeBorder(.tint, lineWidth: 3)
-                        .padding(Design.spacingS)
-                        .allowsHitTesting(false)
-                }
-            }
+            .dropHighlight(isTargeted)
             .fileImporter(isPresented: $importing, allowedContentTypes: [.movie, .image, .pdf], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { model.add(urls) }
             }
@@ -228,7 +221,7 @@ private struct JobRow: View {
             }
         }
         .frame(width: 64, height: 40)
-        .clipShape(.rect(cornerRadius: 8))
+        .clipShape(.rect(cornerRadius: Design.radiusS))
     }
 
     private static func symbol(for kind: CompressJob.Kind) -> String {
@@ -267,7 +260,7 @@ private struct JobRow: View {
             if let estimate = model.estimate(for: job) {
                 Text("About \(estimate.formatted(.byteCount(style: .file)))")
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
+                    .rollingNumber(estimate)
                     .help("What these options should make it, roughly")
             } else {
                 Text("Ready").foregroundStyle(.secondary)
@@ -288,7 +281,7 @@ private struct JobRow: View {
                 ProgressView(value: progress)
                     .frame(width: 120)
                 Text(progress.formatted(.percent.precision(.fractionLength(0))))
-                    .monospacedDigit()
+                    .rollingNumber(Int(progress * 100))
                     .foregroundStyle(.secondary)
                     .frame(width: 40, alignment: .trailing)
                 stopButton

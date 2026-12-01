@@ -43,6 +43,7 @@ struct ListeningAppsView: View {
             }
         } else if model.apps.isEmpty {
             ContentUnavailableView("Nothing Is Listening", systemImage: "checkmark.circle", description: Text("No program is waiting for connections."))
+                .bounceOnAppear()
         } else {
             List {
                 if !model.reachable.isEmpty {

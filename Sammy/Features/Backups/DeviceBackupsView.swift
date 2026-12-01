@@ -142,11 +142,7 @@ private struct BackupRow: View {
     }
 
     private func capsule(_ text: LocalizedStringKey, help: LocalizedStringKey) -> some View {
-        Text(text)
-            .font(.caption)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(.quaternary, in: .capsule)
+        Badge(text)
             .help(help)
     }
 }

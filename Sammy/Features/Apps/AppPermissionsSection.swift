@@ -76,12 +76,7 @@ struct AppPermissionsSection: View {
             if permissions.resetting.contains(grant.id) {
                 ProgressView().controlSize(.small)
             } else {
-                Text(status(grant))
-                    .font(.caption)
-                    .foregroundStyle(grant.isAllowed ? .primary : .secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: .capsule)
+                Badge(status(grant), color: grant.isAllowed ? .green : nil)
             }
         }
         .font(.callout)

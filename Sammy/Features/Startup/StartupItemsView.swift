@@ -76,6 +76,7 @@ struct StartupItemsView: View {
         } else if model.items.isEmpty {
             ContentUnavailableView {
                 Label("Nothing Starts on Its Own", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("No app opens at login or runs in the background.")
             }
@@ -191,12 +192,7 @@ struct StartupItemRow: View {
                     .help(item.isOff ? "Turn on" : "Turn off")
                 }
             } else if item.isOff {
-                Text("Off")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: .capsule)
+                Badge("Off")
                     .help("Switched off in Login Items settings")
             }
         }

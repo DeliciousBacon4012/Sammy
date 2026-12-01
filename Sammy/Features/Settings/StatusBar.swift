@@ -45,6 +45,7 @@ private struct StatusCapsule: View {
             } icon: {
                 Image(systemName: item.symbol(state))
                     .foregroundStyle(item.tint(state))
+                    .contentTransition(.symbolEffect(.replace))
             }
         }
         .buttonStyle(.glass)

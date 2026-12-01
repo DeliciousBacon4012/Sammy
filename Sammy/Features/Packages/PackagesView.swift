@@ -36,6 +36,7 @@ struct PackagesView: View {
         } else if model.packages.isEmpty {
             ContentUnavailableView {
                 Label("No Installer Packages", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("Only Apple's installers have left receipts on this Mac.")
             } actions: {
