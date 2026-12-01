@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The main window: the sidebar picks settings or a tool, and the detail shows it.
 struct SettingsWindow: View {
@@ -80,6 +81,21 @@ struct SettingsWindow: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
+        .sheet(item: $model.review) { _ in BatchReviewSheet(model: model) }
+        // File › Save Profile… and Apply Profile…
+        .fileExporter(isPresented: $model.isSavingProfile, document: model.isSavingProfile ? ProfileDocument(profile: model.currentProfile()) : nil, contentType: .json, defaultFilename: String(localized: "Sammy Profile")) { result in
+            if case .failure(let error) = result {
+                model.profileNotice = SettingsModel.ProfileNotice(title: String(localized: "Couldn't Save the Profile"), message: error.localizedDescription)
+            }
+        }
+        .fileImporter(isPresented: $model.isOpeningProfile, allowedContentTypes: [.json]) { result in
+            if case .success(let url) = result { Task { await model.openProfile(url) } }
+        }
+        .alert(model.profileNotice?.title ?? "", isPresented: Binding(get: { model.profileNotice != nil }, set: { if !$0 { model.profileNotice = nil } })) {
+            Button("OK") { model.profileNotice = nil }
+        } message: {
+            Text(model.profileNotice?.message ?? "")
+        }
         .navigationTitle("Sammy")
         .task { await model.refresh() }
         // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
@@ -129,7 +145,6 @@ private struct SettingsDetail: View {
         .animation(.panel, value: model.restartQueue)
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
         .navigationSubtitle(subtitle)
-        .sheet(item: $model.review) { _ in BatchReviewSheet(model: model) }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A batch of setting changes, shown before any is made: what each is now and what it becomes,
 /// each with a checkbox, and which need a password or a restart.
@@ -111,5 +112,23 @@ private struct BatchReviewRow: View {
                     .accessibilityLabel("Needs your administrator password")
             }
         }
+    }
+}
+
+/// A profile as a file for the save panel.
+nonisolated struct ProfileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let data: Data
+
+    init(profile: Profile) {
+        data = (try? profile.data()) ?? Data()
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }

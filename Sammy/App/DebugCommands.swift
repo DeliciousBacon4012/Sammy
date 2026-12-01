@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
-/// "applyPending", "discardPending", "restartAndApply", "reviewRecommended", "reviewToggle <setting ID>", "reviewApply", "reviewCancel", "dumpReview <path>", "dump <path>", "show <apps|orphans|developer|plugins|packages|network|wifi|media|listening|lockDown|traces|startup|permissions|compress|scrub|blur|all|group|category>",
+/// "applyPending", "discardPending", "restartAndApply", "reviewRecommended", "reviewToggle <setting ID>", "reviewApply", "reviewCancel", "dumpReview <path>", "saveProfile <path>", "openProfile <path>", "dumpNotice <path>", "dump <path>", "show <apps|orphans|developer|plugins|packages|network|wifi|media|listening|lockDown|traces|startup|permissions|compress|scrub|blur|all|group|category>",
 /// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "removeOrphans", "dumpOrphans <path>", "appsChanged", "putBackLast",
 /// "removeDeveloper", "dumpDeveloper <path>", "removePlugins" (ticks every plug-in first), "dumpPlugins <path>",
 /// "removePackages" (ticks every row first), "dumpPackages <path>", "randomizeAddress <device>", "restoreAddress <device>",
@@ -57,6 +57,13 @@ enum DebugCommands {
             await model.applyReview(undoManager: nil)
         case ("reviewCancel", 1):
             model.review = nil
+        case ("saveProfile", _) where parts.count >= 2:
+            // The rest of the line is the path, which may have spaces.
+            try? model.currentProfile().data().write(to: URL(fileURLWithPath: parts.dropFirst().joined(separator: " ")))
+        case ("openProfile", _) where parts.count >= 2:
+            await model.openProfile(URL(fileURLWithPath: parts.dropFirst().joined(separator: " ")))
+        case ("dumpNotice", 2):
+            try? "\(model.profileNotice?.title ?? "none") | \(model.profileNotice?.message ?? "")".write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("dumpReview", 2):
             let lines = ["review: \(model.review?.title ?? "none") recommended: \(model.recommendedChanges.count)"]
                 + (model.review?.changes ?? []).map { "\(model.review?.chosen.contains($0.id) == true ? "[x]" : "[ ]") \($0.id) -> \(String(describing: $0.value))\($0.setting.waitsForRestart ? " restart" : $0.setting.needsAdmin ? " admin" : "")" }

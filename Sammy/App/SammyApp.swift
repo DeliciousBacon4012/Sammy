@@ -306,6 +306,11 @@ struct SammyApp: App {
         }
         .defaultSize(width: 1_100, height: 760)
         .windowToolbarStyle(.unified)
+        .commands {
+            CommandGroup(replacing: .importExport) {
+                ProfileMenuItems(model: model)
+            }
+        }
 
         Settings {
             AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal)
@@ -317,5 +322,23 @@ struct SammyApp: App {
             MenuBarLabel(model: model, orphans: orphans)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// File › Save Profile… and Apply Profile…, which bring the window back if it was closed.
+private struct ProfileMenuItems: View {
+    let model: SettingsModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Save Profile…") {
+            openWindow(id: "main")
+            model.isSavingProfile = true
+        }
+        .disabled(!model.hasRead)
+        Button("Apply Profile…") {
+            openWindow(id: "main")
+            model.isOpeningProfile = true
+        }
     }
 }

@@ -500,4 +500,56 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(model.history.contains { entry in admin.contains { $0.id == entry.settingID } })
         XCTAssertNil(model.errorMessage)
     }
+
+    // MARK: Profiles
+
+    /// A profile keeps every setting set differently from macOS's own value, and nothing else.
+    func testProfileKeepsWhatDiffersFromMacOS() async {
+        preferences["com.apple.dock", "show-recents"] = .bool(false)
+        preferences["com.apple.dock", "autohide"] = .bool(false)
+        await model.refresh()
+        let profile = model.currentProfile()
+        XCTAssertEqual(profile.settings["dock.showRecents"], .bool(false))
+        XCTAssertNil(profile.settings["dock.autohide"], "Written, but the same as macOS's value")
+        XCTAssertNil(profile.settings["dock.bounceOnLaunch"], "Never written")
+        XCTAssertNotNil(profile.saved)
+    }
+
+    /// Opening a profile shows only what it would change; unknown settings and ones already
+    /// matching are counted and left out.
+    func testProfileReviewsOnlyWhatChanges() async throws {
+        preferences["com.apple.dock", "show-recents"] = .bool(false)
+        await model.refresh()
+        let profile = Profile(settings: [
+            "dock.showRecents": .bool(false),
+            "dock.autohide": .bool(true),
+            "dock.autohideAnimation": .int(1),
+            "some.futureSetting": .bool(true),
+        ], saved: nil, macOS: nil)
+        model.reviewProfile(profile, named: "Work Mac")
+        let review = try XCTUnwrap(model.review)
+        XCTAssertEqual(review.title, "Apply “Work Mac”")
+        XCTAssertEqual(Set(review.changes.map(\.id)), ["dock.autohide", "dock.autohideAnimation"])
+        XCTAssertEqual(review.changes.first { $0.id == "dock.autohideAnimation" }?.value, .double(1))
+        XCTAssertTrue(review.message.contains("1 already matches."), review.message)
+        XCTAssertTrue(review.message.contains("1 can't be changed here or isn't in this version of Sammy"), review.message)
+
+        await model.applyReview(undoManager: nil)
+        XCTAssertEqual(Set(model.history.map(\.settingID)), ["dock.autohide", "dock.autohideAnimation"])
+        XCTAssertEqual(preferences["com.apple.dock", "autohide"], .bool(true))
+
+        // Opened again, there's nothing left to change.
+        model.reviewProfile(profile, named: "Work Mac")
+        XCTAssertNil(model.review)
+        XCTAssertEqual(model.profileNotice?.title, "Nothing to Change")
+    }
+
+    /// A file that isn't a profile says so instead of opening the sheet.
+    func testOpeningSomethingElseSaysSo() async throws {
+        let url = Self.folder.appendingPathComponent("Notes.json")
+        try Data(#"{"hello": 1}"#.utf8).write(to: url)
+        await model.openProfile(url)
+        XCTAssertNil(model.review)
+        XCTAssertEqual(model.profileNotice?.message, "Sammy couldn't read “Notes.json” as a profile.")
+    }
 }

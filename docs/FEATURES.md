@@ -77,7 +77,7 @@
 **Then**
 - [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
 - [ ] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
-- [ ] Save my setup as a profile and load it on a fresh Mac
+- [~] Save my setup as a profile and load it on a fresh Mac (with Profiles below)
 - [ ] Release Sammy 1.1
 
 **Suggested by Claude (delete a line to drop it)**
@@ -139,5 +139,5 @@ Not planned: FFmpeg or any other bundled encoder (Apple's own handle it), stripp
 
 ## Profiles
 
-- [ ] Save my choices as a profile file, and apply a profile on a fresh Mac, with the list shown first
+- [~] Save my choices as a profile file, and apply a profile on a fresh Mac, with the list shown first
 - [~] Apply all Recommended in one step, with the list shown first

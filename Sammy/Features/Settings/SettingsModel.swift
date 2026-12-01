@@ -96,6 +96,11 @@ final class SettingsModel {
     private(set) var isApplyingAdmin = false
     /// A batch of changes shown in a sheet before any of them is made.
     var review: BatchReview?
+    /// The File menu asked to save or open a profile; the window shows the panel.
+    var isSavingProfile = false
+    var isOpeningProfile = false
+    /// Why a profile couldn't be opened, or that it had nothing to change.
+    var profileNotice: ProfileNotice?
     var errorMessage: String?
     let isDryRun: Bool
     /// Settings macOS changed back right after Sammy set them: this macOS may not support them.
@@ -620,6 +625,78 @@ final class SettingsModel {
             errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")).")
         }
         return done
+    }
+
+    // MARK: Profiles
+
+    struct ProfileNotice: Equatable {
+        let title: String
+        let message: String
+    }
+
+    /// This Mac's setup as Sammy reads it now: every setting with a value other than macOS's
+    /// own. Guides and one-time actions aren't kept.
+    func currentProfile() -> Profile {
+        var settings: [String: Value] = [:]
+        for setting in listed where !setting.isGuide {
+            if case .value(let value, isDefault: false) = readings[setting.id] { settings[setting.id] = value }
+        }
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        return Profile(settings: settings, saved: .now, macOS: "\(system.majorVersion).\(system.minorVersion)")
+    }
+
+    /// Reads a profile file and shows what it would change, or says why it can't.
+    func openProfile(_ url: URL) async {
+        let name = url.deletingPathExtension().lastPathComponent
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let profile = try Profile.read(Data(contentsOf: url))
+            if !hasRead { await refresh() }
+            reviewProfile(profile, named: name)
+        } catch Profile.Failure.newerVersion {
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "“\(name)” was saved by a newer version of Sammy. Update Sammy to apply it."))
+        } catch {
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "Sammy couldn't read “\(url.lastPathComponent)” as a profile."))
+        }
+    }
+
+    /// Opens the review sheet with each setting the profile sets that this Mac doesn't have
+    /// yet. Settings this Sammy doesn't know, or can't change here, are counted and left out.
+    func reviewProfile(_ profile: Profile, named name: String) {
+        var changes: [ProposedChange] = []
+        var matching = 0
+        var leftOut = profile.settings.keys.filter { id in !listed.contains { $0.id == id } }.count
+        for setting in listed {
+            guard let raw = profile.settings[setting.id] else { continue }
+            let value = raw.shaped(like: setting)
+            if readings[setting.id]?.value?.matches(value) == true {
+                matching += 1
+                continue
+            }
+            if case .action = setting.control {
+                leftOut += 1
+                continue
+            }
+            guard !setting.isGuide, blocker(for: setting) == nil else {
+                leftOut += 1
+                continue
+            }
+            changes.append(ProposedChange(setting: setting, value: value))
+        }
+        let left = leftOut == 0 ? "" : " " + (leftOut == 1
+            ? String(localized: "1 can't be changed here or isn't in this version of Sammy, and is left out.")
+            : String(localized: "\(leftOut) can't be changed here or aren't in this version of Sammy, and are left out."))
+        guard !changes.isEmpty else {
+            profileNotice = ProfileNotice(title: String(localized: "Nothing to Change"), message: String(localized: "This Mac already matches “\(name)”.") + left)
+            return
+        }
+        var message = changes.count == 1
+            ? String(localized: "“\(name)” changes 1 setting on this Mac.")
+            : String(localized: "“\(name)” changes \(changes.count) settings on this Mac.")
+        if matching > 0 { message += " " + (matching == 1 ? String(localized: "1 already matches.") : String(localized: "\(matching) already match.")) }
+        message += left + " " + String(localized: "Untick any you want to keep as they are. Each change can be undone from History.")
+        review = BatchReview(title: String(localized: "Apply “\(name)”"), message: message, changes: changes, chosen: Set(changes.map(\.id)))
     }
 
     // MARK: For the menu bar
