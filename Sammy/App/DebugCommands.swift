@@ -87,6 +87,8 @@ enum DebugCommands {
                 model.selection = .developer
             } else if parts[1] == "junk" {
                 model.selection = .systemJunk
+            } else if parts[1] == "large" {
+                model.selection = .largeFiles
             } else if parts[1] == "plugins" {
                 model.selection = .plugins
             } else if parts[1] == "packages" {
@@ -174,6 +176,23 @@ enum DebugCommands {
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("removeJunk", 1):
             await tools.junk.remove()
+        case ("largeScope", 2):
+            tools.large.scope = parts[1] == "disk" ? .wholeDisk : .home
+            tools.large.find()
+        case ("stopLarge", 1):
+            tools.large.stop()
+        case ("dumpLarge", 2):
+            // Waits for the walk, then writes the timing, the tally, and the files.
+            let start = ContinuousClock.now
+            await tools.large.waitForFinding()
+            let large = tools.large
+            let cutoff = large.oldCutoff
+            let head = ["scope: \(large.scope) stopped: \(large.wasStopped) waited: \(ContinuousClock.now - start)",
+                        "tally: \(large.tally.folders) folders, \(large.tally.files) files, \(large.tally.bytes) bytes, \(large.tally.unreadable) unreadable"]
+            let lines = large.files.map { file in
+                "\(large.chosen.contains(file.url) ? "[x]" : "[ ]") \(file.kind.title) · \(file.size)\(file.isOld(before: cutoff) ? " · old" : ""): \(file.shown.path)"
+            }
+            try? (head + lines).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("dumpDeveloper", 2):
             await developer.waitForFinding()
             let lines = developer.items.map { item in

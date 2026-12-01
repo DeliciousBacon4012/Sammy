@@ -4,8 +4,10 @@ import Foundation
 @MainActor
 final class CleanUpTools {
     let junk: SystemJunkModel
+    let large: LargeFilesModel
 
     init(apps: AppsModel) {
         junk = SystemJunkModel(apps: apps)
+        large = LargeFilesModel(apps: apps)
     }
 }

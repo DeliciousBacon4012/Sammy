@@ -33,7 +33,7 @@ nonisolated enum Strictness: String, CaseIterable, Identifiable, Sendable {
 nonisolated struct LeftoverLocation: Hashable, Sendable {
     enum Kind: Int, Comparable, Sendable {
         case app, support, preferences, caches, containers, groupContainers, savedState, webData,
-             logs, crashReports, launchAgents, launchDaemons, helpers, scripts, temporary
+             logs, crashReports, launchAgents, launchDaemons, helpers, scripts, temporary, file
 
         var title: String {
             switch self {
@@ -52,6 +52,7 @@ nonisolated struct LeftoverLocation: Hashable, Sendable {
             case .helpers: String(localized: "Privileged Helper")
             case .scripts: String(localized: "Scripts")
             case .temporary: String(localized: "Temporary Files")
+            case .file: String(localized: "File")
             }
         }
 

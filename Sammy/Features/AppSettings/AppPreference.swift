@@ -10,6 +10,9 @@ enum AppPreference {
     static let settingsTab = "settings.tab"
     static let showsMenuBarIcon = "menuBar.showsIcon"
     static let menuBarAlerts = "menuBar.showsAlertBadge"
+    /// Large & Old Files: the smallest file listed, in bytes, and how many days make a file old.
+    static let largeFileSize = "cleanUp.largeFileSize"
+    static let oldFileAge = "cleanUp.oldFileAge"
 }
 
 /// What each settings row shows besides its title, rating, and control.

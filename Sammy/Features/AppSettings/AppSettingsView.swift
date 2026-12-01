@@ -128,6 +128,8 @@ private struct CleanUpTab: View {
     @Bindable var apps: AppsModel
     @Bindable var orphans: OrphansModel
     @State private var confirmsForget = false
+    @AppStorage(AppPreference.largeFileSize) private var largeFileSize = Int(LargeFiles.defaultSmallest)
+    @AppStorage(AppPreference.oldFileAge) private var oldFileAge = LargeFiles.defaultAge
 
     var body: some View {
         Form {
@@ -146,6 +148,26 @@ private struct CleanUpTab: View {
                 Toggle(isOn: $orphans.watchesForRemovedApps) {
                     Text("Offer to clean up after an app is removed")
                     Text("When an app leaves Applications, Sammy shows what it left behind, in the menu bar and in a notification. Works while Sammy is open.")
+                }
+            }
+
+            Section("Large & Old Files") {
+                Picker(selection: $largeFileSize) {
+                    ForEach(LargeFiles.sizeChoices, id: \.self) { size in
+                        Text(size.formatted(.byteCount(style: .file))).tag(Int(size))
+                    }
+                } label: {
+                    Text("Smallest file listed")
+                    Text("Files this big or bigger are listed, biggest first.")
+                }
+                Picker(selection: $oldFileAge) {
+                    Text("3 Months").tag(90)
+                    Text("6 Months").tag(180)
+                    Text("1 Year").tag(365)
+                    Text("2 Years").tag(730)
+                } label: {
+                    Text("Old means unopened for")
+                    Text("Old files are marked, and Old Files Only lists just them.")
                 }
             }
 

@@ -405,4 +405,11 @@ nonisolated enum FullDiskAccess {
     static var isGranted: Bool {
         FileHandle(forReadingAtPath: "/Library/Application Support/com.apple.TCC/TCC.db") != nil
     }
+
+    /// Folders in a home that macOS guards. Without Full Disk Access, reading one either stops
+    /// to ask for permission (Desktop, Documents, Downloads, other apps' data) or fails.
+    static func guardedFolders(home: URL) -> [URL] {
+        ["Desktop", "Documents", "Downloads", "Library/Containers", "Library/Group Containers",
+         "Library/Mail", "Library/Messages", "Library/Safari"].map { home.appendingPathComponent($0, isDirectory: true) }
+    }
 }

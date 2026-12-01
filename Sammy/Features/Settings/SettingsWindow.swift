@@ -76,6 +76,7 @@ struct SettingsWindow: View {
             case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal, explain: explain)
             case .verify: VerifyView(model: verify, virusTotal: virusTotal)
             case .systemJunk: SystemJunkView(model: tools.junk)
+            case .largeFiles: LargeFilesView(model: tools.large)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -245,6 +246,9 @@ private struct Sidebar: View {
                 Label("System Junk", systemImage: "bubbles.and.sparkles")
                     .rowStatus(count: tools.junk.hasFound ? tools.junk.items.count : 0, isBusy: work.isBusy(.systemJunk))
                     .tag(SettingsModel.SidebarItem.systemJunk)
+                Label("Large & Old Files", systemImage: "doc.badge.clock")
+                    .rowStatus(count: tools.large.hasFound ? tools.large.files.count : 0, isBusy: work.isBusy(.largeFiles))
+                    .tag(SettingsModel.SidebarItem.largeFiles)
                 Label("Applications", systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)

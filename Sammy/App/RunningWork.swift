@@ -107,6 +107,7 @@ struct RunningWork {
             (.malwareScan, malware.isScanning),
             (.verify, verify.isReading),
             (.systemJunk, tools.junk.isFinding),
+            (.largeFiles, tools.large.isFinding),
         ]
     }
 }
@@ -148,6 +149,7 @@ extension SettingsModel.SidebarItem {
         case .malwareScan: String(localized: "Malware Scan")
         case .verify: String(localized: "Verify Download")
         case .systemJunk: String(localized: "System Junk")
+        case .largeFiles: String(localized: "Large & Old Files")
         }
     }
 }
