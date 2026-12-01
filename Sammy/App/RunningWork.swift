@@ -109,6 +109,7 @@ struct RunningWork {
             (.systemJunk, tools.junk.isFinding),
             (.largeFiles, tools.large.isFinding),
             (.duplicates, tools.duplicates.isFinding),
+            (.maintenance, tools.maintenance.isRunning),
         ]
     }
 }
@@ -152,6 +153,7 @@ extension SettingsModel.SidebarItem {
         case .systemJunk: String(localized: "System Junk")
         case .largeFiles: String(localized: "Large & Old Files")
         case .duplicates: String(localized: "Duplicates")
+        case .maintenance: String(localized: "Maintenance")
         }
     }
 }

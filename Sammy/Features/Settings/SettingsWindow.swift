@@ -78,6 +78,7 @@ struct SettingsWindow: View {
             case .systemJunk: SystemJunkView(model: tools.junk)
             case .largeFiles: LargeFilesView(model: tools.large)
             case .duplicates: DuplicatesView(model: tools.duplicates)
+            case .maintenance: MaintenanceView(model: tools.maintenance)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -253,6 +254,9 @@ private struct Sidebar: View {
                 Label("Duplicates", systemImage: "doc.on.doc")
                     .rowStatus(count: tools.duplicates.hasFound ? tools.duplicates.groups.count : 0, isBusy: work.isBusy(.duplicates))
                     .tag(SettingsModel.SidebarItem.duplicates)
+                Label("Maintenance", systemImage: "wrench.and.screwdriver")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.maintenance))
+                    .tag(SettingsModel.SidebarItem.maintenance)
                 Label("Applications", systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)

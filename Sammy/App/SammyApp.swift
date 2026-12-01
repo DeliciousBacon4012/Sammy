@@ -251,7 +251,7 @@ struct SammyApp: App {
             notifier: Self.isDryRun ? DryRunNotifier() : LiveNotifier()
         ))
         _developer = State(initialValue: DeveloperFilesModel(apps: apps))
-        _tools = State(initialValue: CleanUpTools(apps: apps))
+        _tools = State(initialValue: CleanUpTools(apps: apps, isDryRun: Self.isDryRun))
         _plugins = State(initialValue: PluginsModel(apps: apps))
         _packages = State(initialValue: PackagesModel(apps: apps))
         #if DEBUG

@@ -45,6 +45,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case launchDaemon(label: String, plist: String, on: Bool)
     /// Removes a saved Wi-Fi network. Both are checked before they get here.
     case forgetWiFi(device: String, network: String)
+    /// One of Maintenance's tasks that needs the administrator password.
+    case maintenance(MaintenanceTask)
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -110,6 +112,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
         switch self {
         case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress, .launchDaemon, .forgetWiFi:
             return invocations.map(\.arguments)
+        case .maintenance(let task):
+            return task.arguments
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }
             return [["/usr/bin/defaults", "write", path, key] + Self.typed(value)]

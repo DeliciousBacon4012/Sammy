@@ -39,6 +39,10 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case profiles = "/usr/bin/profiles"
     /// Lists local Time Machine snapshots (`listlocalsnapshots`, read-only).
     case tmutil = "/usr/bin/tmutil"
+    /// Maintenance: Verify Startup Disk, read-only.
+    case diskutil = "/usr/sbin/diskutil"
+    /// Maintenance: Rebuild Launch Services, the database behind Open With.
+    case lsregister = "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
     /// Unpacks a downloaded update's zip archive.
     case ditto = "/usr/bin/ditto"
     /// Opens a downloaded update's disk image, read-only and hidden from Finder, and closes it.
