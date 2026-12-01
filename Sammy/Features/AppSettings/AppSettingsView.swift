@@ -54,6 +54,12 @@ private struct GeneralTab: View {
                 if loginItem.needsApproval {
                     Button("Open Login Items Settings…") { loginItem.openLoginItemsSettings() }
                 }
+                LabeledContent {
+                    ShowWelcomeButton(title: "Show Welcome Again")
+                } label: {
+                    Text("Permissions")
+                    Text("What Sammy needs from macOS, with each one's status and where to turn it on.")
+                }
             }
 
             Section("Settings List") {

@@ -292,6 +292,7 @@ struct SammyApp: App {
                 .frame(minWidth: 860, minHeight: 560)
                 // Translate's session lives here, not on its page, so clicking another section
                 // doesn't stop a batch. macOS asks here before downloading a language.
+                .opensWelcomeOnFirstLaunch()
                 .translationTask(translate.configuration) { session in
                     await translate.run(using: LiveTranslator(session: session))
                 }
@@ -322,6 +323,9 @@ struct SammyApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             SidebarCommands()
+            CommandGroup(replacing: .help) {
+                ShowWelcomeButton()
+            }
             CommandGroup(replacing: .importExport) {
                 ProfileMenuItems(model: model)
             }
@@ -330,6 +334,13 @@ struct SammyApp: App {
         Settings {
             AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal)
         }
+
+        Window("Welcome to Sammy", id: WindowID.welcome) {
+            WelcomeView(loginItem: loginItem, isDryRun: Self.isDryRun)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
 
         MenuBarExtra(isInserted: menuBarIconShown) {
             MenuBarPanel(model: model, orphans: orphans, lockDown: lockDown)

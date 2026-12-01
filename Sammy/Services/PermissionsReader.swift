@@ -10,13 +10,15 @@ nonisolated struct PermissionsReader: Sendable {
         URL(fileURLWithPath: "/Library/Application Support/com.apple.TCC/TCC.db"),
     ]
 
-    /// Every answer apps have been given, allowed or denied. Nil when a database can't be read.
+    /// Every answer apps have been given, allowed or denied. Nil when no database can be read,
+    /// which is what happens without Full Disk Access. macOS 27 keeps everyone's answers in the
+    /// Mac's database and has no file for this user, so one that's missing is skipped.
     @concurrent
     func read() async -> [PermissionGrant]? {
-        var grants: [PermissionGrant] = []
+        var grants: [PermissionGrant]?
         for url in databases {
-            guard let found = Self.grants(in: url) else { return nil }
-            grants += found
+            guard let found = Self.grants(in: url) else { continue }
+            grants = (grants ?? []) + found
         }
         return grants
     }
