@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Settings window's tabs. Each tool adds its tab once it's built.
 enum SettingsTab: String {
-    case general, menuBar, cleanUp, security
+    case general, menuBar, cleanUp, security, updates
 }
 
 /// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
@@ -11,6 +11,7 @@ struct AppSettingsView: View {
     @Bindable var orphans: OrphansModel
     let loginItem: LoginItem
     let virusTotal: VirusTotalModel
+    let updater: Updater
     @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
 
     var body: some View {
@@ -26,6 +27,9 @@ struct AppSettingsView: View {
             }
             Tab("Security", systemImage: "checkmark.shield", value: .security) {
                 SecurityTab(virusTotal: virusTotal)
+            }
+            Tab("Updates", systemImage: "arrow.down.circle", value: .updates) {
+                UpdatesTab(updater: updater)
             }
         }
         .frame(width: 540)
@@ -217,5 +221,64 @@ private struct SecurityTab: View {
     private func save() {
         refused = !virusTotal.saveKey(key)
         if !refused { key = "" }
+    }
+}
+
+/// Sammy's own updates. Sparkle keeps these choices; the tab only shows and changes them.
+private struct UpdatesTab: View {
+    @Bindable var updater: Updater
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $updater.checksAutomatically) {
+                    Text("Check for updates automatically")
+                    Text("Sammy looks for a new version in the background and tells you when there is one.")
+                }
+                Picker("How often", selection: $updater.interval) {
+                    Text("Every Day").tag(Updater.day)
+                    Text("Every Week").tag(Updater.week)
+                    Text("Every Month").tag(Updater.month)
+                }
+                .disabled(!updater.checksAutomatically)
+                Toggle(isOn: $updater.downloadsAutomatically) {
+                    Text("Download and install automatically")
+                    Text("A new version is downloaded in the background and installed when Sammy quits.")
+                }
+                .disabled(!updater.checksAutomatically)
+            } footer: {
+                if !updater.isAvailable {
+                    Text("This is a test copy, so it doesn't look for updates.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!updater.isAvailable)
+
+            Section {
+                LabeledContent {
+                    Button("Check Now") { updater.checkNow() }
+                        .disabled(!updater.isAvailable || !updater.canCheck)
+                } label: {
+                    Text("Sammy \(version)")
+                    Text(lastChecked)
+                }
+            } footer: {
+                Text("Updates come from Sammy's page on GitHub, and Sammy installs one only if it's signed with Sammy's key. After an update, macOS may ask again for Full Disk Access.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+
+    private var lastChecked: String {
+        guard let date = updater.lastChecked else { return String(localized: "Not checked yet") }
+        return String(localized: "Last checked \(date.formatted(.relative(presentation: .named)))")
     }
 }

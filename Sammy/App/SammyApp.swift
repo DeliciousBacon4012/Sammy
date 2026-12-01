@@ -69,6 +69,7 @@ struct SammyApp: App {
         store: isDryRun ? MemoryKeyStore(UserDefaults.standard.string(forKey: "SammyDebugVirusTotalKey")) as any VirusTotalKeyStoring : KeychainKeyStore()
     )
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
+    @State private var updater = Updater(isDryRun: isDryRun)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
 
@@ -323,6 +324,9 @@ struct SammyApp: App {
         .windowToolbarStyle(.unified)
         .commands {
             SidebarCommands()
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton(updater: updater)
+            }
             CommandGroup(replacing: .help) {
                 ShowWelcomeButton()
             }
@@ -332,7 +336,7 @@ struct SammyApp: App {
         }
 
         Settings {
-            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, updater: updater)
         }
 
         Window("Welcome to Sammy", id: WindowID.welcome) {

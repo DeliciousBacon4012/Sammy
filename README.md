@@ -31,6 +31,8 @@ See [docs/FEATURES.md](docs/FEATURES.md) for what's planned and [docs/STATUS.md]
 3. Open Sammy. If macOS says it can't check the app, open System Settings › Privacy & Security and click **Open Anyway**. This happens once, because the app isn't notarized.
 4. To change Safari's settings, and for the tools that look in protected folders, add Sammy under System Settings › Privacy & Security › Full Disk Access. Sammy shows a note with a button to that page when it needs it. After an update, macOS may ask again, since each release has a new signature.
 
+From 1.2.0 on, Sammy updates itself: it checks once a day, and Sammy › Check for Updates… checks now. Settings › Updates changes how.
+
 ## Requirements
 
 - macOS 26 Tahoe or later.
@@ -51,4 +53,4 @@ scripts/check.sh
 
 MIT. See [LICENSE](LICENSE).
 
-Sammy includes [YARA](https://github.com/VirusTotal/yara) 4.6.0 in `Sammy/Vendor/YARA`, under YARA's BSD 3-clause license ([COPYING](Sammy/Vendor/YARA/COPYING)), which the app also carries in its Resources.
+Sammy includes [YARA](https://github.com/VirusTotal/yara) 4.6.0 in `Sammy/Vendor/YARA`, under YARA's BSD 3-clause license ([COPYING](Sammy/Vendor/YARA/COPYING)), which the app also carries in its Resources. It updates itself with [Sparkle](https://sparkle-project.org), under Sparkle's MIT license ([Sparkle-LICENSE.txt](Sammy/Vendor/Sparkle/Sparkle-LICENSE.txt)), also in its Resources.

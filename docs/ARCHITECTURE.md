@@ -1,6 +1,6 @@
 # Architecture
 
-Sammy is a SwiftUI app with AppKit where SwiftUI falls short. Swift 6, main-actor by default, no third-party code.
+Sammy is a SwiftUI app with AppKit where SwiftUI falls short. Swift 6, main-actor by default. The only third-party code is YARA (vendored, for the malware scan) and Sparkle (a Swift package, for updates).
 
 ```
 Sammy/
@@ -86,6 +86,8 @@ Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`
 ## Sammy's own settings
 
 `Features/MenuBar` holds the menu bar scene's pieces: `MenuBarIcon` draws the owner's icons from `Resources/Assets.xcassets` (the plain face is a template; the badged one paints the face in the label color at draw time and keeps the badge's color), `MenuBarLabel` picks one from `SettingsModel.waitingCount`, and `MenuBarPanel` is the window-style panel. It reads only `SettingsModel`'s menu bar summaries (`waitingCount`, `latestUndoable`, `notSuggestedCount`, `showNotSuggested()`) and its existing actions. `MenuBarExtra(isInserted:)` is bound through a binding that writes only real changes, because the status item reports its visibility on every update and an `@AppStorage` write would start another. `AppDelegate` keeps Sammy running after its window closes while the icon shows.
+
+`App/Updater` is Sammy's own updates through Sparkle's standard controller and windows: Sammy › Check for Updates… and the Settings › Updates tab. `SUFeedURL` is `appcast.xml` on main, and `SUPublicEDKey` means an update installs only if its DMG was signed with Sammy's private key (in the owner's login Keychain, account "sammy"). Dry runs and the tests never start it, since they'd reach the real feed; `-SammyDebugFeed <url>` in a dry run points it at a local appcast. Releases are signed ad hoc, so `Config/Sammy.entitlements` turns off library validation, or the hardened runtime would refuse Sparkle.framework. `scripts/release.sh` builds, checks, and signs a release and prints its appcast item.
 
 `Features/AppSettings` holds the Settings scene (`AppSettingsView`, one tab per area), the preference keys (`AppPreference`), and `LoginItem` over `SMAppService.mainApp` (`DryRunLoginItem` in a dry run). Row display options reach `SettingRow` through the `rowDisplay` environment value, set once by the list. Preferences a model acts on, like leftovers' strictness or showing Apple's apps, live in that model so the window and the Settings tab share one value.
 

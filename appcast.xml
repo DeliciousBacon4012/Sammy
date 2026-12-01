@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sammy's update feed, read by Sparkle in every copy from 1.2.0 on. scripts/release.sh prints
+     each release's <item>; add it at the top of the channel in the release's pull request. -->
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Sammy</title>
+    <link>https://github.com/DeliciousBacon4012/Sammy</link>
+    <language>en</language>
+  </channel>
+</rss>

@@ -10,6 +10,15 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/sparkle-project/Sparkle",
+      "version": {
+        "up-to-next-major-version": "2.6.1",
+      },
+    },
+  ],
   "files": [
     { "kind": "folder", "path": "Sammy", "target-membership": [ "Sammy" ] },
     { "kind": "folder", "path": "SammyTests", "target-membership": [ "SammyTests" ] },
@@ -36,6 +45,13 @@
         "frameworks",
         "resources",
       ],
+      "package-product-members": [
+        {
+          "package": "Sparkle",
+          "product-name": "Sparkle",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+      ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "sammy_app",
         "CODE_SIGN_ENTITLEMENTS": "Config/Sammy.entitlements",
@@ -50,8 +66,8 @@
         "INFOPLIST_KEY_CFBundleDisplayName": "Sammy",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",
         "INFOPLIST_KEY_NSAppleEventsUsageDescription": "Sammy asks macOS to restart when you choose Restart and Apply.",
-        "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Sammy finds big videos, screenshots, and duplicates in your library so you can choose which to delete. Nothing leaves this Mac.",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 DeliciousBacon4012. MIT License.",
+        "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Sammy finds big videos, screenshots, and duplicates in your library so you can choose which to delete. Nothing leaves this Mac.",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/../Frameworks",
         "MARKETING_VERSION": "1.1.1",
         "OTHER_CFLAGS": [
@@ -82,11 +98,7 @@
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
-        "SWIFT_INCLUDE_PATHS": [
-          "$(inherited)",
-          "$(SRCROOT)/Sammy/Vendor/YARA/CYARA",
-          "$(SRCROOT)/Sammy/Vendor/YARA/libyara/include",
-        ],
+        "SWIFT_INCLUDE_PATHS": "$(inherited) $(SRCROOT)/Sammy/Vendor/YARA/CYARA $(SRCROOT)/Sammy/Vendor/YARA/libyara/include",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "6.0",
       },
@@ -118,11 +130,7 @@
         "SUPPORTED_PLATFORMS": "macosx",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_EMIT_LOC_STRINGS": "NO",
-        "SWIFT_INCLUDE_PATHS": [
-          "$(inherited)",
-          "$(SRCROOT)/Sammy/Vendor/YARA/CYARA",
-          "$(SRCROOT)/Sammy/Vendor/YARA/libyara/include",
-        ],
+        "SWIFT_INCLUDE_PATHS": "$(inherited) $(SRCROOT)/Sammy/Vendor/YARA/CYARA $(SRCROOT)/Sammy/Vendor/YARA/libyara/include",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "6.0",
         "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/Sammy.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Sammy",
