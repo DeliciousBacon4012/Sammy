@@ -503,6 +503,27 @@ private struct Banners: View {
             if model.isDryRun {
                 banner(symbol: "testtube.2", text: "Dry run: Sammy reads your Mac but changes nothing. Changes last until Sammy quits.")
             }
+            if !model.needingFullDiskAccess.isEmpty, !model.hidesFullDiskAccessNote {
+                HStack(spacing: Design.spacingM) {
+                    Image(systemName: "lock")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(model.needingFullDiskAccess.count == 1
+                        ? "1 setting needs Full Disk Access. Turn on Sammy there, then come back."
+                        : "\(model.needingFullDiskAccess.count) settings, like Safari's, need Full Disk Access. Turn on Sammy there, then come back.")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Not Now") { model.hidesFullDiskAccessNote = true }
+                    Button("Open Full Disk Access") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .help("Safari keeps its settings where only apps with Full Disk Access can read them. If they still can't be read after you turn it on, quit and reopen Sammy.")
+                .padding(.horizontal, Design.spacingL)
+                .padding(.vertical, Design.spacingS)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Design.radiusS))
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
             ForEach(model.appsToReopen, id: \.self) { app in
                 HStack(spacing: Design.spacingM) {
                     Image(systemName: "arrow.clockwise")
@@ -520,7 +541,7 @@ private struct Banners: View {
             }
         }
         .padding(.horizontal, Design.spacingL)
-        .padding(.top, model.isDryRun || !model.appsToReopen.isEmpty ? Design.spacingS : 0)
+        .padding(.top, model.isDryRun || !model.appsToReopen.isEmpty || (!model.needingFullDiskAccess.isEmpty && !model.hidesFullDiskAccessNote) ? Design.spacingS : 0)
     }
 
     private func banner(symbol: String, text: LocalizedStringKey) -> some View {

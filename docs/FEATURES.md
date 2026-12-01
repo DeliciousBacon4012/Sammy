@@ -135,7 +135,7 @@ Not planned: FFmpeg or any other bundled encoder (Apple's own handle it), stripp
 - [~] Settings that only work after logging out say so (an icon on the row)
 - [~] Undo any change, one at a time or all of them, even after quitting Sammy
 - [~] Admin changes ask once, in the standard macOS password dialog, for the admin account's name and password (I use a Standard account)
-- [ ] Settings that need Full Disk Access (Safari, a few others) explain how to grant it
+- [~] Settings that need Full Disk Access (Safari, a few others) explain how to grant it
 
 ## Profiles
 

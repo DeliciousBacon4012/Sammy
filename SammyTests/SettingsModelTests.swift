@@ -552,4 +552,34 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(model.review)
         XCTAssertEqual(model.profileNotice?.message, "Sammy couldn't read “Notes.json” as a profile.")
     }
+
+    // MARK: Full Disk Access
+
+    /// Settings that need Full Disk Access are listed until it's turned on, which the next read
+    /// notices without quitting Sammy.
+    func testFullDiskAccessIsCheckedAgainOnEachRead() async {
+        final class Switch: @unchecked Sendable { var isOn = false }
+        let access = Switch()
+        let files = FakeFiles()
+        let services = SammyServices(
+            reader: SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: false),
+            applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
+            history: HistoryFile(url: nil),
+            relauncher: FakeRelauncher(),
+            admin: admin,
+            restarter: restarter,
+            isDryRun: false,
+            checkFullDiskAccess: { access.isOn }
+        )
+        let model = SettingsModel(services: services, defaults: defaults)
+        await model.refresh()
+        let needing = model.needingFullDiskAccess.map(\.id)
+        XCTAssertFalse(needing.isEmpty)
+        XCTAssertTrue(needing.allSatisfy { Catalog.setting($0)!.needs.contains(.fullDiskAccess) }, "\(needing)")
+        XCTAssertNotNil(model.blocker(for: Catalog.setting(needing[0])!))
+
+        access.isOn = true
+        await model.refresh()
+        XCTAssertTrue(model.needingFullDiskAccess.isEmpty)
+    }
 }

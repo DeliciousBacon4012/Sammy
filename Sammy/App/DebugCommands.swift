@@ -75,7 +75,8 @@ enum DebugCommands {
             let pending = model.pendingAdmin.map { "pending: \($0.settingID) -> \($0.value.map { String(describing: $0) } ?? "action")" }
                 + model.restartQueue.map { "queued: \($0.settingID) -> \($0.value.map { String(describing: $0) } ?? "action")" }
             let error = model.errorMessage.map { ["error: \($0)"] } ?? []
-            try? (readings + history + reopen + pending + error).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+            let access = ["needingFullDiskAccess: \(model.needingFullDiskAccess.count) noteHidden: \(model.hidesFullDiskAccessNote)"]
+            try? (readings + history + reopen + pending + error + access).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("show", 2):
             if parts[1] == "apps" {
                 model.selection = .apps

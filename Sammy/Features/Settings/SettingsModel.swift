@@ -120,7 +120,7 @@ final class SettingsModel {
         didSet { defaults.set(show.rawValue, forKey: Keys.show) }
     }
 
-    @ObservationIgnored private let services: SammyServices
+    @ObservationIgnored private var services: SammyServices
     @ObservationIgnored private let defaults: UserDefaults
     /// Every setting, retired ones included, so History can still undo them.
     @ObservationIgnored private let catalog: [Setting]
@@ -157,9 +157,18 @@ final class SettingsModel {
             hasLoadedHistory = true
             history = await services.history.load()
         }
+        if let check = services.checkFullDiskAccess { services.reader.hasFullDiskAccess = check() }
         readings = await services.reader.readAll(catalog)
         isReading = false
     }
+
+    /// Settings Sammy can't read or change until it has Full Disk Access.
+    var needingFullDiskAccess: [Setting] {
+        listed.filter { readings[$0.id] == .unknown(.needsFullDiskAccess) }
+    }
+
+    /// The Full Disk Access note was put away until Sammy quits.
+    var hidesFullDiskAccessNote = false
 
     // MARK: Changing settings
 

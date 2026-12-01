@@ -56,6 +56,7 @@ A setting with `retired` set is one macOS stopped reading (the clock's format ke
 - Undoing an admin change, or Undo All with admin changes in it, runs the saved inverse commands after one password.
 - Several changes at once (Use Recommended now, profiles later) go through `SettingsModel.review`, a `BatchReview` shown by `BatchReviewSheet` with a checkbox per change. `apply(_:undoManager:)` sends each ticked change down the same path a single one takes: direct, admin (one password for the whole batch), or the restart queue.
 - `Profile` (Models) is a saved setup: setting IDs and values as plain JSON. `SettingsModel.currentProfile()` collects every setting that differs from macOS's own value; `openProfile(_:)` reads one and `reviewProfile(_:named:)` turns what it would change into a `BatchReview`. File › Save Profile… and Apply Profile… (`ProfileMenuItems` in SammyApp) set flags the window answers with its save and open panels.
+- `SammyServices.checkFullDiskAccess` is asked before every read, so `SettingsReader.hasFullDiskAccess` follows the switch in System Settings; `SettingsModel.needingFullDiskAccess` drives the note above the list.
 - In a dry run, `DryRunAdminRunner` logs the prompt and script instead of running them.
 
 ## The restart queue
