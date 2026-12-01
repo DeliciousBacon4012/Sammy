@@ -73,7 +73,7 @@ struct MenuBarPanel: View {
                 Text(status)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
+                    .rollingNumber(status)
             }
             Spacer()
             Button {

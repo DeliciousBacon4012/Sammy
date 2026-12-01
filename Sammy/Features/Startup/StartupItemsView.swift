@@ -29,7 +29,7 @@ struct StartupItemsView: View {
                     .help("Read the list again (⌘R)")
                 }
             }
-            .task { if !model.hasRead { await model.read() } }
+            .startOnce(unless: model.hasRead) { await model.read() }
             .confirmationDialog(
                 turningOff.map { String(localized: "Turn Off \($0.displayName)?") } ?? "",
                 isPresented: Binding(get: { turningOff != nil }, set: { if !$0 { turningOff = nil } }),
@@ -76,6 +76,7 @@ struct StartupItemsView: View {
         } else if model.items.isEmpty {
             ContentUnavailableView {
                 Label("Nothing Starts on Its Own", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("No app opens at login or runs in the background.")
             }
@@ -191,12 +192,7 @@ struct StartupItemRow: View {
                     .help(item.isOff ? "Turn on" : "Turn off")
                 }
             } else if item.isOff {
-                Text("Off")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: .capsule)
+                Badge("Off")
                     .help("Switched off in Login Items settings")
             }
         }

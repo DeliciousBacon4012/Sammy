@@ -35,12 +35,13 @@ struct SettingsWindow: View {
     let translate: TranslateModel
     let searchable: SearchableModel
     let cutOut: CutOutModel
+    let work: RunningWork
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, verify: verify)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, verify: verify, work: work)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -208,6 +209,7 @@ private struct Sidebar: View {
     let searchable: SearchableModel
     let cutOut: CutOutModel
     let verify: VerifyModel
+    let work: RunningWork
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
     @AppStorage("sidebar.privacyOpen") private var privacyOpen = true
@@ -238,9 +240,10 @@ private struct Sidebar: View {
             }
             Section("Clean Up", isExpanded: $cleanUpOpen) {
                 Label("Applications", systemImage: "shippingbox")
-                    .badge(apps.hasScanned ? apps.listed.count : 0)
+                    .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)
                 Label("App Updates", systemImage: "arrow.down.app")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.updates))
                     .tag(SettingsModel.SidebarItem.updates)
                     // Dropping an app here opens it in Applications.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -249,55 +252,70 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Orphaned Files", systemImage: "questionmark.folder")
-                    .badge(orphans.hasFound ? orphans.groups.count : 0)
+                    .rowStatus(count: orphans.hasFound ? orphans.groups.count : 0, isBusy: work.isBusy(.orphans))
                     .tag(SettingsModel.SidebarItem.orphans)
                 Label("Developer Files", systemImage: "hammer")
-                    .badge(developer.hasFound ? developer.items.count : 0)
+                    .rowStatus(count: developer.hasFound ? developer.items.count : 0, isBusy: work.isBusy(.developer))
                     .tag(SettingsModel.SidebarItem.developer)
                 Label("Plug-ins", systemImage: "puzzlepiece.extension")
-                    .badge(plugins.hasFound ? plugins.items.count : 0)
+                    .rowStatus(count: plugins.hasFound ? plugins.items.count : 0, isBusy: work.isBusy(.plugins))
                     .tag(SettingsModel.SidebarItem.plugins)
                 Label("Disk Map", systemImage: "chart.pie")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.diskMap))
                     .tag(SettingsModel.SidebarItem.diskMap)
                 Label("iCloud Drive", systemImage: "icloud")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.icloud))
                     .tag(SettingsModel.SidebarItem.icloud)
                 Label("Device Backups", systemImage: "iphone")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.backups))
                     .tag(SettingsModel.SidebarItem.backups)
                 Label("Photos", systemImage: "photo.on.rectangle.angled")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.photos))
                     .tag(SettingsModel.SidebarItem.photos)
                 Label("Installer Packages", systemImage: "archivebox")
-                    .badge(packages.hasFound ? packages.packages.count : 0)
+                    .rowStatus(count: packages.hasFound ? packages.packages.count : 0, isBusy: work.isBusy(.packages))
                     .tag(SettingsModel.SidebarItem.packages)
             }
             Section("Privacy", isExpanded: $privacyOpen) {
                 Label("Network Identity", systemImage: "network.badge.shield.half.filled")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.network))
                     .tag(SettingsModel.SidebarItem.network)
                 Label("Wi-Fi Networks", systemImage: "wifi")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.wifiNetworks))
                     .tag(SettingsModel.SidebarItem.wifiNetworks)
                 Label("Camera & Microphone", systemImage: "web.camera")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.media))
                     .tag(SettingsModel.SidebarItem.media)
                 Label("Listening Apps", systemImage: "antenna.radiowaves.left.and.right")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.listening))
                     .tag(SettingsModel.SidebarItem.listening)
                 Label("Lock Down", systemImage: "lock.shield")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.lockDown))
                     .tag(SettingsModel.SidebarItem.lockDown)
                 Label("Wipe Traces", systemImage: "eraser")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.traces))
                     .tag(SettingsModel.SidebarItem.traces)
                 Label("Startup Items", systemImage: "power")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.startup))
                     .tag(SettingsModel.SidebarItem.startup)
                 Label("App Permissions", systemImage: "hand.raised")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.permissions))
                     .tag(SettingsModel.SidebarItem.permissions)
                 Label("iCloud Syncing", systemImage: "icloud.and.arrow.up")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.icloudServices))
                     .tag(SettingsModel.SidebarItem.icloudServices)
             }
             Section("Security", isExpanded: $securityOpen) {
                 Label("Suspicious Items", systemImage: "exclamationmark.shield")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.suspicious))
                     .tag(SettingsModel.SidebarItem.suspicious)
                 Label("Malware Scan", systemImage: "ladybug")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.malwareScan))
                     .tag(SettingsModel.SidebarItem.malwareScan)
             }
             Section("Files", isExpanded: $filesOpen) {
                 Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")
-                    .badge(compress.jobs.count)
+                    .rowStatus(count: compress.jobs.count, isBusy: work.isBusy(.compress))
                     .tag(SettingsModel.SidebarItem.compress)
                     // Dropping videos here adds them to Compress.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -306,7 +324,7 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Remove Details", systemImage: "eye.slash")
-                    .badge(scrub.jobs.count)
+                    .rowStatus(count: scrub.jobs.count, isBusy: work.isBusy(.scrub))
                     .tag(SettingsModel.SidebarItem.scrub)
                     // Dropping files here cleans them.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -315,7 +333,7 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Blur Details", systemImage: "person.crop.square")
-                    .badge(blur.jobs.count)
+                    .rowStatus(count: blur.jobs.count, isBusy: work.isBusy(.blur))
                     .tag(SettingsModel.SidebarItem.blur)
                     // Dropping pictures and videos here blurs them.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -324,7 +342,7 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Transcribe", systemImage: "captions.bubble")
-                    .badge(transcribe.jobs.count)
+                    .rowStatus(count: transcribe.jobs.count, isBusy: work.isBusy(.transcribe))
                     .tag(SettingsModel.SidebarItem.transcribe)
                     // Dropping recordings and videos here transcribes them.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -333,7 +351,7 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Translate", systemImage: "translate")
-                    .badge(translate.jobs.count)
+                    .rowStatus(count: translate.jobs.count, isBusy: work.isBusy(.translate))
                     .tag(SettingsModel.SidebarItem.translate)
                     // Dropping subtitles and text files here translates them.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -342,7 +360,7 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Make Searchable", systemImage: "doc.text.magnifyingglass")
-                    .badge(searchable.jobs.count)
+                    .rowStatus(count: searchable.jobs.count, isBusy: work.isBusy(.searchable))
                     .tag(SettingsModel.SidebarItem.searchable)
                     // Dropping scanned PDFs here makes them searchable.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -351,7 +369,7 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Cut Out Subject", systemImage: "person.and.background.dotted")
-                    .badge(cutOut.jobs.count)
+                    .rowStatus(count: cutOut.jobs.count, isBusy: work.isBusy(.cutOut))
                     .tag(SettingsModel.SidebarItem.cutOut)
                     // Dropping photos here cuts out their subjects.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -360,6 +378,7 @@ private struct Sidebar: View {
                         return true
                     }
                 Label("Verify Download", systemImage: "checkmark.seal")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.verify))
                     .tag(SettingsModel.SidebarItem.verify)
                     // Dropping a file here checks it.
                     .dropDestination(for: URL.self) { urls, _ in
@@ -510,56 +529,46 @@ private struct Banners: View {
     var body: some View {
         VStack(spacing: Design.spacingS) {
             if model.isDryRun {
-                banner(symbol: "testtube.2", text: "Dry run: Sammy reads your Mac but changes nothing. Changes last until Sammy quits.")
+                GlassNote(
+                    Text("Dry run: Sammy reads your Mac but changes nothing."),
+                    systemImage: "testtube.2",
+                    tint: .yellow,
+                    help: Text("Changes you make last until Sammy quits.")
+                )
             }
             if !model.needingFullDiskAccess.isEmpty, !model.hidesFullDiskAccessNote {
-                HStack(spacing: Design.spacingM) {
-                    Image(systemName: "lock")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text(model.needingFullDiskAccess.count == 1
-                        ? "1 setting needs Full Disk Access. Turn on Sammy there, then come back."
-                        : "\(model.needingFullDiskAccess.count) settings, like Safari's, need Full Disk Access. Turn on Sammy there, then come back.")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                GlassNote(
+                    text: Text(model.needingFullDiskAccess.count == 1
+                        ? "1 setting needs Full Disk Access."
+                        : "\(model.needingFullDiskAccess.count) settings, like Safari's, need Full Disk Access."),
+                    systemImage: "lock",
+                    help: Text("Safari keeps its settings where only apps with Full Disk Access can read them. Turn on Sammy there, then come back. If they still can't be read, quit and reopen Sammy.")
+                ) {
                     Button("Not Now") { model.hidesFullDiskAccessNote = true }
+                        .buttonStyle(.glass)
                     Button("Open Full Disk Access") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") { NSWorkspace.shared.open(url) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                 }
-                .help("Safari keeps its settings where only apps with Full Disk Access can read them. If they still can't be read after you turn it on, quit and reopen Sammy.")
-                .padding(.horizontal, Design.spacingL)
-                .padding(.vertical, Design.spacingS)
-                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Design.radiusS))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
             ForEach(model.appsToReopen, id: \.self) { app in
-                HStack(spacing: Design.spacingM) {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundStyle(.secondary)
-                    Text("\(app.rawValue) uses the change once it's reopened.")
-                    Spacer()
+                GlassNote(text: Text("\(app.rawValue) uses the change once it's reopened."), systemImage: "arrow.clockwise") {
                     Button("Not Now") { model.dismissReopen(app) }
+                        .buttonStyle(.glass)
                     Button("Reopen \(app.rawValue)") { Task { await model.reopen(app) } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
-                .padding(.horizontal, Design.spacingL)
-                .padding(.vertical, Design.spacingS)
-                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Design.radiusS))
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .padding(.horizontal, Design.spacingL)
-        .padding(.top, model.isDryRun || !model.appsToReopen.isEmpty || (!model.needingFullDiskAccess.isEmpty && !model.hidesFullDiskAccessNote) ? Design.spacingS : 0)
+        .padding(.vertical, isShowing ? Design.spacingS : 0)
     }
 
-    private func banner(symbol: String, text: LocalizedStringKey) -> some View {
-        Label(text, systemImage: symbol)
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Design.spacingL)
-            .padding(.vertical, Design.spacingS)
-            .background(.yellow.opacity(0.14), in: .rect(cornerRadius: Design.radiusS))
+    private var isShowing: Bool {
+        model.isDryRun || !model.appsToReopen.isEmpty || (!model.needingFullDiskAccess.isEmpty && !model.hidesFullDiskAccessNote)
     }
 }
 
@@ -684,5 +693,21 @@ private struct RestartBar: View {
         model.restartQueue.compactMap { change in Catalog.setting(change.settingID)?.title }
             .map { "“\($0)”" }
             .formatted(.list(type: .and))
+    }
+}
+
+private extension View {
+    /// A sidebar row's count, or a small spinner instead while its page is working, so work
+    /// that goes on after you click away still shows.
+    func rowStatus(count: Int, isBusy: Bool) -> some View {
+        badge(isBusy ? 0 : count)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .trailing) {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(Text("Working"))
+                }
+            }
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Translation
 import os
 
 @main
@@ -7,6 +8,9 @@ struct SammyApp: App {
     /// `-SammyDryRun 1` reads the real Mac but keeps every change in memory, for checking the
     /// app without changing anything.
     private static let isDryRun = UserDefaults.standard.bool(forKey: "SammyDryRun")
+    /// `-SammyRealFileTools 1` lets a dry run use Apple's real translator and speech models on
+    /// sample files. They only write copies beside the files given; no setting changes.
+    private static let usesRealFileTools = UserDefaults.standard.bool(forKey: "SammyRealFileTools")
     @State private var model = SettingsModel(services: .live(dryRun: isDryRun))
     @State private var apps: AppsModel
     @State private var orphans: OrphansModel
@@ -54,7 +58,7 @@ struct SammyApp: App {
     /// Reads and writes only the files dropped on it, so dry runs use it as it is.
     @State private var searchable = SearchableModel()
     @State private var cutOut = CutOutModel()
-    @State private var translate = isDryRun ? TranslateModel(fake: FakeTranslator(target: "dry run"), languages: ["en", "fr", "de", "es", "ja", "zh-Hans"]) : TranslateModel()
+    @State private var translate = isDryRun && !usesRealFileTools ? TranslateModel(fake: FakeTranslator(target: "dry run"), languages: ["en", "fr", "de", "es", "ja", "zh-Hans"]) : TranslateModel()
     // Dry runs use a stand-in, so they never depend on Apple Intelligence.
     @State private var explain = isDryRun
         ? ExplainModel(explainer: DryRunExplainer(), availability: { .available })
@@ -65,6 +69,7 @@ struct SammyApp: App {
         store: isDryRun ? MemoryKeyStore(UserDefaults.standard.string(forKey: "SammyDebugVirusTotalKey")) as any VirusTotalKeyStoring : KeychainKeyStore()
     )
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
+    @State private var updater = Updater(isDryRun: isDryRun)
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
 
@@ -177,7 +182,7 @@ struct SammyApp: App {
     /// and `-SammyDebugSpeechInstalled en-US,fr-FR` says which languages are already here
     /// (English by default, none when empty).
     private static var appTranscribe: TranscribeModel {
-        guard isDryRun else { return TranscribeModel() }
+        guard isDryRun, !usesRealFileTools else { return TranscribeModel() }
         let installed = (UserDefaults.standard.string(forKey: "SammyDebugSpeechInstalled") ?? "en-US").split(separator: ",").map { Locale(identifier: String($0)) }
         let supported = ["en-US", "en-GB", "fr-FR", "de-DE", "es-ES", "ja-JP"].map { Locale(identifier: $0) }
         return TranscribeModel(transcriber: FakeTranscriber(delay: .milliseconds(500)), models: FakeSpeechModels(supported: supported, installed: installed))
@@ -277,14 +282,25 @@ struct SammyApp: App {
         )
     }
 
+    private var work: RunningWork {
+        RunningWork(settings: model, apps: apps, updates: updates, orphans: orphans, developer: developer, plugins: plugins, packages: packages, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, network: network, wifi: wifi, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, suspicious: suspicious, malware: malware, verify: verify)
+    }
+
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, work: work)
                 .capsuleControls()
                 .frame(minWidth: 860, minHeight: 560)
+                // Translate's session lives here, not on its page, so clicking another section
+                // doesn't stop a batch. macOS asks here before downloading a language.
+                .opensWelcomeOnFirstLaunch()
+                .translationTask(translate.configuration) { session in
+                    await translate.run(using: LiveTranslator(session: session))
+                }
                 .task {
                     appDelegate.settings = model
                     appDelegate.compress = compress
+                    appDelegate.work = work
                     traces.startSchedule()
                     network.startSchedule()
                     media.startWatching()
@@ -307,14 +323,28 @@ struct SammyApp: App {
         .defaultSize(width: 1_100, height: 760)
         .windowToolbarStyle(.unified)
         .commands {
+            SidebarCommands()
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton(updater: updater)
+            }
+            CommandGroup(replacing: .help) {
+                ShowWelcomeButton()
+            }
             CommandGroup(replacing: .importExport) {
                 ProfileMenuItems(model: model)
             }
         }
 
         Settings {
-            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, updater: updater)
         }
+
+        Window("Welcome to Sammy", id: WindowID.welcome) {
+            WelcomeView(loginItem: loginItem, isDryRun: Self.isDryRun)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
 
         MenuBarExtra(isInserted: menuBarIconShown) {
             MenuBarPanel(model: model, orphans: orphans, lockDown: lockDown)

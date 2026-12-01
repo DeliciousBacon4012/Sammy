@@ -10,10 +10,12 @@ import PDFKit
 nonisolated enum SearchablePDF {
     enum Failure: Error {
         case unreadable
-        /// It has a password, and saving it again would drop it.
+        /// It needs a password to open.
         case locked
         /// Every page already has text.
         case alreadySearchable
+        /// Vision found no text on any scanned page.
+        case noText
         case unwritable
     }
 
@@ -30,19 +32,21 @@ nonisolated enum SearchablePDF {
     @discardableResult
     static func make(_ source: URL, to destination: URL) throws -> Int {
         guard let document = PDFDocument(url: source) else { throw Failure.unreadable }
-        guard !document.isEncrypted, !document.isLocked else { throw Failure.locked }
+        // A PDF that opens without a password but limits printing or copying is fine: the copy
+        // keeps the same limits.
+        guard !document.isLocked else { throw Failure.locked }
         guard scannedPages(in: document) > 0 else { throw Failure.alreadySearchable }
         var first = CGRect.zero
-        guard let context = CGContext(destination as CFURL, mediaBox: &first, nil) else { throw Failure.unwritable }
+        guard let context = CGContext(destination as CFURL, mediaBox: &first, limits(of: document)) else { throw Failure.unwritable }
         var read = 0
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index) else { continue }
-            let bounds = page.bounds(for: .mediaBox)
-            // The page as it's shown, turned the way its rotation says.
+            // The page as it's shown: its crop box, turned the way its rotation says.
+            let bounds = page.bounds(for: .cropBox)
             var box = CGRect(origin: .zero, size: page.rotation % 180 == 0 ? bounds.size : CGSize(width: bounds.height, height: bounds.width))
             context.beginPDFPage([kCGPDFContextMediaBox as String: Data(bytes: &box, count: MemoryLayout<CGRect>.size)] as CFDictionary)
             context.saveGState()
-            page.draw(with: .mediaBox, to: context)
+            page.draw(with: .cropBox, to: context)
             context.restoreGState()
             if isScanned(page), let lines = try? readLines(of: page, size: box.size), !lines.isEmpty {
                 for line in lines { drawInvisibly(line.text, in: line.box, size: box.size, context: context) }
@@ -51,13 +55,29 @@ nonisolated enum SearchablePDF {
             context.endPDFPage()
         }
         context.closePDF()
+        guard read > 0 else {
+            try? FileManager.default.removeItem(at: destination)
+            throw Failure.noText
+        }
         return read
+    }
+
+    /// The original's limits on printing and copying, under an owner password nobody knows, as
+    /// the original's is to whoever has the file. Nothing when it has none.
+    private static func limits(of document: PDFDocument) -> CFDictionary? {
+        guard document.isEncrypted, !document.allowsPrinting || !document.allowsCopying else { return nil }
+        return [
+            kCGPDFContextOwnerPassword: UUID().uuidString,
+            kCGPDFContextAllowsPrinting: document.allowsPrinting,
+            kCGPDFContextAllowsCopying: document.allowsCopying,
+            kCGPDFContextEncryptionKeyLength: 128,
+        ] as CFDictionary
     }
 
     /// The page drawn at about 300 dots per inch, read with Vision.
     private static func readLines(of page: PDFPage, size: CGSize) throws -> [PictureText.Line] {
         let scale = min(300.0 / 72, 4000 / max(size.width, size.height))
-        let picture = page.thumbnail(of: NSSize(width: size.width * scale, height: size.height * scale), for: .mediaBox)
+        let picture = page.thumbnail(of: NSSize(width: size.width * scale, height: size.height * scale), for: .cropBox)
         guard let image = picture.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return [] }
         return try PictureText.recognize(image)
     }

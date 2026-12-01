@@ -29,6 +29,51 @@ extension View {
     }
 }
 
+extension View {
+    /// A size, count, or percent that changes in place rolls from the old figure to the new one,
+    /// digit by digit, on fixed-width digits so the text around it holds still.
+    func rollingNumber(_ value: some Equatable) -> some View {
+        monospacedDigit()
+            .contentTransition(.numericText())
+            .animation(.response, value: value)
+    }
+}
+
+extension View {
+    /// Where dropped files would land: the same tinted outline on every page that takes them.
+    func dropHighlight(_ isTargeted: Bool) -> some View {
+        overlay {
+            if isTargeted {
+                ZStack {
+                    RoundedRectangle(cornerRadius: Design.radiusM).fill(.tint.opacity(0.06))
+                    RoundedRectangle(cornerRadius: Design.radiusM).strokeBorder(.tint, lineWidth: 3)
+                }
+                .padding(Design.spacingS)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+        .animation(.response, value: isTargeted)
+    }
+}
+
+extension View {
+    /// A symbol that bounces once as it arrives, for a result like "No Malware Found".
+    func bounceOnAppear() -> some View {
+        modifier(BounceOnAppear())
+    }
+}
+
+private struct BounceOnAppear: ViewModifier {
+    @State private var arrived = false
+
+    func body(content: Content) -> some View {
+        content
+            .symbolEffect(.bounce, options: .nonRepeating, value: arrived)
+            .onAppear { arrived = true }
+    }
+}
+
 /// Each is nil, so changes happen at once, while Reduce Motion is on: every call site
 /// honors it without checking.
 extension Animation {

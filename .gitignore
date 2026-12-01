@@ -17,6 +17,8 @@ DerivedData/
 .build/
 .swiftpm/
 Package.resolved
+# The app pins its packages, so every release builds the same Sparkle.
+!Sammy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # Secrets and local config
 *.xcconfig.local

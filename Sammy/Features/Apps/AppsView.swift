@@ -87,9 +87,7 @@ struct AppsView: View {
                     .help(showsInspector ? "Hide the info panel (⌥⌘I)" : "Show the info panel (⌥⌘I)")
                 }
             }
-            .task {
-                if !model.hasScanned { await model.refresh() }
-            }
+            .startOnce(unless: model.hasScanned) { await model.refresh() }
     }
 
     @ViewBuilder
@@ -318,12 +316,9 @@ private struct LeftoversSection: View {
                 }
             }
             VStack(alignment: .leading, spacing: Design.spacingXS) {
-                Picker("How Hard to Look", selection: $model.strictness) {
-                    ForEach(Strictness.allCases) { level in
-                        Text(level.title).tag(level)
-                    }
+                LevelSlider(levels: Strictness.allCases, selection: $model.strictness, name: \.title) {
+                    Text("How Hard to Look")
                 }
-                .pickerStyle(.segmented)
                 .labelsHidden()
                 Text(model.strictness.detail)
                     .font(.caption)
@@ -339,7 +334,7 @@ private struct LeftoversSection: View {
                             Spacer()
                             if group.size > 0 {
                                 Text(group.size.formatted(.byteCount(style: .file)))
-                                    .monospacedDigit()
+                                    .rollingNumber(group.size)
                             }
                         }
                         .font(.caption.weight(.semibold))
@@ -366,6 +361,7 @@ private struct LeftoversSection: View {
                     clearing = true
                 } label: {
                     Text(model.clearableSize > 0 ? "Clear Logs and Caches (\(model.clearableSize.formatted(.byteCount(style: .file))))…" : "Clear Logs and Caches…")
+                        .rollingNumber(model.clearableSize)
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
@@ -382,10 +378,12 @@ private struct LeftoversSection: View {
                 confirms = true
             } label: {
                 Text(model.chosen.isEmpty ? "Move to Trash…" : "Move \(model.chosenSize.formatted(.byteCount(style: .file))) to Trash…")
+                    .rollingNumber(model.chosenSize)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .keyboardShortcut(.delete, modifiers: .command)
             .disabled(model.chosen.isEmpty || model.isRemoving || model.isFindingLeftovers)
             .confirmationDialog(title, isPresented: $confirms) {
                 Button("Move to Trash", role: .destructive) {

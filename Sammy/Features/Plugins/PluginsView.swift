@@ -25,7 +25,7 @@ struct PluginsView: View {
             .navigationSubtitle(subtitle)
             .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look for plug-ins again (⌘R)") { model.find() }
             .task {
-                if !model.hasFound { model.find() }
+                if !model.hasFound, !model.isFinding { model.find() }
             }
     }
 
@@ -36,6 +36,7 @@ struct PluginsView: View {
         } else if model.items.isEmpty {
             ContentUnavailableView {
                 Label("No Plug-ins", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("No app has added audio plug-ins, Quick Look previews, screen savers, Safari extensions, or other plug-ins.")
             } actions: {

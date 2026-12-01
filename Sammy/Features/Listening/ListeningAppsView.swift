@@ -26,7 +26,7 @@ struct ListeningAppsView: View {
                     .help("Read the list again (⌘R)")
                 }
             }
-            .task { if !model.hasRead { await model.read() } }
+            .startOnce(unless: model.hasRead) { await model.read() }
     }
 
     @ViewBuilder
@@ -43,6 +43,7 @@ struct ListeningAppsView: View {
             }
         } else if model.apps.isEmpty {
             ContentUnavailableView("Nothing Is Listening", systemImage: "checkmark.circle", description: Text("No program is waiting for connections."))
+                .bounceOnAppear()
         } else {
             List {
                 if !model.reachable.isEmpty {

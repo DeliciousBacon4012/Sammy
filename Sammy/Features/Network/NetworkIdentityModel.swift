@@ -9,6 +9,7 @@ import Observation
 final class NetworkIdentityModel {
     private(set) var interfaces: [NetworkInterface] = []
     private(set) var hasRead = false
+    @ObservationIgnored private var isReading = false
     /// The device being changed, while its administrator batch and read-back run.
     private(set) var changing: String?
     var errorMessage: String?
@@ -77,6 +78,9 @@ final class NetworkIdentityModel {
     /// Reads every port and the address each uses now, and the names. Adapters that aren't
     /// plugged in are left out.
     func read() async {
+        guard !isReading else { return }
+        isReading = true
+        defer { isReading = false }
         await names.read()
         mac = await Self.readMac()
         guard let output = await commands.run(.networksetup, ["-listallhardwareports"]), output.status == 0 else {

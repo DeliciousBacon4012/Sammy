@@ -25,7 +25,7 @@ struct PackagesView: View {
             .navigationSubtitle(subtitle)
             .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look for installer packages again (⌘R)") { model.find() }
             .task {
-                if !model.hasFound { model.find() }
+                if !model.hasFound, !model.isFinding { model.find() }
             }
     }
 
@@ -36,6 +36,7 @@ struct PackagesView: View {
         } else if model.packages.isEmpty {
             ContentUnavailableView {
                 Label("No Installer Packages", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("Only Apple's installers have left receipts on this Mac.")
             } actions: {

@@ -1,6 +1,6 @@
 # Sammy
 
-A native macOS app for the settings worth changing: the obvious ones most people change, the privacy and telemetry ones, and the hidden ones that otherwise need Terminal. Inspired by O&O ShutUp10. SwiftUI and AppKit, Swift 6, macOS 26+, no third-party dependencies.
+A native macOS app for the settings worth changing: the obvious ones most people change, the privacy and telemetry ones, and the hidden ones that otherwise need Terminal. Inspired by O&O ShutUp10. SwiftUI and AppKit, Swift 6, macOS 26+. The one third-party package is Sparkle, for Sammy's own updates.
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together and [docs/STATUS.md](docs/STATUS.md) for what's verified. [docs/FEATURES.md](docs/FEATURES.md) is the owner's wishlist, and its rules bind every change. [docs/UI-NAMES.md](docs/UI-NAMES.md) lists the names the owner uses for UI parts.
 

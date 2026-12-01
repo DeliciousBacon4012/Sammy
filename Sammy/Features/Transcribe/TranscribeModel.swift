@@ -56,7 +56,7 @@ final class TranscribeModel {
     @ObservationIgnored private let transcriber: any Transcribing
     @ObservationIgnored private let models: any SpeechModels
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var running: Task<Void, Never>?
+    private var running: Task<Void, Never>?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var installing: Task<Void, Never>?
 
@@ -114,8 +114,8 @@ final class TranscribeModel {
                 installed = Set(await models.languages().installed.map { $0.identifier(.bcp47) })
                 if !installed.contains(language) { installError = String(localized: "macOS didn't finish downloading it. Try again later.") }
             } catch {
-                Log.app.error("Couldn't download the speech model for \(language, privacy: .public): \(error.logCode, privacy: .public)")
-                installError = String(localized: "Sammy couldn't download it. Check your internet connection, then try again.")
+                Log.files.error("Couldn't download the speech model for \(language, privacy: .public): \(error.logCode, privacy: .public)")
+                installError = String(localized: "Sammy couldn't download it: \(OutputFolder.reason(error))")
             }
             isInstalling = false
             installing = nil
@@ -156,7 +156,7 @@ final class TranscribeModel {
     private func startIfNeeded() {
         guard running == nil, isLanguageInstalled, jobs.contains(where: { $0.state == .waiting }) else { return }
         running = Task {
-            while isLanguageInstalled, let index = jobs.firstIndex(where: { $0.state == .waiting }) {
+            while !Task.isCancelled, isLanguageInstalled, let index = jobs.firstIndex(where: { $0.state == .waiting }) {
                 jobs[index].state = .working(0)
                 let job = jobs[index]
                 let state = await Self.run(job.source, locale: Locale(identifier: language), format: format, transcriber: transcriber) { fraction in
@@ -166,6 +166,12 @@ final class TranscribeModel {
             }
             running = nil
         }
+    }
+
+    /// Stops the file being heard and drops the ones not started.
+    func stop() {
+        jobs.removeAll { $0.state == .waiting }
+        running?.cancel()
     }
 
     private func update(_ id: UUID, _ fraction: Double) {
@@ -191,15 +197,17 @@ final class TranscribeModel {
             return .done(destination, count)
         } catch LiveTranscriber.Failure.noAudio {
             return .failed(String(localized: "This file has no sound."))
+        } catch is CancellationError {
+            return .failed(String(localized: "Stopped."))
         } catch {
-            Log.app.error("Couldn't transcribe a file: \(error.logCode, privacy: .public)")
-            return .failed(String(localized: "Sammy couldn't transcribe this file."))
+            Log.files.error("Couldn't transcribe a file: \(error.logCode, privacy: .public)")
+            return .failed(String(localized: "Sammy couldn't transcribe this file: \(OutputFolder.reason(error))"))
         }
     }
 
     /// "Name.srt" beside the original, which players open with the video, or "Name 2.srt".
     nonisolated static func destination(for source: URL, format: TranscriptFormat) -> URL {
-        let folder = source.deletingLastPathComponent()
+        let folder = OutputFolder.folder(for: source)
         let name = source.deletingPathExtension().lastPathComponent
         var number = 1
         while true {

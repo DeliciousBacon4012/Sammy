@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import UniformTypeIdentifiers
 
 /// One photo in Cut Out Subject.
@@ -29,7 +30,7 @@ struct CutOutJob: Identifiable, Equatable {
 @Observable
 final class CutOutModel {
     private(set) var jobs: [CutOutJob] = []
-    @ObservationIgnored private var running: Task<Void, Never>?
+    private var running: Task<Void, Never>?
 
     var isWorking: Bool { running != nil }
     var doneCount: Int { jobs.filter { if case .done = $0.state { true } else { false } }.count }
@@ -81,10 +82,12 @@ final class CutOutModel {
             return .done(destination)
         } catch {
             try? FileManager.default.removeItem(at: destination)
+            Log.files.error("Cut Out failed: \(error.logCode, privacy: .public)")
             return switch error {
             case SubjectCutter.Failure.noSubject: .failed(String(localized: "Sammy didn't find a subject to cut out."))
             case SubjectCutter.Failure.unreadable: .failed(String(localized: "Sammy couldn't read this picture."))
-            default: .failed(String(localized: "Sammy couldn't save the cutout."))
+            case SubjectCutter.Failure.unwritable: .failed(String(localized: "Sammy couldn't save the cutout in \(destination.deletingLastPathComponent().lastPathComponent)."))
+            default: .failed(String(localized: "Vision couldn't look at this picture: \(OutputFolder.reason(error))"))
             }
         }
     }

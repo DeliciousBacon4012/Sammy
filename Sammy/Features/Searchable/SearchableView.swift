@@ -44,7 +44,7 @@ struct SearchableView: View {
             } actions: {
                 Button("Choose Files…") { choosing = true }
             }
-            .background(isTargeted ? Color.accentColor.opacity(0.08) : .clear)
+            .dropHighlight(isTargeted)
         } else {
             List {
                 ForEach(model.jobs) { job in
@@ -148,7 +148,9 @@ struct SearchableRow: View {
         switch job.state {
         case .waiting: String(localized: "Waiting…")
         case .working: String(localized: "Reading pages…")
-        case .done(_, let pages): pages == 1 ? String(localized: "1 scanned page read") : String(localized: "\(pages) scanned pages read")
+        case .done(let output, let pages):
+            [pages == 1 ? String(localized: "1 scanned page read") : String(localized: "\(pages) scanned pages read"), OutputFolder.note(for: output, source: job.source)]
+                .compactMap(\.self).joined(separator: " · ")
         case .alreadySearchable: String(localized: "Already searchable; no copy needed")
         case .failed(let reason): reason
         }

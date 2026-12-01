@@ -40,6 +40,36 @@ final class SearchableTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: base.appendingPathComponent("Scan (Searchable) (Searchable).pdf").path))
     }
 
+    @MainActor
+    func testPasswordsAndBlankScans() async throws {
+        let vision = VisionTestLock()
+        defer { vision.release() }
+        let scan = base.appendingPathComponent("Scan.pdf")
+        try Self.scan(saying: "INVOICE TOTAL", to: scan)
+        let document = try XCTUnwrap(PDFDocument(url: scan))
+        // Opens freely but limits printing and copying: the copy keeps the same limits.
+        let limited = base.appendingPathComponent("Limited.pdf")
+        XCTAssertTrue(document.write(to: limited, withOptions: [.ownerPasswordOption: "owner", .accessPermissionsOption: 0]))
+        // Needs a password to open at all.
+        let locked = base.appendingPathComponent("Locked.pdf")
+        XCTAssertTrue(document.write(to: locked, withOptions: [.userPasswordOption: "user", .ownerPasswordOption: "owner"]))
+        let blank = base.appendingPathComponent("Blank.pdf")
+        try Self.scan(saying: "", to: blank)
+
+        let model = SearchableModel()
+        model.add([limited, locked, blank])
+        await model.waitUntilDone()
+        guard case .done(let copy, 1) = model.jobs[0].state else { return XCTFail("\(model.jobs[0].state)") }
+        let searchable = try XCTUnwrap(PDFDocument(url: copy))
+        XCTAssertFalse(searchable.isLocked)
+        XCTAssertFalse(searchable.allowsPrinting)
+        XCTAssertFalse(searchable.allowsCopying)
+        XCTAssertTrue(try XCTUnwrap(searchable.page(at: 0)?.string).localizedCaseInsensitiveContains("invoice total"))
+        XCTAssertEqual(model.jobs[1].state, .failed(String(localized: "This PDF needs a password to open, so Sammy can't read it.")))
+        XCTAssertEqual(model.jobs[2].state, .failed(String(localized: "Sammy found no text on its scanned pages, so no copy was made.")))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: base.appendingPathComponent("Blank (Searchable).pdf").path))
+    }
+
     /// A one-page PDF that's only a picture of big black text, like a scan.
     private static func scan(saying text: String, to url: URL) throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 1240, height: 1754, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

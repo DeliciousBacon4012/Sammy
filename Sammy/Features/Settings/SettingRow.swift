@@ -126,12 +126,7 @@ private struct StateBadge: View {
     let color: Color
 
     var body: some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.14), in: .capsule)
+        Badge(title, color: color)
     }
 }
 
@@ -140,12 +135,7 @@ struct RatingBadge: View {
     let rating: Rating
 
     var body: some View {
-        Text(rating.title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.14), in: .capsule)
+        Badge(rating.title, color: color)
             .accessibilityLabel(Text("Rating: \(rating.title)"))
     }
 

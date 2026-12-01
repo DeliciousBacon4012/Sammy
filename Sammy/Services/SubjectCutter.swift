@@ -21,7 +21,9 @@ nonisolated enum SubjectCutter {
         guard let observation = request.results?.first, !observation.allInstances.isEmpty else { throw Failure.noSubject }
         let buffer = try observation.generateMaskedImage(ofInstances: observation.allInstances, from: handler, croppedToInstancesExtent: true)
         let masked = CIImage(cvPixelBuffer: buffer)
-        let colorSpace = original.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        // A transparent PNG is RGB. Wide-color photos keep their space; gray, CMYK, and indexed
+        // pictures are drawn in sRGB, since RGBA can't be written in theirs.
+        let colorSpace = original.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
         guard let result = CIContext().createCGImage(masked, from: masked.extent, format: .RGBA8, colorSpace: colorSpace),
               let output = CGImageDestinationCreateWithURL(destination as CFURL, UTType.png.identifier as CFString, 1, nil) else { throw Failure.unwritable }
         CGImageDestinationAddImage(output, result, nil)

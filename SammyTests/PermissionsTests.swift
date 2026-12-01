@@ -49,9 +49,15 @@ final class PermissionsTests: XCTestCase {
         XCTAssertFalse(tool.canReset, "tccutil needs a bundle ID")
         XCTAssertTrue(camera.canReset)
 
-        // Without Full Disk Access a database can't be opened, and the whole read says so.
-        let missing = await PermissionsReader(databases: [user, folder.appendingPathComponent("none/TCC.db")]).read()
-        XCTAssertNil(missing)
+        // macOS 27 has no database for the user; the Mac's is enough.
+        let macOnly = await PermissionsReader(databases: [folder.appendingPathComponent("none/TCC.db"), system]).read()
+        let systemOnly = await PermissionsReader(databases: [system]).read()
+        XCTAssertNotNil(macOnly)
+        XCTAssertEqual(macOnly?.count, systemOnly?.count)
+
+        // Without Full Disk Access no database can be opened, and the whole read says so.
+        let locked = await PermissionsReader(databases: [folder.appendingPathComponent("none/TCC.db"), folder.appendingPathComponent("gone/TCC.db")]).read()
+        XCTAssertNil(locked)
     }
 
     /// Reset runs tccutil with the service's short name; a dry run, or a path, runs nothing.

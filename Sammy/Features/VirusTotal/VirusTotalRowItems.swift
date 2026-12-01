@@ -16,11 +16,7 @@ struct VirusTotalCapsule: View {
                 .controlSize(.mini)
                 .help(model.uploading.contains(key) ? "Sending to VirusTotal…" : "Checking with VirusTotal…")
         } else if let (text, detail, isWarning) = answer {
-            Text(text)
-                .font(.caption)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(isWarning ? AnyShapeStyle(.orange.opacity(0.18)) : AnyShapeStyle(.quaternary), in: .capsule)
+            Badge(text, color: isWarning ? .orange : nil)
                 .help(detail)
         }
     }

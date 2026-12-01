@@ -31,6 +31,7 @@ final class TracesModel {
     /// Entries in each trace that can be counted.
     private(set) var counts: [Trace: Int] = [:]
     private(set) var hasRead = false
+    @ObservationIgnored private var isReading = false
     private(set) var isWiping = false
     /// The traces the last wipe couldn't clear.
     private(set) var failed: Set<Trace> = []
@@ -73,6 +74,9 @@ final class TracesModel {
     var total: Int { wipeable.reduce(0) { $0 + (counts[$1] ?? 0) } }
 
     func read() async {
+        guard !isReading else { return }
+        isReading = true
+        defer { isReading = false }
         for trace in Trace.allCases {
             counts[trace] = await wiper.count(trace)
         }

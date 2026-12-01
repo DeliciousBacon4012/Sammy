@@ -26,7 +26,7 @@ struct DeveloperFilesView: View {
             .navigationSubtitle(subtitle)
             .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look for developer files again (⌘R)") { model.find() }
             .task {
-                if !model.hasFound { model.find() }
+                if !model.hasFound, !model.isFinding { model.find() }
             }
     }
 
@@ -37,6 +37,7 @@ struct DeveloperFilesView: View {
         } else if model.items.isEmpty {
             ContentUnavailableView {
                 Label("No Developer Files", systemImage: "checkmark.circle")
+                    .bounceOnAppear()
             } description: {
                 Text("Xcode, the simulators, and package managers have nothing stored to clear.")
             } actions: {

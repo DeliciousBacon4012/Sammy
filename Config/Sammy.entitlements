@@ -8,5 +8,9 @@
 	<!-- Clean Up › Photos reads the library once access is allowed. -->
 	<key>com.apple.security.personal-information.photos-library</key>
 	<true/>
+	<!-- Releases are signed ad hoc, with no team ID, so the hardened runtime's library
+	     validation would refuse to load Sparkle.framework, which has no team ID either. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
 </dict>
 </plist>

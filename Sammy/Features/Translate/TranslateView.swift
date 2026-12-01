@@ -34,10 +34,6 @@ struct TranslateView: View {
                 if case .success(let urls) = result { model.add(urls) }
             }
             .task { model.loadLanguages() }
-            // macOS hands over a session for the chosen languages, asking first if one needs downloading.
-            .translationTask(model.configuration) { session in
-                await model.run(using: LiveTranslator(session: session))
-            }
     }
 
     @ViewBuilder
@@ -50,7 +46,7 @@ struct TranslateView: View {
             } actions: {
                 Button("Choose Files…") { choosing = true }
             }
-            .background(isTargeted ? Color.accentColor.opacity(0.08) : .clear)
+            .dropHighlight(isTargeted)
         } else {
             List {
                 ForEach(model.jobs) { job in
@@ -85,6 +81,13 @@ struct TranslateView: View {
                 .fixedSize()
                 .disabled(model.languages.isEmpty)
                 .help("The language to translate into")
+                if model.isWorking {
+                    Button("Stop") { model.stop() }
+                        .buttonStyle(.glass)
+                        .keyboardShortcut(".", modifiers: .command)
+                        .help("Translate no more files after this one (⌘.)")
+                        .glassEffectID("stop", in: glass)
+                }
                 if model.jobs.contains(where: \.isFinished) {
                     Button("Clear") { model.clearFinished() }
                         .buttonStyle(.glass)

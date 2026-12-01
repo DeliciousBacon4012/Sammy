@@ -28,7 +28,7 @@ struct WiFiNetworksView: View {
                     .help("Read the saved networks again (⌘R)")
                 }
             }
-            .task { if !model.hasRead { await model.read() } }
+            .startOnce(unless: model.hasRead) { await model.read() }
             .confirmationDialog(
                 forgetting.map(title) ?? "",
                 isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
@@ -55,6 +55,7 @@ struct WiFiNetworksView: View {
             ContentUnavailableView("No Wi-Fi", systemImage: "wifi.slash", description: Text("This Mac has no Wi-Fi."))
         } else if model.networks.isEmpty {
             ContentUnavailableView("No Saved Networks", systemImage: "checkmark.circle", description: Text("This Mac doesn't remember any Wi-Fi network."))
+                .bounceOnAppear()
         } else {
             List(selection: $model.selection) {
                 Section {
@@ -68,6 +69,8 @@ struct WiFiNetworksView: View {
                 }
             }
             .listStyle(.inset)
+            .onDeleteCommand { if !model.selection.isEmpty { forgetting = model.selection } }
+            .onExitCommand { model.selection = [] }
             .contextMenu(forSelectionType: String.self) { names in
                 if !names.isEmpty {
                     Button("Forget…") { forgetting = names }

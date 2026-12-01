@@ -117,7 +117,7 @@ struct SizeText: View {
     var body: some View {
         if let size {
             Text(size.formatted(.byteCount(style: .file)))
-                .monospacedDigit()
+                .rollingNumber(size)
         } else {
             Text("Measuring…")
         }
@@ -168,9 +168,10 @@ struct GlassSummary: View {
                 ProgressView().controlSize(.small)
             } else if let systemImage {
                 Image(systemName: systemImage)
+                    .contentTransition(.symbolEffect(.replace))
             }
             Text(text)
-                .contentTransition(.numericText())
+                .rollingNumber(text)
                 .lineLimit(1)
         }
         .padding(.horizontal, 12)
@@ -205,6 +206,7 @@ struct CleanUpBar: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(.red)
+                .keyboardShortcut(.delete, modifiers: .command)
                 .disabled(!canMove || isBusy)
                 .confirmationDialog(title, isPresented: $confirms) {
                     Button("Move to Trash", role: .destructive) {

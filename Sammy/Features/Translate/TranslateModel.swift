@@ -52,6 +52,7 @@ final class TranslateModel {
     @ObservationIgnored private let fixedLanguages: [String]?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var running: Task<Void, Never>?
+    @ObservationIgnored private var stopping = false
 
     /// `fake` translates without macOS, for tests and dry runs, and `languages` stands in for the
     /// ones Translation knows.
@@ -124,13 +125,20 @@ final class TranslateModel {
         guard !isWorking else { return }
         isWorking = true
         let target = target
-        while let index = jobs.firstIndex(where: { $0.state == .waiting }) {
+        stopping = false
+        while !stopping, let index = jobs.firstIndex(where: { $0.state == .waiting }) {
             jobs[index].state = .working
             let job = jobs[index]
             let state = await Self.translate(job.source, to: target, with: translator)
             if let current = jobs.firstIndex(where: { $0.id == job.id }) { jobs[current].state = state }
         }
         isWorking = false
+    }
+
+    /// Files not started yet are dropped from the list; the one being translated finishes.
+    func stop() {
+        stopping = true
+        jobs.removeAll { $0.state == .waiting }
     }
 
     func remove(_ job: TranslateJob) {
@@ -164,19 +172,24 @@ final class TranslateModel {
                 for index in cues.indices { cues[index].lines = Subtitles.wrap(translated[index]) }
                 (output, count) = (SubRip.write(cues), cues.count)
             } else {
+                // A paragraph at a time, with lines wrapped only to fit joined, so each sentence
+                // is translated whole. Translation answers a line break with a blank line, so
+                // those go back to single breaks.
+                let paragraphs = text.components(separatedBy: "\n\n").map(unwrap)
+                let translated = try await translator.translate(paragraphs).map { $0.replacingOccurrences(of: "\n\n", with: "\n") }
                 let lines = text.components(separatedBy: .newlines)
-                let translated = try await translator.translate(lines)
-                (output, count) = (translated.joined(separator: "\n"), lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count)
+                let joined = translated.joined(separator: "\n\n")
+                (output, count) = (text.hasSuffix("\n") && !joined.hasSuffix("\n") ? joined + "\n" : joined, lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count)
             }
             let destination = destination(for: source, language: target)
             try await write(output, to: destination)
             return .done(destination, count)
         } catch let error as TranslationError {
-            Log.app.error("Couldn't translate a file: \(error.logCode, privacy: .public)")
+            Log.files.error("Couldn't translate a file: \(error.logCode, privacy: .public)")
             return .failed(error.failureReason ?? error.errorDescription ?? String(localized: "Sammy couldn't translate this file."))
         } catch {
-            Log.app.error("Couldn't translate a file: \(error.logCode, privacy: .public)")
-            return .failed(String(localized: "Sammy couldn't translate this file."))
+            Log.files.error("Couldn't translate a file: \(error.logCode, privacy: .public)")
+            return .failed(String(localized: "Sammy couldn't translate this file: \(OutputFolder.reason(error))"))
         }
     }
 
@@ -205,8 +218,36 @@ final class TranslateModel {
     }
 
     @concurrent private static func read(_ url: URL) async throws -> String {
-        let data = try Data(contentsOf: url)
-        return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        decode(try Data(contentsOf: url))
+    }
+
+    /// Joins lines broken only to fit a width. A line that ends a sentence, or is empty, keeps
+    /// its break, so lists and short lines stay as they are.
+    nonisolated static func unwrap(_ paragraph: String) -> String {
+        let lines = paragraph.components(separatedBy: "\n")
+        var result = ""
+        for (index, line) in lines.enumerated() {
+            result += line
+            guard index < lines.count - 1 else { break }
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let endsSentence = trimmed.last.map { ".!?:;…。！？\"”)".contains($0) } ?? true
+            result += endsSentence || lines[index + 1].trimmingCharacters(in: .whitespaces).isEmpty ? "\n" : " "
+        }
+        return result
+    }
+
+    /// Text in UTF-8, or UTF-16 as Windows tools often save subtitles, or Latin-1 at worst.
+    /// Line endings become "\n", so Windows files split into lines and paragraphs too.
+    nonisolated static func decode(_ data: Data) -> String {
+        let bytes = [UInt8](data.prefix(3))
+        let text: String = if bytes.starts(with: [0xFE, 0xFF]) || bytes.starts(with: [0xFF, 0xFE]) {
+            String(data: data, encoding: .utf16) ?? ""
+        } else if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
+            String(decoding: data.dropFirst(3), as: UTF8.self)
+        } else {
+            String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        }
+        return text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
     }
 
     @concurrent private static func write(_ text: String, to url: URL) async throws {
@@ -215,7 +256,7 @@ final class TranslateModel {
 
     /// "Talk.fr.srt" beside "Talk.srt", or "Talk 2.fr.srt" if that's taken.
     nonisolated static func destination(for source: URL, language: String, extension: String? = nil) -> URL {
-        let folder = source.deletingLastPathComponent()
+        let folder = OutputFolder.folder(for: source)
         let name = source.deletingPathExtension().lastPathComponent
         let ext = `extension` ?? source.pathExtension.lowercased()
         var number = 1

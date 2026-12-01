@@ -19,6 +19,14 @@
 			</array>
 		</dict>
 	</array>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/DeliciousBacon4012/Sammy/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>bZZ1GYlVghHkdknVIPDOlDmnTX9QXGkdv9Ggpa7Jdlk=</string>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Lock Down turns Bluetooth off when you ask it to.</string>
 	<key>NSServices</key>

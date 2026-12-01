@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 /// One PDF in Make Searchable.
 struct SearchableJob: Identifiable, Equatable {
@@ -30,7 +31,7 @@ struct SearchableJob: Identifiable, Equatable {
 @Observable
 final class SearchableModel {
     private(set) var jobs: [SearchableJob] = []
-    @ObservationIgnored private var running: Task<Void, Never>?
+    private var running: Task<Void, Never>?
 
     var isWorking: Bool { running != nil }
     var doneCount: Int { jobs.filter { if case .done = $0.state { true } else { false } }.count }
@@ -78,11 +79,17 @@ final class SearchableModel {
         } catch SearchablePDF.Failure.alreadySearchable {
             return .alreadySearchable
         } catch SearchablePDF.Failure.locked {
-            return .failed(String(localized: "This PDF has a password, and saving it again would remove it."))
+            return .failed(String(localized: "This PDF needs a password to open, so Sammy can't read it."))
         } catch SearchablePDF.Failure.unreadable {
             return .failed(String(localized: "Sammy couldn't read this PDF."))
+        } catch SearchablePDF.Failure.noText {
+            return .failed(String(localized: "Sammy found no text on its scanned pages, so no copy was made."))
+        } catch SearchablePDF.Failure.unwritable {
+            Log.files.error("Make Searchable couldn't write its copy")
+            return .failed(String(localized: "Sammy couldn't save the copy in \(destination.deletingLastPathComponent().lastPathComponent)."))
         } catch {
-            return .failed(String(localized: "Sammy couldn't save the searchable copy."))
+            Log.files.error("Make Searchable failed: \(error.logCode, privacy: .public)")
+            return .failed(String(localized: "Vision couldn't read the pages: \(OutputFolder.reason(error))"))
         }
     }
 }
