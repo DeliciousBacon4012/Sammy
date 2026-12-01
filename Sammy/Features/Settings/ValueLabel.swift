@@ -32,3 +32,21 @@ nonisolated enum ValueLabel {
         }
     }
 }
+
+/// Sammy's recommendation for a setting, shown on every row: what it is in words, and whether
+/// the Mac already follows it.
+nonisolated struct Recommendation: Equatable {
+    /// The recommended value in the control's stored form.
+    let value: Value
+    /// "Off", "Scale", "0.25 s".
+    let text: String
+    let isFollowed: Bool
+
+    /// Nil for one-time actions, which have nothing to recommend between.
+    init?(for setting: Setting, shown reading: Reading?) {
+        guard let suggested = setting.suggested else { return nil }
+        value = suggested
+        text = ValueLabel.text(suggested, for: setting)
+        isFollowed = reading?.value?.matches(suggested) ?? false
+    }
+}

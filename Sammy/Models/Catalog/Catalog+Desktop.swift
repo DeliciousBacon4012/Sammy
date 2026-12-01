@@ -76,6 +76,30 @@ nonisolated extension Catalog {
             note: "Nothing stays pinned; the Dock lists only the apps that are running.", owner: false,
             relaunches: [.dock]
         ),
+        .toggle(
+            "dock.magnification", .dock, "Magnify icons under the pointer", .user("com.apple.dock", "magnification"),
+            suggest: false, defaultOn: false, rating: .optional, tags: [.looks],
+            note: "Icons grow as the pointer passes over them.", owner: false,
+            relaunches: [.dock]
+        ),
+        .toggle(
+            "dock.springLoading", .dock, "Spring-loading on every Dock item", .user("com.apple.dock", "enable-spring-load-actions-on-all-items"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience, .hidden],
+            note: "Hold a dragged file over any app in the Dock to bring its windows forward, then drop it where you want.", owner: false,
+            relaunches: [.dock]
+        ),
+        .toggle(
+            "dock.singleApp", .dock, "Clicking an app hides all the others", .user("com.apple.dock", "single-app"),
+            suggest: false, defaultOn: false, rating: .optional, tags: [.declutter, .hidden],
+            note: "One app on screen at a time: switching from the Dock hides every other app.", owner: false,
+            relaunches: [.dock]
+        ),
+        .toggle(
+            "dock.processIndicators", .dock, "Show a dot under open apps", .user("com.apple.dock", "show-process-indicators"),
+            suggest: true, defaultOn: true, rating: .optional, tags: [.looks],
+            note: "The small dot under an app's icon while it's open. Off makes open and closed apps look the same.", owner: false,
+            relaunches: [.dock]
+        ),
         .action(
             "dock.clearApps", .dock, "Remove all apps from the Dock", .dockClearApps, button: "Remove All",
             rating: .optional, tags: [.declutter],
@@ -97,6 +121,23 @@ nonisolated extension Catalog {
             note: "No more Mission Control, Notes, or the screen saver appearing when the pointer reaches a corner.",
             relaunches: [.dock]
         ),
+        .number(
+            "windows.missionControlSpeed", .windows, "Mission Control animation time", .user("com.apple.dock", "expose-animation-duration"),
+            range: 0...1, step: 0.05, unit: .seconds, suggest: .double(0.15),
+            rating: .optional, tags: [.speed, .hidden],
+            note: "How long Mission Control takes to spread windows out. 0 is instant.", owner: false,
+            relaunches: [.dock]
+        ),
+        .toggle(
+            "windows.tileByEdgeDrag", .windows, "Tile windows by dragging them to an edge", .user("com.apple.WindowManager", "EnableTilingByEdgeDrag"),
+            suggest: true, defaultOn: true, rating: .optional, tags: [.convenience],
+            note: "Drag a window to the left or right edge to make it fill that half.", owner: false
+        ),
+        .toggle(
+            "windows.fillByTopDrag", .windows, "Fill the screen by dragging a window to the top", .user("com.apple.WindowManager", "EnableTopTilingByEdgeDrag"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.convenience],
+            note: "Off stops windows filling the screen when you move them near the menu bar by accident.", owner: false
+        ),
         .toggle(
             "windows.groupByApp", .windows, "Group windows by app in Mission Control", .user("com.apple.dock", "expose-group-apps"),
             suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
@@ -112,6 +153,18 @@ nonisolated extension Catalog {
             "windows.tiledMargins", .windows, "Leave gaps between tiled windows", .user("com.apple.WindowManager", "EnableTiledWindowMargins"),
             suggest: false, defaultOn: true, rating: .optional, tags: [.looks],
             note: "Off puts tiled windows edge to edge, using every pixel.", owner: false
+        ),
+        .toggle(
+            "windows.desktopWidgets", .windows, "Show widgets on the desktop", .user("com.apple.WindowManager", "StandardHideWidgets"),
+            on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
+            note: "Widgets you add sit on the desktop behind your windows. Off keeps them in Notification Center only.", owner: false,
+            relaunches: [.windowManager]
+        ),
+        .toggle(
+            "windows.stageManagerWidgets", .windows, "Show widgets in Stage Manager", .user("com.apple.WindowManager", "StageManagerHideWidgets"),
+            on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
+            note: "With Stage Manager on, desktop widgets show beside your apps. Off hides them there.", owner: false,
+            relaunches: [.windowManager]
         ),
         .number(
             "windows.resizeTime", .windows, "Sheet and dialog animation time", .global("NSWindowResizeTime"),
@@ -144,6 +197,23 @@ nonisolated extension Catalog {
             [Choice(.string("Automatic"), "Automatically"), Choice(.string("WhenScrolling"), "When Scrolling"), Choice(.string("Always"), "Always")],
             suggest: .string("Always"), default: .string("Automatic"), rating: .optional, tags: [.convenience],
             note: "Always shows how long a page is and where you are in it.", owner: false
+        ),
+        .choice(
+            "windows.preferTabs", .windows, "Open documents in tabs", .global("AppleWindowTabbingMode"),
+            [Choice(.string("manual"), "Never"), Choice(.string("fullscreen"), "In Full Screen"), Choice(.string("always"), "Always")],
+            suggest: .string("fullscreen"), default: .string("fullscreen"), rating: .optional, tags: [.declutter],
+            note: "Always opens new documents as tabs in the window you're in, instead of new windows. Apps use it once they're reopened.", owner: false
+        ),
+        .toggle(
+            "windows.askToKeepChanges", .windows, "Ask to keep changes when closing documents", .global("NSCloseAlwaysConfirmsChanges"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
+            note: "Off saves every change quietly when you close a document. On asks first, so a stray edit isn't kept without you knowing.", owner: false
+        ),
+        .toggle(
+            "windows.dragWithGesture", .windows, "Move windows by dragging anywhere with ⌃⌘", .global("NSWindowShouldDragOnGesture"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.convenience, .hidden],
+            note: "Hold Control and Command and drag anywhere in a window, not only its title bar. A few apps use ⌃⌘-click for their own menus.", owner: false,
+            needs: [.logout]
         ),
     ]
 
@@ -295,6 +365,12 @@ nonisolated extension Catalog {
             note: "Adds Quit Finder to its menu. Quitting also hides the desktop icons until Finder opens again.", owner: false,
             relaunches: [.finder]
         ),
+        .toggle(
+            "finder.removeOldTrash", .finder, "Empty the Trash of items older than 30 days", .user("com.apple.finder", "FXRemoveOldTrashItems"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.freesSpace],
+            note: "Anything in the Trash for 30 days is deleted for good, so it stops taking space without you thinking about it.", owner: false,
+            relaunches: [.finder]
+        ),
     ]
 
     static let menuBar: [Setting] = [
@@ -303,6 +379,25 @@ nonisolated extension Catalog {
             suggest: false, defaultOn: true, rating: .optional, tags: [.declutter],
             note: "Now Playing, Bluetooth, Sound, AirDrop, Display, Focus, Stage Manager, and Screen Mirroring. They stay in Control Center.",
             needs: [.logout], relaunches: [.controlCenter]
+        ),
+        .toggle(
+            "menuBar.menuIcons", .menuBar, "Show icons in menus", .global("NSMenuEnableActionImages"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.looks, .declutter, .hidden],
+            note: "macOS 26 puts a small icon beside most menu commands. Off brings back plain text menus, in apps as they open.", owner: false
+        ),
+        .number(
+            "menuBar.iconSpacing", .menuBar, "Space between menu bar icons", .host(PreferenceKey.globalDomain, "NSStatusItemSpacing"),
+            range: 0...24, step: 1, unit: .points, suggest: .int(8), default: .int(16),
+            rating: .optional, tags: [.declutter, .hidden],
+            note: "Less space fits more icons beside the notch.", owner: false,
+            needs: [.logout]
+        ),
+        .number(
+            "menuBar.iconPadding", .menuBar, "Padding around menu bar icons", .host(PreferenceKey.globalDomain, "NSStatusItemSelectionPadding"),
+            range: 0...24, step: 1, unit: .points, suggest: .int(10), default: .int(16),
+            rating: .optional, tags: [.declutter, .hidden],
+            note: "The highlight around an icon you click. Smaller keeps icons closer together.", owner: false,
+            needs: [.logout]
         ),
         .toggle(
             "menuBar.wifiIcon", .menuBar, "Show the Wi-Fi icon", .host("com.apple.controlcenter", "NSStatusItem Visible WiFi"),
@@ -333,7 +428,8 @@ nonisolated extension Catalog {
             kind: .dateFormat, suggest: .string("EEE d MMM HH:mm:ss"),
             rating: .optional, tags: [.looks, .hidden],
             note: "A date pattern; the suggestion reads like Sun 27 Sep 21:10:05.",
-            relaunches: [.controlCenter]
+            relaunches: [.controlCenter],
+            retired: "macOS 11 and later ignore the clock's format; its switches set it instead."
         ),
         .toggle(
             "menuBar.clockDetails", .menuBar, "Clock shows 24-hour time, seconds, weekday, and date", .recipe(.clockDetails),

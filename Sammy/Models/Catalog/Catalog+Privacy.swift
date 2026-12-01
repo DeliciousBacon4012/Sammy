@@ -2,7 +2,7 @@ import Foundation
 
 // Privacy, security, and the network.
 nonisolated extension Catalog {
-    static let privacyAndSecurity: [Setting] = privacy + security + network
+    static let privacyAndSecurity: [Setting] = privacy + security + network + sharing
 
     static let privacy: [Setting] = [
         .toggle(
@@ -20,6 +20,27 @@ nonisolated extension Catalog {
             "privacy.siriRecordings", .privacy, "Share Siri and Dictation recordings with Apple", .user("com.apple.assistant.support", "Siri Data Sharing Opt-In Status"),
             on: .int(1), off: .int(2), suggest: false, defaultOn: false, rating: .recommended, tags: [.privacy],
             note: "Apple uses them to improve Siri, and people may listen to some of them."
+        ),
+        .toggle(
+            "privacy.improveSearch", .privacy, "Help Apple improve Search", .user("com.apple.assistant.support", "Search Queries Data Sharing Status"),
+            on: .int(1), off: .int(2), suggest: false, defaultOn: false, rating: .recommended, tags: [.privacy],
+            note: "Sends what you search for in Spotlight and Safari to Apple, to improve its results.", owner: false
+        ),
+        .toggle(
+            "privacy.enhancedVisualSearch", .privacy, "Enhanced Visual Search in Photos", .user("com.apple.photos.shareddefaults", "IPXDefaultEnhancedVisualSearchEnabled"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy],
+            note: "Photos recognizes landmarks by sending encrypted pieces of your pictures to Apple. Off keeps photo analysis on your Mac.", owner: false,
+            relaunches: [.photos]
+        ),
+        .toggle(
+            "privacy.siriWhenLocked", .privacy, "Siri while the Mac is locked", .user("com.apple.Siri", "LockscreenEnabled"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.security, .opsec],
+            note: "Siri answers even when the Mac is locked. Off means nobody can ask it anything without unlocking first.", owner: false
+        ),
+        .toggle(
+            "privacy.crashDialog", .privacy, "Offer to send crash reports to Apple", .user("com.apple.CrashReporter", "DialogType"),
+            on: .string("basic"), off: .string("none"), suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .declutter],
+            note: "The window that appears when an app crashes, offering to send the report. Off stops it; reports stay on your Mac.", owner: false
         ),
         .toggle(
             "privacy.lookUpSuggestions", .privacy, "Look Up suggestions", .user("com.apple.lookup.shared", "LookupSuggestionsDisabled"),
@@ -65,6 +86,27 @@ nonisolated extension Catalog {
             needs: [.logout]
         ),
         .toggle(
+            "privacy.autoTimeZone", .privacy, "Set the time zone from your location", .system("/Library/Preferences/com.apple.timezone.auto", "Active"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .opsec],
+            note: "Location Services checks where you are to keep the time zone right. Off keeps the time zone you set.", owner: false
+        ),
+        .toggle(
+            "privacy.powerNap", .privacy, "Power Nap", .recipe(.power(.powerNap)),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .opsec],
+            note: "While asleep, the Mac wakes now and then to fetch mail, iCloud, and updates. Off keeps it quiet and off the network until you wake it.", owner: false
+        ),
+        .toggle(
+            "privacy.tcpKeepAlive", .privacy, "Stay connected while asleep", .recipe(.power(.tcpKeepAlive)),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy, .opsec],
+            note: "Keeps network connections open during sleep, for Find My and messages. Off takes a sleeping Mac off the network, but Find My can't locate it then.", owner: false
+        ),
+        .action(
+            "privacy.notificationPreviews", .privacy, "Notification previews on the lock screen", .openSettings(.notifications), button: "Open Notifications",
+            rating: .recommended, tags: [.privacy, .opsec],
+            note: "Previews show message text to anyone looking at a locked Mac. Set Show Previews to When Unlocked in Notifications settings.",
+            owner: false
+        ),
+        .toggle(
             "privacy.lockImmediately", .privacy, "Ask for the password as soon as the screen locks", .recipe(.screenLockImmediately),
             suggest: true, rating: .recommended, tags: [.security, .opsec],
             note: "No grace period after sleep or the screen saver, when anyone could still open the Mac.",
@@ -84,6 +126,28 @@ nonisolated extension Catalog {
             note: "Your Mac ignores pings and port scans, so it's harder to find on public Wi-Fi."
         ),
         .toggle(
+            "security.firewallBlockAll", .security, "Firewall blocks all incoming connections", .recipe(.firewallBlockAll),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.security, .opsec],
+            note: "Nothing on the network can reach your Mac, but AirDrop, screen sharing, and other sharing stop working.", owner: false
+        ),
+        .toggle(
+            "security.passwordHints", .security, "Show password hints after wrong tries", .system("/Library/Preferences/com.apple.loginwindow", "RetriesUntilHint"),
+            on: .int(3), off: .int(0), suggest: false, defaultOn: true, rating: .recommended, tags: [.security, .opsec],
+            note: "After three wrong passwords, the login window shows your hint, which can help someone guess the password.", owner: false
+        ),
+        .toggle(
+            "security.destroyFVKeyOnStandby", .security, "Ask for the password after standby", .recipe(.power(.destroyFVKeyOnStandby)),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.security, .opsec],
+            note: "After a few hours asleep the Mac goes into standby; with this on, FileVault forgets its key then, so waking needs your password, and Power Nap stops during standby. Apple doesn't say whether Macs with Apple silicon follow it.",
+            owner: false
+        ),
+        .action(
+            "security.autoLogin", .security, "Turn off automatic login", .disableAutoLogin, button: "Turn Off",
+            rating: .recommended, tags: [.security],
+            note: "Automatic login opens your account at startup without a password. FileVault already prevents it; this makes sure.",
+            owner: false, needs: [.cannotUndo]
+        ),
+        .toggle(
             "security.guestUser", .security, "Allow the Guest user", .system("/Library/Preferences/com.apple.loginwindow", "GuestEnabled"),
             suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
             note: "A guest could use your Mac without a password."
@@ -93,10 +157,26 @@ nonisolated extension Catalog {
             suggest: true, defaultOn: false, rating: .optional, tags: [.opsec, .security],
             note: "Hides the list of accounts, so someone at the login screen doesn't learn your account name.", owner: false
         ),
+        .text(
+            "security.lockMessage", .security, "Message on the lock screen", .system("/Library/Preferences/com.apple.loginwindow", "LoginwindowText"),
+            kind: .message, suggest: nil, default: .string(""),
+            rating: .optional, tags: [.security],
+            note: "Shows under the password field, so whoever finds a lost Mac knows how to return it, like an email address. Empty shows nothing.", owner: false
+        ),
         .toggle(
             "security.autoSecurityUpdates", .security, "Install security fixes automatically", .recipe(.autoSecurityUpdates),
             suggest: true, defaultOn: true, rating: .recommended, tags: [.security],
             note: "Security responses and system data files install on their own. Full macOS upgrades still ask."
+        ),
+        .toggle(
+            "security.autoDownloadUpdates", .security, "Download macOS updates automatically", .system("/Library/Preferences/com.apple.SoftwareUpdate", "AutomaticDownload"),
+            suggest: true, defaultOn: true, rating: .recommended, tags: [.security],
+            note: "Updates download in the background, so a security fix is ready to install the moment you are.", owner: false
+        ),
+        .toggle(
+            "security.autoInstallMacOS", .security, "Install macOS updates automatically", .system("/Library/Preferences/com.apple.SoftwareUpdate", "AutomaticallyInstallMacOSUpdates"),
+            suggest: true, defaultOn: false, rating: .optional, tags: [.security, .convenience],
+            note: "Installs downloaded updates overnight, restarting if needed. Off lets you pick the time, so an update never surprises you mid-task.", owner: false
         ),
         .toggle(
             "security.shareAnalytics", .security, "Share Mac analytics and crash reports", .recipe(.shareAnalytics),
@@ -119,11 +199,24 @@ nonisolated extension Catalog {
             "security.downloadWarning", .security, "Warn when opening downloaded files", .user("com.apple.LaunchServices", "LSQuarantine"),
             suggest: false, defaultOn: true, rating: .risky, tags: [.convenience],
             note: "The \"downloaded from the internet, are you sure?\" question. Newer macOS may ask anyway.", owner: false,
-            needs: [.logout], waits: true
+            needs: [.logout], waits: true,
+            retired: "Newer macOS ignores this and always asks."
         ),
     ]
 
     static let network: [Setting] = [
+        .action(
+            "network.privateWiFiAddress", .network, "Private Wi-Fi Address", .openSettings(.wifi), button: "Open Wi-Fi Settings",
+            rating: .recommended, tags: [.privacy, .opsec],
+            note: "Each network sees a different, changing hardware address, so you can't be followed from one to the next. Rotating is macOS's default for networks you haven't changed. Since macOS 15.6 only Wi-Fi settings can change it: check each saved network's Details.",
+            owner: false
+        ),
+        .toggle(
+            "network.airPlayReceiver", .network, "AirPlay Receiver", .host("com.apple.controlcenter", "AirplayRecieverEnabled"),
+            suggest: false, defaultOn: true, rating: .recommended, tags: [.security, .opsec],
+            note: "Lets nearby devices stream to your Mac, which keeps it listening on the network for them. Off closes that door.", owner: false,
+            relaunches: [.controlCenter]
+        ),
         .text(
             "network.computerName", .network, "This Mac's name on networks", .recipe(.computerName),
             kind: .computerName, suggest: .string("MacBook"),
@@ -158,6 +251,41 @@ nonisolated extension Catalog {
             on: .bool(false), off: .bool(true), suggest: false, defaultOn: true, rating: .risky, tags: [.opsec, .privacy],
             note: "Off is more private on public Wi-Fi, but can break AirDrop, AirPlay, and finding printers.", owner: false,
             waits: true
+        ),
+    ]
+
+    /// Services that let other computers in. All off on a new Mac; these make sure they stay off.
+    static let sharing: [Setting] = [
+        .toggle(
+            "sharing.screenSharing", .sharing, "Screen Sharing", .recipe(.sharingService(.screenSharing)),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Lets others see and control your screen over the network.", owner: false
+        ),
+        .toggle(
+            "sharing.fileSharing", .sharing, "File Sharing", .recipe(.sharingService(.fileSharing)),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Shares folders with other computers over the network.", owner: false
+        ),
+        .toggle(
+            "sharing.remoteAppleEvents", .sharing, "Remote Apple Events", .recipe(.remoteAppleEvents),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Lets apps on other Macs send commands to this one.", owner: false,
+            needs: [.fullDiskAccess]
+        ),
+        .toggle(
+            "sharing.printerSharing", .sharing, "Printer Sharing", .recipe(.printerSharing),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.security],
+            note: "Lets others on the network print to your printers.", owner: false
+        ),
+        .toggle(
+            "sharing.contentCaching", .sharing, "Content Caching", .recipe(.contentCaching),
+            suggest: false, defaultOn: false, rating: .optional, tags: [.privacy],
+            note: "Keeps copies of updates and iCloud data for nearby devices, using disk space and announcing your Mac on the network.", owner: false
+        ),
+        .toggle(
+            "sharing.mediaSharing", .sharing, "Media Sharing", .recipe(.mediaSharing),
+            suggest: false, defaultOn: false, rating: .recommended, tags: [.privacy],
+            note: "Home Sharing, and sharing your Music and TV libraries with guests on the network.", owner: false
         ),
     ]
 }

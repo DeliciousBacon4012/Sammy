@@ -25,8 +25,15 @@ nonisolated struct Setting: Identifiable, Hashable, Sendable {
     let relaunches: Set<RelaunchedApp>
     /// Can break things, so it waits in the restart queue instead of applying at once.
     let waitsForRestart: Bool
+    /// Why it's no longer listed: macOS stopped reading it. Kept so History can still undo it.
+    var retired: String? = nil
 
     var needsAdmin: Bool { storage.needsAdmin }
+
+    /// A row that guides you to System Settings instead of changing anything itself.
+    var isGuide: Bool {
+        if case .recipe(.openSettings) = storage { true } else { false }
+    }
 
     /// Whether a switch with this value shows as on. Values are in their stored form, so for a
     /// setting kept as "…Disabled", true means off. Nil for anything but a switch.
@@ -149,6 +156,8 @@ nonisolated enum TextKind: Hashable, Sendable {
     case dateFormat
     /// A name for the Mac on networks: letters, digits, and hyphens.
     case computerName
+    /// A line of text for others to read; empty removes it.
+    case message
 }
 
 /// What a setting needs besides the change itself.
@@ -179,6 +188,9 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
     case messages = "Messages"
     case music = "Music"
     case diskUtility = "Disk Utility"
+    case photos = "Photos"
+    /// Draws desktop widgets, Stage Manager, and window tiling.
+    case windowManager = "WindowManager"
 
     /// Regular apps are never quit for you, since they may hold unsaved work; Sammy offers to
     /// reopen them. The rest are system processes that relaunch the moment they quit.
@@ -188,7 +200,7 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
 
     var bundleIdentifier: String? {
         switch self {
-        case .dock, .finder, .systemUIServer, .controlCenter, .sharingd: nil
+        case .dock, .finder, .systemUIServer, .controlCenter, .sharingd, .windowManager: nil
         case .safari: "com.apple.Safari"
         case .textEdit: "com.apple.TextEdit"
         case .terminal: "com.apple.Terminal"
@@ -196,6 +208,7 @@ nonisolated enum RelaunchedApp: String, CaseIterable, Hashable, Sendable {
         case .messages: "com.apple.MobileSMS"
         case .music: "com.apple.Music"
         case .diskUtility: "com.apple.DiskUtility"
+        case .photos: "com.apple.Photos"
         }
     }
 }

@@ -7,6 +7,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case spctl = "/usr/sbin/spctl"
     case pmset = "/usr/bin/pmset"
     case networksetup = "/usr/sbin/networksetup"
+    case netstat = "/usr/sbin/netstat"
+    case lsof = "/usr/sbin/lsof"
     case nvram = "/usr/sbin/nvram"
     case sysadminctl = "/usr/sbin/sysadminctl"
     case launchctl = "/bin/launchctl"
@@ -17,6 +19,34 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case killall = "/usr/bin/killall"
     /// Runs an admin batch after the standard administrator password dialog.
     case osascript = "/usr/bin/osascript"
+    /// Reads and changes Printer Sharing.
+    case cupsctl = "/usr/sbin/cupsctl"
+    case assetCacheManager = "/usr/bin/AssetCacheManagerUtil"
+    /// Lists simulators. Xcode installs it; the `simctl` inside Xcode is a script that may run
+    /// Xcode's first-launch setup, so Sammy runs this one directly.
+    case simctl = "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/bin/simctl"
+    /// Lists app extensions, like Safari's.
+    case pluginkit = "/usr/bin/pluginkit"
+    /// Lists the files an installer package put on the Mac.
+    case pkgutil = "/usr/sbin/pkgutil"
+    /// Reads, and as root changes, a network interface's hardware address.
+    case ifconfig = "/sbin/ifconfig"
+    /// Lists what starts on its own (`dumpbtm`): login items, agents, and daemons.
+    case sfltool = "/usr/bin/sfltool"
+    /// Resets an app's privacy permission, so it has to ask again.
+    case tccutil = "/usr/bin/tccutil"
+    /// Lists configuration profiles and whether an organization manages the Mac.
+    case profiles = "/usr/bin/profiles"
+    /// Lists local Time Machine snapshots (`listlocalsnapshots`, read-only).
+    case tmutil = "/usr/bin/tmutil"
+    /// Unpacks a downloaded update's zip archive.
+    case ditto = "/usr/bin/ditto"
+    /// Opens a downloaded update's disk image, read-only and hidden from Finder, and closes it.
+    case hdiutil = "/usr/bin/hdiutil"
+    /// Homebrew on Apple silicon, when it's installed: only `outdated --cask` is run.
+    case brew = "/opt/homebrew/bin/brew"
+    /// Homebrew on an Intel Mac.
+    case brewIntel = "/usr/local/bin/brew"
 }
 
 nonisolated struct CommandOutput: Hashable, Sendable {
@@ -30,15 +60,25 @@ nonisolated protocol CommandRunning: Sendable {
     func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput?
 }
 
+/// Runs nothing and answers nothing, for dry runs where a tool must never run.
+nonisolated struct NoCommandRunner: CommandRunning {
+    func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? { nil }
+}
+
 nonisolated struct ProcessRunner: CommandRunning {
     /// Status checks answer at once; anything slower is stuck.
     var timeout: Duration = .seconds(5)
+    /// Added to Sammy's own environment, for tools like Homebrew that read settings from it.
+    var environment: [String: String] = [:]
 
     @concurrent
     func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool.rawValue)
         process.arguments = arguments
+        if !environment.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+        }
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

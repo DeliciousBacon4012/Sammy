@@ -6,6 +6,8 @@ final class FakePreferences: PreferencesStore, @unchecked Sendable {
     var storage: [PreferenceKey: StoredValue] = [:]
     /// Writes to these domains fail, to test rolling back.
     var failingDomains: Set<String> = []
+    /// Writes to these keys seem to work but don't stick, like a key macOS no longer reads.
+    var ignoredKeys: Set<PreferenceKey> = []
 
     func value(for key: PreferenceKey) -> Value? { storage[key]?.value }
     func count(for key: PreferenceKey) -> Int? { (storage[key]?.propertyList as? [Any])?.count }
@@ -13,6 +15,7 @@ final class FakePreferences: PreferencesStore, @unchecked Sendable {
 
     func write(_ value: Value, for key: PreferenceKey) throws {
         if failingDomains.contains(key.domain) { throw ApplyError.couldNotWrite(key.domain) }
+        if ignoredKeys.contains(key) { return }
         storage[key] = StoredValue(value)
     }
 
@@ -29,13 +32,20 @@ final class FakePreferences: PreferencesStore, @unchecked Sendable {
 /// Answers each command with prepared output, and remembers what was asked.
 final class FakeCommands: CommandRunning, @unchecked Sendable {
     var outputs: [String: CommandOutput] = [:]
+    /// Every run, in order, as the tool's arguments.
+    var runs: [[String]] { lock.withLock { recorded } }
+    private var recorded: [[String]] = []
+    private let lock = NSLock()
 
     func set(_ tool: Tool, _ arguments: [String], status: Int32 = 0, _ text: String) {
         outputs[([tool.rawValue] + arguments).joined(separator: " ")] = CommandOutput(status: status, text: text)
     }
 
     func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
-        outputs[([tool.rawValue] + arguments).joined(separator: " ")]
+        lock.withLock {
+            recorded.append(arguments)
+            return outputs[([tool.rawValue] + arguments).joined(separator: " ")]
+        }
     }
 }
 
@@ -55,9 +65,12 @@ final class FakeAdminRunner: AdminRunning, @unchecked Sendable {
     enum Answer { case worked, canceled, results([Bool]) }
     var answer: Answer = .worked
     var calls: [(steps: [[AdminCommand]], prompt: String)] = []
+    /// Runs as the password is accepted, so a test can change what the fake Mac reads afterwards.
+    var onRun: (([[AdminCommand]]) -> Void)?
 
     func run(_ steps: [[AdminCommand]], prompt: String) async throws -> [Bool] {
         calls.append((steps, prompt))
+        if case .worked = answer { onRun?(steps) }
         switch answer {
         case .worked: return Array(repeating: true, count: steps.count)
         case .canceled: throw AdminError.canceled
@@ -75,4 +88,54 @@ final class FakeRestarter: MacRestarting, @unchecked Sendable {
 final class FakeRelauncher: AppRelaunching, @unchecked Sendable {
     var relaunched: [Set<RelaunchedApp>] = []
     func relaunch(_ processes: Set<RelaunchedApp>) async { relaunched.append(processes) }
+}
+
+/// A Trash that's a plain folder, so tests never touch the real one.
+final class FakeTrash: Trashing, @unchecked Sendable {
+    let folder: URL
+    /// Paths that refuse to move, as macOS does with files it protects.
+    var refused: Set<String> = []
+
+    init(folder: URL) {
+        self.folder = folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    func trash(_ url: URL) throws -> URL {
+        if refused.contains(url.path) { throw CocoaError(.fileWriteNoPermission) }
+        var taken: Set<String> = []
+        let destination = URL(fileURLWithPath: AppsModel.trashDestination(for: url.lastPathComponent, in: folder, taken: &taken))
+        try FileManager.default.moveItem(at: url, to: destination)
+        return destination
+    }
+
+    func putBack(_ trashed: URL, to original: URL) throws {
+        try FileManager.default.moveItem(at: trashed, to: original)
+    }
+}
+
+final class FakeRunningApps: RunningApps, @unchecked Sendable {
+    var running: Set<String> = []
+    var quits = true
+    var quitRequests: [String] = []
+
+    func isRunning(_ bundleID: String) async -> Bool { running.contains(bundleID) }
+
+    func quit(_ bundleID: String) async -> Bool {
+        quitRequests.append(bundleID)
+        if quits { running.remove(bundleID) }
+        return quits
+    }
+}
+
+/// Never watches anything; tests say when the folders changed by calling `appsChanged()`.
+final class FakeWatcher: AppWatching {
+    private(set) var folders: [URL] = []
+    func start(_ folders: [URL], onChange: @escaping @MainActor () -> Void) { self.folders = folders }
+    func stop() { folders = [] }
+}
+
+final class FakeNotifier: LeftoverNotifying, @unchecked Sendable {
+    private(set) var notices: [String] = []
+    func leftovers(of appName: String, count: Int) async { notices.append("\(appName): \(count)") }
 }

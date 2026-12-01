@@ -101,16 +101,63 @@ nonisolated enum Recipe: Hashable, Sendable {
     case textEditUTF8
     case activityMonitorSortsByCPU
     case deleteApp(AppleApp)
+    /// Opens a page of System Settings, for settings scripts can't change reliably.
+    case openSettings(SettingsPane)
+    /// Removes automatic login and its stored password.
+    case disableAutoLogin
+    /// Mouse acceleration: off is a scaling of -1; on is any other value, the speed you set.
+    case mouseAcceleration
+    /// The firewall refuses every incoming connection, even to sharing services.
+    case firewallBlockAll
+    case sharingService(SharingService)
+    case remoteAppleEvents
+    case printerSharing
+    case contentCaching
+    /// Home Sharing and sharing media with guests, in Music and TV.
+    case mediaSharing
+    /// A switch in the power settings, for every power source.
+    case power(PowerSetting)
 
     var needsAdmin: Bool {
         switch self {
         case .startupChime, .firewall, .stealthMode, .autoSecurityUpdates, .shareAnalytics, .gatekeeper,
-             .remoteLogin, .computerName, .wakeForNetwork, .wifiDNS, .deleteApp:
+             .remoteLogin, .computerName, .wakeForNetwork, .wifiDNS, .deleteApp, .firewallBlockAll,
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power, .disableAutoLogin:
             true
         default:
             false
         }
     }
+}
+
+/// Pages of System Settings that a guide row opens.
+nonisolated enum SettingsPane: String, Hashable, Sendable, Codable {
+    case wifi = "com.apple.wifi-settings-extension"
+    case notifications = "com.apple.Notifications-Settings.extension"
+
+    var url: URL? { URL(string: "x-apple.systempreferences:\(rawValue)") }
+}
+
+/// Power settings that `pmset` switches on and off.
+nonisolated enum PowerSetting: String, CaseIterable, Hashable, Sendable, Codable {
+    /// Wakes now and then while asleep to fetch mail, iCloud, and updates.
+    case powerNap = "powernap"
+    /// Keeps network connections open during sleep.
+    case tcpKeepAlive = "tcpkeepalive"
+    /// Forgets the FileVault key when a sleeping Mac goes into standby, so waking needs the password.
+    case destroyFVKeyOnStandby = "destroyfvkeyonstandby"
+
+    /// What it is when `pmset -g` leaves it out, which it does for this one while it's off.
+    var whenUnlisted: Bool? { self == .destroyFVKeyOnStandby ? false : nil }
+}
+
+/// Sharing services that run as system daemons, on while loaded.
+nonisolated enum SharingService: String, CaseIterable, Hashable, Sendable, Codable {
+    case screenSharing = "com.apple.screensharing"
+    case fileSharing = "com.apple.smbd"
+
+    var label: String { rawValue }
+    var plist: String { "/System/Library/LaunchDaemons/\(rawValue).plist" }
 }
 
 /// Apple apps that come with the Mac but live in /Applications, so they can be deleted and

@@ -81,8 +81,18 @@ nonisolated struct SystemPreferences: PreferencesStore {
     }
 
     private static func location(of key: PreferenceKey) -> (domain: CFString, host: CFString) {
-        let domain = key.domain == PreferenceKey.globalDomain ? kCFPreferencesAnyApplication : key.domain as CFString
+        let domain = key.domain == PreferenceKey.globalDomain ? kCFPreferencesAnyApplication : fileDomain(for: key.domain) as CFString
         return (domain, key.scope == .currentHost ? kCFPreferencesCurrentHost : kCFPreferencesAnyHost)
+    }
+
+    /// Sandboxed apps read their preferences from their container. The plain domain would reach
+    /// ~/Library/Preferences, a file they no longer read, so these go to the container's file,
+    /// which takes Full Disk Access.
+    static let containerApps: Set<String> = ["com.apple.Safari"]
+
+    static func fileDomain(for domain: String, home: String = NSHomeDirectory()) -> String {
+        guard containerApps.contains(domain) else { return domain }
+        return "\(home)/Library/Containers/\(domain)/Data/Library/Preferences/\(domain)"
     }
 }
 

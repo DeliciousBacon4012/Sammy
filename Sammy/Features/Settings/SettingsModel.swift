@@ -9,7 +9,59 @@ final class SettingsModel {
     /// The sidebar's choices.
     enum SidebarItem: Hashable {
         case all
+        /// A few categories together, like System Settings' groups of panes.
+        case group(CategoryGroup)
         case category(Category)
+        /// Installed apps, to see what takes space and remove apps cleanly.
+        case apps
+        /// What deleted apps left behind.
+        case orphans
+        /// Build products, caches, and downloaded packages developer tools keep.
+        case developer
+        /// What apps added to macOS: audio plug-ins, Quick Look, screen savers, Safari extensions.
+        case plugins
+        /// What installer packages put on the Mac, and their receipts.
+        case packages
+        case diskMap
+        case icloud
+        case backups
+        case icloudServices
+        case photos
+        case updates
+        /// How the Mac shows itself on a network: its hardware addresses.
+        case network
+        /// The Wi-Fi networks this Mac has saved.
+        case wifiNetworks
+        /// Whether the camera or a microphone is on, and alerts when they turn on.
+        case media
+        /// Programs waiting for connections from the network.
+        case listening
+        /// Locking up the Mac in one step.
+        case lockDown
+        /// Records of what was done: downloads, Finder's recent places, the clipboard.
+        case traces
+        /// What opens at login or runs in the background.
+        case startup
+        /// Which apps have which privacy permissions.
+        case permissions
+        /// Smaller copies of videos.
+        case compress
+        /// Copies without location, device, and author.
+        case scrub
+        /// Copies with faces and private text covered.
+        case blur
+        case transcribe
+        case translate
+        case searchable
+        case cutOut
+        /// What breaks one of the fixed security rules.
+        case suspicious
+        /// Files checked against Apple's XProtect rules.
+        case malwareScan
+        case verify
+
+        /// A tool rather than a list of settings.
+        var isTool: Bool { [.apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -42,8 +94,17 @@ final class SettingsModel {
     /// Changes that can break things, waiting to be applied right before a restart.
     private(set) var restartQueue: [PendingChange] = []
     private(set) var isApplyingAdmin = false
+    /// A batch of changes shown in a sheet before any of them is made.
+    var review: BatchReview?
+    /// The File menu asked to save or open a profile; the window shows the panel.
+    var isSavingProfile = false
+    var isOpeningProfile = false
+    /// Why a profile couldn't be opened, or that it had nothing to change.
+    var profileNotice: ProfileNotice?
     var errorMessage: String?
     let isDryRun: Bool
+    /// Settings macOS changed back right after Sammy set them: this macOS may not support them.
+    private(set) var notKept: Set<String> = []
     var searchText = ""
     var selection: SidebarItem = .all
 
@@ -59,9 +120,14 @@ final class SettingsModel {
         didSet { defaults.set(show.rawValue, forKey: Keys.show) }
     }
 
-    @ObservationIgnored private let services: SammyServices
+    @ObservationIgnored private var services: SammyServices
     @ObservationIgnored private let defaults: UserDefaults
+    /// Every setting, retired ones included, so History can still undo them.
     @ObservationIgnored private let catalog: [Setting]
+    /// The settings the list shows: the ones this macOS still reads.
+    @ObservationIgnored private let listed: [Setting]
+    /// How long after a change to read it back, once the Dock or Finder has restarted.
+    @ObservationIgnored var verifyDelay: Duration = .seconds(2)
     @ObservationIgnored private var hasLoadedHistory = false
     @ObservationIgnored private var pendingRelaunch: Set<RelaunchedApp> = []
     @ObservationIgnored private var relaunchTask: Task<Void, Never>?
@@ -77,6 +143,7 @@ final class SettingsModel {
         isDryRun = services.isDryRun
         self.defaults = defaults
         self.catalog = catalog
+        listed = catalog.filter { $0.retired == nil }
         selectedTags = Set((defaults.stringArray(forKey: Keys.tags) ?? []).compactMap(Tag.init(rawValue:)))
         selectedRatings = Set((defaults.stringArray(forKey: Keys.ratings) ?? []).compactMap(Rating.init(rawValue:)))
         show = defaults.string(forKey: Keys.show).flatMap(Show.init(rawValue:)) ?? .everything
@@ -90,9 +157,48 @@ final class SettingsModel {
             hasLoadedHistory = true
             history = await services.history.load()
         }
-        readings = await services.reader.readAll(catalog)
+        if let check = services.checkFullDiskAccess { services.reader.hasFullDiskAccess = check() }
+        let reader = services.reader
+        async let status = reader.readSystemStatus()
+        readings = await reader.readAll(catalog)
+        systemStatus = await status
         isReading = false
     }
+
+    // MARK: Status bar
+
+    /// FileVault, System Integrity Protection, and the account type, from the last read.
+    private(set) var systemStatus = SystemStatus()
+
+    /// Whether a protection is on, or for the account whether it's an administrator. Nil until read.
+    func status(of item: StatusItem) -> Bool? {
+        switch item {
+        case .fileVault: systemStatus.fileVault
+        case .integrityProtection: systemStatus.integrityProtection
+        case .gatekeeper, .firewall:
+            if case .value(.bool(let isOn), _) = item.settingID.flatMap({ readings[$0] }) { isOn } else { nil }
+        case .fullDiskAccess: hasRead ? services.reader.hasFullDiskAccess : nil
+        case .account: systemStatus.isAdministrator
+        }
+    }
+
+    /// Shows a setting in the list: its category, filters cleared, searched by its name so it's
+    /// on top. (Scrolling to it instead left it under the bars at the bottom: on the Mac, a list
+    /// scrolls only until a row shows, ignoring the bars.)
+    func reveal(_ settingID: String) {
+        guard let setting = Catalog.setting(settingID) else { return }
+        selection = .category(setting.category)
+        showEverything()
+        searchText = setting.title
+    }
+
+    /// Settings Sammy can't read or change until it has Full Disk Access.
+    var needingFullDiskAccess: [Setting] {
+        listed.filter { readings[$0.id] == .unknown(.needsFullDiskAccess) }
+    }
+
+    /// The Full Disk Access note was put away until Sammy quits.
+    var hidesFullDiskAccessNote = false
 
     // MARK: Changing settings
 
@@ -119,6 +225,10 @@ final class SettingsModel {
     /// in the control's stored form, or nil for an action.
     func change(_ setting: Setting, to value: Value?, undoManager: UndoManager?) async {
         guard blocker(for: setting) == nil else { return }
+        if case .recipe(.openSettings(let pane)) = setting.storage {
+            if !isDryRun, let url = pane.url { NSWorkspace.shared.open(url) }
+            return
+        }
         if setting.waitsForRestart {
             Self.hold(setting, value, in: &restartQueue, current: readings[setting.id])
             return
@@ -143,8 +253,27 @@ final class SettingsModel {
         let entry = HistoryEntry(settingID: setting.id, value: value, summary: Self.summary(of: value, for: setting), restores: restores)
         history.append(entry)
         registerUndo(of: entry, setting: setting, undoManager: undoManager)
+        notKept.remove(setting.id)
         await reread(setting)
         scheduleRelaunch(setting.relaunches)
+        if let value { scheduleCheck(setting, wrote: value) }
+    }
+
+    /// Reads a change back once its app has restarted. Some keys are rewritten by the app that
+    /// owns them on a macOS that no longer supports them, which is how this notices.
+    private func scheduleCheck(_ setting: Setting, wrote value: Value) {
+        Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: verifyDelay)
+            let reading = await services.reader.reading(of: setting)
+            // A newer change replaced this one; that change checks itself.
+            guard history.last(where: { $0.settingID == setting.id })?.value == value else { return }
+            readings[setting.id] = reading
+            if let read = reading.value, !read.matches(value) {
+                notKept.insert(setting.id)
+                Log.apply.info("\(setting.id, privacy: .public) didn't keep its new value")
+            }
+        }
     }
 
     /// Puts back what a change overwrote. Only a setting's latest change can be undone; an admin
@@ -163,6 +292,7 @@ final class SettingsModel {
             }
             try await Task.detached { try applier.undo(entry.restores) }.value
             history.removeAll { $0.id == entry.id }
+            notKept.remove(setting.id)
             await services.history.save(history)
             // Redo applies the same change again, copying what it overwrites afresh.
             undoManager?.registerUndo(withTarget: self) { model in
@@ -431,6 +561,206 @@ final class SettingsModel {
         return ""
     }
 
+    // MARK: Several at once
+
+    /// One change in a batch that's reviewed before it's made.
+    struct ProposedChange: Hashable, Identifiable {
+        let setting: Setting
+        /// In the control's stored form.
+        let value: Value
+        var id: String { setting.id }
+    }
+
+    /// A batch of changes in the review sheet, and which of them are ticked.
+    struct BatchReview: Identifiable {
+        let id = UUID()
+        let title: String
+        let message: String
+        let changes: [ProposedChange]
+        var chosen: Set<String>
+
+        var chosenChanges: [ProposedChange] { changes.filter { chosen.contains($0.id) } }
+    }
+
+    /// Every Recommended setting the Mac doesn't follow yet and Sammy can change here. Guides,
+    /// which only open System Settings, and one-time actions are left to their own rows, and
+    /// so is anything already waiting for a password or a restart.
+    var recommendedChanges: [ProposedChange] {
+        listed.compactMap { setting in
+            guard setting.rating == .recommended, !setting.isGuide, let value = setting.suggested,
+                  differsFromSuggestion(setting), blocker(for: setting) == nil,
+                  pending(for: setting) == nil, queued(for: setting) == nil else { return nil }
+            return ProposedChange(setting: setting, value: value)
+        }
+    }
+
+    /// Opens the review sheet with every Recommended change, all ticked.
+    func reviewRecommended() {
+        let changes = recommendedChanges
+        guard !changes.isEmpty else { return }
+        review = BatchReview(
+            title: String(localized: "Use Recommended Settings"),
+            message: String(localized: "These settings aren't set the way Sammy recommends. Untick any you want to keep as they are. Each change can be undone from History."),
+            changes: changes,
+            chosen: Set(changes.map(\.id))
+        )
+    }
+
+    /// Makes the ticked changes in the review sheet and closes it.
+    func applyReview(undoManager: UndoManager?) async {
+        guard let review else { return }
+        self.review = nil
+        await apply(review.chosenChanges, undoManager: undoManager)
+    }
+
+    /// Makes a batch of changes: most at once, the admin ones together after one password, and
+    /// the ones that can break things into the restart queue. Admin changes whose password is
+    /// refused wait in the pending bar, as a single one would. Returns how many were made or
+    /// queued for a restart.
+    @discardableResult
+    func apply(_ changes: [ProposedChange], undoManager: UndoManager?) async -> Int {
+        guard !isApplyingAdmin else { return 0 }
+        var admin: [PendingChange] = []
+        var failed: [String] = []
+        var done = 0
+        for change in changes where blocker(for: change.setting) == nil {
+            let setting = change.setting
+            if setting.waitsForRestart {
+                Self.hold(setting, change.value, in: &restartQueue, current: readings[setting.id])
+                done += 1
+            } else if SettingsApplier.support(for: setting) == .admin {
+                admin.append(PendingChange(settingID: setting.id, value: change.value))
+            } else {
+                do {
+                    try await applyDirectly(setting, to: change.value, undoManager: undoManager)
+                    done += 1
+                } catch {
+                    Log.apply.error("Couldn't change \(setting.id, privacy: .public): \(error.logCode, privacy: .public)")
+                    failed.append(setting.title)
+                }
+            }
+        }
+        await services.history.save(history)
+        if !admin.isEmpty {
+            isApplyingAdmin = true
+            let result = await runAdmin(admin, undoManager: undoManager) { count, title in
+                count == 1
+                    ? String(localized: "Sammy needs an administrator password to change “\(title)”.")
+                    : String(localized: "Sammy needs an administrator password to change \(count) settings.")
+            }
+            isApplyingAdmin = false
+            if let result {
+                done += result.worked.count
+                failed += result.failed
+                pendingAdmin.removeAll { result.worked.contains($0.settingID) }
+                await services.history.save(history)
+            } else {
+                for change in admin {
+                    if let setting = setting(change.settingID) { Self.hold(setting, change.value, in: &pendingAdmin, current: readings[setting.id]) }
+                }
+            }
+        }
+        if !failed.isEmpty {
+            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")).")
+        }
+        return done
+    }
+
+    // MARK: Profiles
+
+    struct ProfileNotice: Equatable {
+        let title: String
+        let message: String
+    }
+
+    /// This Mac's setup as Sammy reads it now: every setting with a value other than macOS's
+    /// own. Guides and one-time actions aren't kept.
+    func currentProfile() -> Profile {
+        var settings: [String: Value] = [:]
+        for setting in listed where !setting.isGuide {
+            if case .value(let value, isDefault: false) = readings[setting.id] { settings[setting.id] = value }
+        }
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        return Profile(settings: settings, saved: .now, macOS: "\(system.majorVersion).\(system.minorVersion)")
+    }
+
+    /// Reads a profile file and shows what it would change, or says why it can't.
+    func openProfile(_ url: URL) async {
+        let name = url.deletingPathExtension().lastPathComponent
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let profile = try Profile.read(Data(contentsOf: url))
+            if !hasRead { await refresh() }
+            reviewProfile(profile, named: name)
+        } catch Profile.Failure.newerVersion {
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "“\(name)” was saved by a newer version of Sammy. Update Sammy to apply it."))
+        } catch {
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "Sammy couldn't read “\(url.lastPathComponent)” as a profile."))
+        }
+    }
+
+    /// Opens the review sheet with each setting the profile sets that this Mac doesn't have
+    /// yet. Settings this Sammy doesn't know, or can't change here, are counted and left out.
+    func reviewProfile(_ profile: Profile, named name: String) {
+        var changes: [ProposedChange] = []
+        var matching = 0
+        var leftOut = profile.settings.keys.filter { id in !listed.contains { $0.id == id } }.count
+        for setting in listed {
+            guard let raw = profile.settings[setting.id] else { continue }
+            let value = raw.shaped(like: setting)
+            if readings[setting.id]?.value?.matches(value) == true {
+                matching += 1
+                continue
+            }
+            if case .action = setting.control {
+                leftOut += 1
+                continue
+            }
+            guard !setting.isGuide, blocker(for: setting) == nil else {
+                leftOut += 1
+                continue
+            }
+            changes.append(ProposedChange(setting: setting, value: value))
+        }
+        let left = leftOut == 0 ? "" : " " + (leftOut == 1
+            ? String(localized: "1 can't be changed here or isn't in this version of Sammy, and is left out.")
+            : String(localized: "\(leftOut) can't be changed here or aren't in this version of Sammy, and are left out."))
+        guard !changes.isEmpty else {
+            profileNotice = ProfileNotice(title: String(localized: "Nothing to Change"), message: String(localized: "This Mac already matches “\(name)”.") + left)
+            return
+        }
+        var message = changes.count == 1
+            ? String(localized: "“\(name)” changes 1 setting on this Mac.")
+            : String(localized: "“\(name)” changes \(changes.count) settings on this Mac.")
+        if matching > 0 { message += " " + (matching == 1 ? String(localized: "1 already matches.") : String(localized: "\(matching) already match.")) }
+        message += left + " " + String(localized: "Untick any you want to keep as they are. Each change can be undone from History.")
+        review = BatchReview(title: String(localized: "Apply “\(name)”"), message: message, changes: changes, chosen: Set(changes.map(\.id)))
+    }
+
+    // MARK: For the menu bar
+
+    /// Changes waiting for a password or a restart.
+    var waitingCount: Int { pendingAdmin.count + restartQueue.count }
+
+    /// The newest change that can still be undone.
+    var latestUndoable: HistoryEntry? { history.last(where: canUndo) }
+
+    /// Settings not set the way Sammy suggests, whatever the list's search and filters.
+    var notSuggestedCount: Int { listed.filter(differsFromSuggestion).count }
+
+    var hasRead: Bool { !readings.isEmpty }
+
+    /// Lists every setting not set as suggested, clearing the search and other filters so the
+    /// list matches the count the menu bar showed.
+    func showNotSuggested() {
+        selection = .all
+        searchText = ""
+        selectedTags = []
+        selectedRatings = []
+        show = .notSuggested
+    }
+
     // MARK: What's shown
 
     var isFiltered: Bool {
@@ -447,9 +777,11 @@ final class SettingsModel {
     var shownCategories: [(category: Category, settings: [Setting])] {
         let categories: [Category] = switch selection {
         case .all: Category.allCases
+        case .group(let group): group.categories
         case .category(let category): [category]
+        case .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .icloudServices, .photos, .updates: []
         }
-        let matching = catalog.filter(passes)
+        let matching = listed.filter(passes)
         return categories.compactMap { category in
             let settings = matching.filter { $0.category == category }
             return settings.isEmpty ? nil : (category, settings)
@@ -462,16 +794,23 @@ final class SettingsModel {
 
     /// How many of a category's settings pass the search and filters, for the sidebar.
     func count(in category: Category) -> Int {
-        catalog.filter { $0.category == category && passes($0) }.count
+        listed.filter { $0.category == category && passes($0) }.count
+    }
+
+    func count(in group: CategoryGroup) -> Int {
+        listed.filter { $0.category.group == group && passes($0) }.count
     }
 
     var totalCount: Int {
-        catalog.filter(passes).count
+        listed.filter(passes).count
     }
 
     /// How many settings carry a tag, or a rating, for the Filter menu.
-    func count(of tag: Tag) -> Int { catalog.filter { $0.tags.contains(tag) }.count }
-    func count(of rating: Rating) -> Int { catalog.filter { $0.rating == rating }.count }
+    func count(of tag: Tag) -> Int { listed.filter { $0.tags.contains(tag) }.count }
+    func count(of rating: Rating) -> Int { listed.filter { $0.rating == rating }.count }
+
+    /// All the settings the list can show.
+    var listedCount: Int { listed.count }
 
     func passes(_ setting: Setting) -> Bool {
         guard selectedTags.isEmpty || !setting.tags.isDisjoint(with: selectedTags),
@@ -509,7 +848,7 @@ final class SettingsModel {
         case .notSet:
             return setting.suggested != nil
         case .action(let done):
-            return !done
+            return !done && !setting.isGuide
         case .unknown, nil:
             return false
         }

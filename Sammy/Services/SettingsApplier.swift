@@ -79,7 +79,9 @@ nonisolated struct SettingsApplier: Sendable {
         switch setting.storage {
         case .preference(let key):
             guard let value else { throw ApplyError.invalidValue }
-            let stored = try Self.storedForm(value, for: setting)
+            var stored: Value? = try Self.storedForm(value, for: setting)
+            // An empty message is no message: the key goes, as System Settings does it.
+            if case .text(.message) = setting.control, stored == .string("") { stored = nil }
             return ([.systemDefault(path: key.domain, key: key.key, value: stored)],
                     [.systemDefault(path: key.domain, key: key.key, value: preferences.value(for: key))])
         case .recipe(let recipe):
@@ -116,9 +118,29 @@ nonisolated struct SettingsApplier: Sendable {
                 return ([.computerName(name, localHostName: local)], [.computerName(oldName, localHostName: oldLocal)])
             case .deleteApp(let app):
                 return ([.deleteApp(app)], [])
+            case .disableAutoLogin:
+                return ([.disableAutoLogin], [])
             case .gatekeeper:
                 let was = await state(.spctl, ["--status"], SettingsReader.gatekeeperIsOn)
                 return ([.gatekeeper(on)], [.gatekeeper(was)])
+            case .power(let power):
+                let was = await state(.pmset, ["-g"]) { SettingsReader.powerSwitch(power, in: $0) }
+                return ([.power(power, on)], [.power(power, was)])
+            case .firewallBlockAll:
+                let was = await state(.socketfilterfw, ["--getblockall"], SettingsReader.blocksAllIncoming)
+                return ([.firewallBlockAll(on)], [.firewallBlockAll(was)])
+            case .sharingService(let service):
+                let was = await state(.launchctl, ["print", "system/\(service.label)"], SettingsReader.isLoaded)
+                return ([.sharingService(service, on)], [.sharingService(service, was)])
+            case .remoteAppleEvents:
+                let was = await state(.launchctl, ["print", "system/com.apple.AEServer"], SettingsReader.isLoaded)
+                return ([.remoteAppleEvents(on)], [.remoteAppleEvents(was)])
+            case .printerSharing:
+                let was = await state(.cupsctl, [], SettingsReader.sharesPrinters)
+                return ([.printerSharing(on)], [.printerSharing(was)])
+            case .contentCaching:
+                let was = await state(.assetCacheManager, ["isActivated"], SettingsReader.cachesContent)
+                return ([.contentCaching(on)], [.contentCaching(was)])
             case .wifiDNS:
                 guard case .strings(let servers)? = value, servers.allSatisfy(AdminCommand.isAddress) else { throw ApplyError.invalidValue }
                 guard let output = await commands.run(.networksetup, ["-getdnsservers", "Wi-Fi"]),
@@ -190,6 +212,12 @@ nonisolated struct SettingsApplier: Sendable {
         case .number(let range, _, let unit):
             guard let number = value.number, range.contains(number) else { throw ApplyError.invalidValue }
             return unit.isWhole ? .int(Int(number.rounded())) : .double(number)
+        case .text(.message):
+            // One line for the lock screen; empty is allowed and removes it.
+            guard case .string(let text) = value, text.count <= 300,
+                  text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) })
+            else { throw ApplyError.invalidValue }
+            return .string(text.trimmingCharacters(in: .whitespaces))
         case .text:
             guard case .string(let text) = value, !text.trimmingCharacters(in: .whitespaces).isEmpty else { throw ApplyError.invalidValue }
             return .string(text)
@@ -253,6 +281,13 @@ nonisolated struct SettingsApplier: Sendable {
         case .activityMonitorSortsByCPU:
             let keys = (column: user("com.apple.ActivityMonitor", "SortColumn"), direction: user("com.apple.ActivityMonitor", "SortDirection"))
             return on ? [.set(keys.column, .string("CPUUsage")), .set(keys.direction, .int(0))] : [.remove(keys.column), .remove(keys.direction)]
+        case .mediaSharing:
+            return ["home-sharing-enabled", "public-sharing-enabled", "photo-sharing-enabled"].map { .set(user("com.apple.amp.mediasharingd", $0), .bool(on)) }
+        case .openSettings:
+            return []
+        case .mouseAcceleration:
+            // Back on at macOS's middle speed; undo restores the exact speed from before.
+            return [.set(global("com.apple.mouse.scaling"), .double(on ? 0.875 : -1))]
         default:
             throw ApplyError.notSupportedYet
         }
@@ -274,7 +309,8 @@ nonisolated extension Recipe {
     var adminRecipe: Bool {
         switch self {
         case .firewall, .stealthMode, .wakeForNetwork, .remoteLogin, .startupChime, .autoSecurityUpdates,
-             .shareAnalytics, .computerName, .deleteApp, .gatekeeper, .wifiDNS:
+             .shareAnalytics, .computerName, .deleteApp, .gatekeeper, .wifiDNS, .firewallBlockAll,
+             .sharingService, .remoteAppleEvents, .printerSharing, .contentCaching, .power, .disableAutoLogin:
             true
         default:
             false
@@ -286,7 +322,8 @@ nonisolated extension Recipe {
         switch self {
         case .dockClearApps, .hotCornersOff, .expandedSaveDialog, .expandedPrintDialog, .finderNewWindowsHome,
              .libraryFolderVisible, .controlCenterIcons, .clockDetails, .screenshotFolder, .trackpadClickPressure,
-             .tapToClick, .threeFingerDrag, .siri, .handoff, .safariDevelopMenu, .textEditUTF8, .activityMonitorSortsByCPU:
+             .tapToClick, .threeFingerDrag, .siri, .handoff, .safariDevelopMenu, .textEditUTF8, .activityMonitorSortsByCPU,
+             .mediaSharing, .openSettings, .mouseAcceleration:
             true
         default:
             false

@@ -66,9 +66,23 @@ nonisolated struct SettingsReader: Sendable {
     var files: any FileChecking
     /// Safari keeps its settings where only apps with Full Disk Access can read them.
     var hasFullDiskAccess: Bool
+    var isAdministrator: @Sendable () -> Bool? = SystemStatus.currentUserIsAdministrator
 
     static func live() -> SettingsReader {
         SammyServices.live(dryRun: true).reader
+    }
+
+    /// FileVault, System Integrity Protection, and the account type, for the status bar.
+    @concurrent
+    func readSystemStatus() async -> SystemStatus {
+        async let fileVault = commands.run(.fdesetup, ["status"])
+        async let integrity = commands.run(.csrutil, ["status"])
+        let isAdministrator = isAdministrator()
+        return SystemStatus(
+            fileVault: await fileVault.flatMap(SystemStatus.fileVaultIsOn),
+            integrityProtection: await integrity.flatMap(SystemStatus.integrityProtectionIsOn),
+            isAdministrator: isAdministrator
+        )
     }
 
     /// Every setting in the catalog, read at the same time, off the main thread.
@@ -210,6 +224,32 @@ nonisolated struct SettingsReader: Sendable {
         case .computerName:
             guard let output = await commands.run(.scutil, ["--get", "ComputerName"]), output.status == 0 else { return .unknown(.failed) }
             return .value(.string(output.text.trimmingCharacters(in: .whitespacesAndNewlines)), isDefault: false)
+        case .openSettings:
+            return .action(done: false)
+        case .mouseAcceleration:
+            guard let scaling = preferences.value(for: global("com.apple.mouse.scaling"))?.number else {
+                return .value(.bool(true), isDefault: true)
+            }
+            return result(scaling >= 0, for: setting)
+        case .disableAutoLogin:
+            let user = preferences.value(for: PreferenceKey(domain: "/Library/Preferences/com.apple.loginwindow", key: "autoLoginUser", scope: .system))
+            return .action(done: user == nil)
+        case .firewallBlockAll:
+            return await parsed(.socketfilterfw, ["--getblockall"], Self.blocksAllIncoming, for: setting)
+        case .sharingService(let service):
+            return await parsed(.launchctl, ["print", "system/\(service.label)"], Self.isLoaded, for: setting)
+        case .remoteAppleEvents:
+            return await parsed(.launchctl, ["print", "system/com.apple.AEServer"], Self.isLoaded, for: setting)
+        case .printerSharing:
+            return await parsed(.cupsctl, [], Self.sharesPrinters, for: setting)
+        case .contentCaching:
+            return await parsed(.assetCacheManager, ["isActivated"], Self.cachesContent, for: setting)
+        case .power(let power):
+            return await parsed(.pmset, ["-g"], { Self.powerSwitch(power, in: $0) }, for: setting)
+        case .mediaSharing:
+            let keys = ["home-sharing-enabled", "public-sharing-enabled"]
+            let on = keys.contains { preferences.value(for: user("com.apple.amp.mediasharingd", $0))?.matches(.bool(true)) == true }
+            return result(on, for: setting)
         case .wifiDNS:
             guard let output = await commands.run(.networksetup, ["-getdnsservers", "Wi-Fi"]) else { return .unknown(.failed) }
             guard let servers = Self.dnsServers(output) else { return .unknown(.unavailable) }
@@ -268,6 +308,35 @@ nonisolated struct SettingsReader: Sendable {
         flag(output.text, on: ["assessments enabled"], off: ["assessments disabled"])
     }
 
+    /// "Firewall has block all state set to enabled." on macOS 27.
+    static func blocksAllIncoming(_ output: CommandOutput) -> Bool? {
+        guard output.text.contains("block all") else { return nil }
+        return flag(output.text, on: ["set to enabled"], off: ["set to disabled"])
+    }
+
+    /// A system daemon is on while it's loaded: `launchctl print` succeeds, or fails with 113
+    /// (not found) when it's off.
+    static func isLoaded(_ output: CommandOutput) -> Bool? {
+        switch output.status {
+        case 0: true
+        case 113: false
+        default: nil
+        }
+    }
+
+    /// `cupsctl` lists its settings, among them _share_printers=0 or 1.
+    static func sharesPrinters(_ output: CommandOutput) -> Bool? {
+        guard let line = output.text.split(separator: "\n").first(where: { $0.hasPrefix("_share_printers=") }) else { return nil }
+        return line.hasSuffix("=1")
+    }
+
+    /// "Content caching is activated" or "… is deactivated".
+    static func cachesContent(_ output: CommandOutput) -> Bool? {
+        if output.text.contains("deactivated") { return false }
+        if output.text.contains("activated") { return true }
+        return nil
+    }
+
     /// "screenLock delay is immediate", "… is 300 seconds", or "screenLock is off".
     static func locksImmediately(_ output: CommandOutput) -> Bool? {
         guard output.text.contains("screenLock") else { return nil }
@@ -283,8 +352,21 @@ nonisolated struct SettingsReader: Sendable {
 
     /// The " womp  1" line in `pmset -g`.
     static func wakesForNetwork(_ output: CommandOutput) -> Bool? {
-        guard let line = output.text.split(separator: "\n").first(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("womp") }) else { return nil }
+        powerSwitch("womp", in: output)
+    }
+
+    /// A " powernap  1" line in `pmset -g`. Nil when this Mac doesn't have the setting.
+    static func powerSwitch(_ key: String, in output: CommandOutput) -> Bool? {
+        // Intel Macs print some keys in mixed case, like DestroyFVKeyOnStandby.
+        guard let line = output.text.split(separator: "\n").first(where: {
+            $0.trimmingCharacters(in: .whitespaces).split(separator: " ").first.map { $0.lowercased() } == key.lowercased()
+        }) else { return nil }
         return line.split(separator: " ").last == "1"
+    }
+
+    /// A power setting, or its value when `pmset` leaves it out.
+    static func powerSwitch(_ power: PowerSetting, in output: CommandOutput) -> Bool? {
+        powerSwitch(power.rawValue, in: output) ?? (output.status == 0 ? power.whenUnlisted : nil)
     }
 
     /// `nvram StartupMute` prints %01 when muted, and fails when the chime was never muted.

@@ -49,6 +49,18 @@ nonisolated extension Catalog {
             needs: [.fullDiskAccess], relaunches: [.safari]
         ),
         .toggle(
+            "safari.adMeasurement", .safari, "Privacy-preserving ad measurement", .user("com.apple.Safari", "WebKitPreferences.privateClickMeasurementEnabled"),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.privacy],
+            note: "Lets advertisers learn, in a delayed and anonymized report, that an ad you tapped led to a purchase. Off sends nothing at all.", owner: false,
+            needs: [.fullDiskAccess], relaunches: [.safari]
+        ),
+        .toggle(
+            "safari.fraudWarning", .safari, "Warn about fraudulent websites", .user("com.apple.Safari", "WarnAboutFraudulentWebsites"),
+            suggest: true, defaultOn: true, rating: .recommended, tags: [.security],
+            note: "Checks addresses against a list of known phishing and malware sites, sending only a fragment of each address's fingerprint. Keep it on.", owner: false,
+            needs: [.fullDiskAccess], relaunches: [.safari]
+        ),
+        .toggle(
             "safari.openSafeDownloads", .safari, "Open \"safe\" files after downloading", .user("com.apple.Safari", "AutoOpenSafeDownloads"),
             suggest: false, defaultOn: true, rating: .recommended, tags: [.security],
             note: "Off means nothing you download opens until you open it yourself.",

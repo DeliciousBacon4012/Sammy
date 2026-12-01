@@ -1,0 +1,5 @@
+// Lets Swift import the YARA engine bundled in Sammy as `CYARA`.
+module CYARA {
+    header "CYARA.h"
+    export *
+}

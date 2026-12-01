@@ -13,15 +13,103 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case remoteLogin(Bool)
     /// The name people see, and the name on the local network (letters, digits, hyphens).
     case computerName(String, localHostName: String)
+    /// The Unix hostname, which the shell and some network tools show.
+    case hostName(String)
     case deleteApp(AppleApp)
     /// Gatekeeper's check of apps before they open.
     case gatekeeper(Bool)
     /// Wi-Fi's DNS servers; empty goes back to the router's.
     case wifiDNS([String])
+    case firewallBlockAll(Bool)
+    /// Enables and starts, or disables and stops, a sharing daemon.
+    case sharingService(SharingService, Bool)
+    case remoteAppleEvents(Bool)
+    case printerSharing(Bool)
+    case contentCaching(Bool)
+    case power(PowerSetting, Bool)
+    /// Forgets the account that logs in by itself, and the password stored for it.
+    case disableAutoLogin
+    /// Moves a file the user can't move into their Trash, handing it to them so emptying the
+    /// Trash needs no password. Never overwrites what's already there.
+    case moveToTrash(path: String, destination: String, user: Int)
+    /// Moves a file back from the Trash and gives it its old owner.
+    case putBack(path: String, destination: String, owner: Int, group: Int)
+    /// Gives a network interface another hardware address, until the Mac restarts. macOS
+    /// refuses while Wi-Fi is connected, so Wi-Fi is turned off and on first and the address
+    /// set before it joins a network again. The step then reads the address back as root, since
+    /// macOS hides it from apps: it fails when another address is in use, or, for a restore,
+    /// when the one it `replaces` still is. Device and addresses are checked before they get here.
+    case macAddress(device: String, address: String, isWiFi: Bool, replaces: String? = nil)
+    /// Turns a daemon off (stops it, and launchd won't start it again) or back on, by its label
+    /// and its plist in /Library/LaunchDaemons. Both are checked before they get here.
+    case launchDaemon(label: String, plist: String, on: Bool)
+    /// Removes a saved Wi-Fi network. Both are checked before they get here.
+    case forgetWiFi(device: String, network: String)
 
-    /// The program and its arguments. Paths and values come from the catalog or are checked first.
+    /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
+    struct Invocation: Hashable {
+        let arguments: [String]
+        var mayFail = false
+    }
+
+    /// What runs, in order. Paths and values come from the catalog or are checked first.
+    var invocations: [Invocation] {
+        switch self {
+        case .sharingService(let service, let on):
+            let launchctl = Tool.launchctl.rawValue
+            return on
+                ? [Invocation(arguments: [launchctl, "enable", "system/\(service.label)"]),
+                   Invocation(arguments: [launchctl, "bootstrap", "system", service.plist], mayFail: true)]
+                : [Invocation(arguments: [launchctl, "disable", "system/\(service.label)"]),
+                   Invocation(arguments: [launchctl, "bootout", "system/\(service.label)"], mayFail: true)]
+        case .forgetWiFi(let device, let network):
+            return [Invocation(arguments: [Tool.networksetup.rawValue, "-removepreferredwirelessnetwork", device, network])]
+        case .launchDaemon(let label, let plist, let on):
+            let launchctl = Tool.launchctl.rawValue
+            return on
+                ? [Invocation(arguments: [launchctl, "enable", "system/\(label)"]),
+                   Invocation(arguments: [launchctl, "bootstrap", "system", plist], mayFail: true)]
+                : [Invocation(arguments: [launchctl, "disable", "system/\(label)"]),
+                   Invocation(arguments: [launchctl, "bootout", "system/\(label)"], mayFail: true)]
+        case .disableAutoLogin:
+            return [Invocation(arguments: ["/usr/bin/defaults", "delete", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"], mayFail: true),
+                    Invocation(arguments: ["/bin/rm", "-f", "/etc/kcpassword"])]
+        case .moveToTrash(let path, let destination, let user):
+            return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
+                    Invocation(arguments: ["/bin/mv", "-n", path, destination]),
+                    Invocation(arguments: ["/usr/sbin/chown", "-R", String(user), destination], mayFail: true)]
+        case .putBack(let path, let destination, let owner, let group):
+            return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
+                    Invocation(arguments: ["/bin/mv", "-n", path, destination]),
+                    Invocation(arguments: ["/usr/sbin/chown", "-R", "\(owner):\(group)", destination], mayFail: true)]
+        case .macAddress(let device, let address, let isWiFi, let replaces):
+            let set = Invocation(arguments: [Tool.ifconfig.rawValue, device, "ether", address])
+            // What's in use now. An address hidden even from root can't be checked, so it passes.
+            let now = "a=$(\(Tool.ifconfig.rawValue) \(device) ether | /usr/bin/awk '/ether /{print $2}'); "
+            let check = Invocation(arguments: ["/bin/sh", "-c", replaces.map { now + "[ \"$a\" != \"\($0)\" ]" }
+                ?? now + "[ \"$a\" = \"\(address)\" ] || [ \"$a\" = \"\(NetworkInterfaces.hiddenAddress)\" ]"])
+            guard isWiFi else { return [set, check] }
+            let networksetup = Tool.networksetup.rawValue
+            return [Invocation(arguments: [networksetup, "-setairportpower", device, "off"]),
+                    Invocation(arguments: ["/bin/sleep", "2"]),
+                    Invocation(arguments: [networksetup, "-setairportpower", device, "on"]),
+                    Invocation(arguments: ["/bin/sleep", "2"]),
+                    set,
+                    // Lets the network settings notice the new address.
+                    Invocation(arguments: [networksetup, "-detectnewhardware"], mayFail: true),
+                    // Long enough for Wi-Fi to join, when macOS may put its private address back.
+                    Invocation(arguments: ["/bin/sleep", "3"]),
+                    check]
+        default:
+            return arguments.map { Invocation(arguments: $0) }
+        }
+    }
+
+    /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
+        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress, .launchDaemon, .forgetWiFi:
+            return invocations.map(\.arguments)
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }
             return [["/usr/bin/defaults", "write", path, key] + Self.typed(value)]
@@ -37,14 +125,35 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [["/usr/sbin/systemsetup", "-f", "-setremotelogin", on ? "on" : "off"]]
         case .computerName(let name, let localHostName):
             return [[Tool.scutil.rawValue, "--set", "ComputerName", name], [Tool.scutil.rawValue, "--set", "LocalHostName", localHostName]]
+        case .hostName(let name):
+            return [[Tool.scutil.rawValue, "--set", "HostName", name]]
         case .deleteApp(let app):
             return [["/bin/rm", "-rf"] + app.paths]
         case .gatekeeper(let on):
             return [[Tool.spctl.rawValue, on ? "--master-enable" : "--master-disable"]]
         case .wifiDNS(let servers):
             return [[Tool.networksetup.rawValue, "-setdnsservers", "Wi-Fi"] + (servers.isEmpty ? ["Empty"] : servers)]
+        case .firewallBlockAll(let on):
+            return [[Tool.socketfilterfw.rawValue, "--setblockall", on ? "on" : "off"]]
+        case .remoteAppleEvents(let on):
+            return [["/usr/sbin/systemsetup", "-f", "-setremoteappleevents", on ? "on" : "off"]]
+        case .printerSharing(let on):
+            return [[Tool.cupsctl.rawValue, on ? "--share-printers" : "--no-share-printers"]]
+        case .contentCaching(let on):
+            return [[Tool.assetCacheManager.rawValue, on ? "activate" : "deactivate"]]
+        case .power(let setting, let on):
+            return [[Tool.pmset.rawValue, "-a", setting.rawValue, on ? "1" : "0"]]
         }
     }
+
+    /// A launchd label: letters, digits, dots, hyphens, and underscores, as plists use.
+    static func isLaunchLabel(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 255 && !text.hasPrefix(".") && !text.hasPrefix("-")
+            && text.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0)) }
+    }
+
+    /// A bundle ID like "com.example.App": the same characters as a label.
+    static func isBundleID(_ text: String) -> Bool { isLaunchLabel(text) }
 
     /// DNS addresses from what someone typed: IPv4 or IPv6, separated by spaces or commas.
     /// Nil when any of it isn't an address.
@@ -92,7 +201,12 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
 nonisolated enum AdminScript {
     static func shell(_ steps: [[AdminCommand]]) -> String {
         steps.enumerated().map { index, commands in
-            let line = commands.flatMap(\.arguments).map { $0.map(quoted).joined(separator: " ") + " >/dev/null 2>&1" }.joined(separator: " && ")
+            let line = commands.flatMap(\.invocations).map { step in
+                let run = step.arguments.map(quoted).joined(separator: " ") + " >/dev/null 2>&1"
+                // Grouped, so a step allowed to fail doesn't skip the ones after it.
+                return step.mayFail ? "{ \(run) || true; }" : run
+            }
+            .joined(separator: " && ")
             return "if \(line); then echo SAMMY_OK \(index); else echo SAMMY_FAIL \(index); fi"
         }
         .joined(separator: "\n")

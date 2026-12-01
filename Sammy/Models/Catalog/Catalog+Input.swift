@@ -68,6 +68,11 @@ nonisolated extension Catalog {
             needs: [.logout]
         ),
         .toggle(
+            "keyboard.standardFunctionKeys", .keyboard, "Use F1, F2, and so on as standard keys", .global("com.apple.keyboard.fnState"),
+            suggest: false, defaultOn: false, rating: .optional, tags: [.developer, .convenience],
+            note: "The top row sends F1–F12 to apps; hold fn for brightness, volume, and the rest.", owner: false
+        ),
+        .toggle(
             "keyboard.fullKeyboardAccess", .keyboard, "Tab moves between all controls", .global("AppleKeyboardUIMode"),
             on: .int(2), off: .int(0), suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
             note: "Tab reaches every button in dialogs, not just text fields, so you can answer without the mouse.", owner: false
@@ -82,6 +87,12 @@ nonisolated extension Catalog {
             note: "For the built-in trackpad and a Magic Trackpad."
         ),
         .toggle(
+            "trackpad.mouseAcceleration", .trackpad, "Mouse acceleration", .recipe(.mouseAcceleration),
+            suggest: false, defaultOn: true, rating: .optional, tags: [.convenience, .hidden],
+            note: "Off makes the pointer move the same distance for the same hand movement, whatever the speed. For a mouse; the trackpad isn't affected.", owner: false,
+            needs: [.logout]
+        ),
+        .toggle(
             "trackpad.tapToClick", .trackpad, "Tap to click", .recipe(.tapToClick),
             suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
             note: "A light tap clicks, without pressing down.", owner: false,
@@ -91,6 +102,12 @@ nonisolated extension Catalog {
             "trackpad.threeFingerDrag", .trackpad, "Drag with three fingers", .recipe(.threeFingerDrag),
             suggest: true, defaultOn: false, rating: .optional, tags: [.convenience],
             note: "Move windows and select text by sliding three fingers, no clicking. Three-finger swipes between Spaces become four-finger swipes.", owner: false,
+            needs: [.logout]
+        ),
+        .toggle(
+            "trackpad.naturalScrolling", .trackpad, "Natural scrolling", .global("com.apple.swipescrolldirection"),
+            suggest: true, defaultOn: true, rating: .optional, tags: [.convenience],
+            note: "Content follows your fingers, like on iPhone. Off scrolls the other way, like an old mouse wheel; it changes mice too.", owner: false,
             needs: [.logout]
         ),
     ]

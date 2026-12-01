@@ -3,7 +3,7 @@ import Foundation
 /// The categories of the settings list, in the order they're shown.
 nonisolated enum Category: String, CaseIterable, Hashable, Sendable, Codable {
     case dock, windows, finder, menuBar, screenshots, keyboard, trackpad, sound
-    case privacy, security, network
+    case privacy, security, network, sharing
     case safari, textEdit, terminal, activityMonitor, otherApps, appleApps
 
     var title: String {
@@ -19,6 +19,7 @@ nonisolated enum Category: String, CaseIterable, Hashable, Sendable, Codable {
         case .privacy: String(localized: "Privacy")
         case .security: String(localized: "Security")
         case .network: String(localized: "Network")
+        case .sharing: String(localized: "Sharing")
         case .safari: String(localized: "Safari")
         case .textEdit: String(localized: "TextEdit")
         case .terminal: String(localized: "Terminal")
@@ -41,12 +42,53 @@ nonisolated enum Category: String, CaseIterable, Hashable, Sendable, Codable {
         case .privacy: "hand.raised"
         case .security: "lock.shield"
         case .network: "network"
+        case .sharing: "person.2"
         case .safari: "safari"
         case .textEdit: "doc.text"
         case .terminal: "terminal"
         case .activityMonitor: "chart.xyaxis.line"
         case .otherApps: "square.grid.2x2"
         case .appleApps: "trash"
+        }
+    }
+}
+
+/// The sidebar's groups of categories, the way System Settings groups its panes.
+nonisolated enum CategoryGroup: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case desktop, input, privacySecurity, apps
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .desktop: String(localized: "Desktop")
+        case .input: String(localized: "Input")
+        case .privacySecurity: String(localized: "Privacy & Security")
+        case .apps: String(localized: "Apps")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .desktop: "menubar.dock.rectangle"
+        case .input: "command"
+        case .privacySecurity: "checkmark.shield"
+        case .apps: "app"
+        }
+    }
+
+    var categories: [Category] {
+        Category.allCases.filter { $0.group == self }
+    }
+}
+
+nonisolated extension Category {
+    var group: CategoryGroup {
+        switch self {
+        case .dock, .windows, .finder, .menuBar, .screenshots: .desktop
+        case .keyboard, .trackpad, .sound: .input
+        case .privacy, .security, .network, .sharing: .privacySecurity
+        case .safari, .textEdit, .terminal, .activityMonitor, .otherApps, .appleApps: .apps
         }
     }
 }

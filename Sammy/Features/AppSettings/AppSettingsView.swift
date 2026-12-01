@@ -1,0 +1,220 @@
+import SwiftUI
+
+/// The Settings window's tabs. Each tool adds its tab once it's built.
+enum SettingsTab: String {
+    case general, menuBar, cleanUp, security
+}
+
+/// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
+struct AppSettingsView: View {
+    @Bindable var apps: AppsModel
+    @Bindable var orphans: OrphansModel
+    let loginItem: LoginItem
+    let virusTotal: VirusTotalModel
+    @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("General", systemImage: "gearshape", value: .general) {
+                GeneralTab(loginItem: loginItem)
+            }
+            Tab("Menu Bar", systemImage: "menubar.rectangle", value: .menuBar) {
+                MenuBarTab()
+            }
+            Tab("Clean Up", systemImage: "shippingbox", value: .cleanUp) {
+                CleanUpTab(apps: apps, orphans: orphans)
+            }
+            Tab("Security", systemImage: "checkmark.shield", value: .security) {
+                SecurityTab(virusTotal: virusTotal)
+            }
+        }
+        .frame(width: 540)
+        .fixedSize(horizontal: false, vertical: true)
+        .capsuleControls()
+    }
+}
+
+private struct GeneralTab: View {
+    let loginItem: LoginItem
+    @AppStorage(AppPreference.showsRecommendations) private var showsRecommendations = true
+    @AppStorage(AppPreference.showsNotes) private var showsNotes = true
+    @AppStorage(AppPreference.showsTags) private var showsTags = true
+    @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
+    @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.setEnabled($0) })) {
+                    Text("Open Sammy at login")
+                    if loginItem.needsApproval {
+                        Text("Waiting for your OK in Login Items.")
+                    }
+                }
+                if loginItem.needsApproval {
+                    Button("Open Login Items Settings…") { loginItem.openLoginItemsSettings() }
+                }
+            }
+
+            Section("Settings List") {
+                Toggle(isOn: $showsRecommendations) {
+                    Text("Show the recommended setting")
+                    Text("\u{201C}Recommended: Off\u{201D} under each control, with a Use button when your Mac differs.")
+                }
+                Toggle(isOn: $showsNotes) {
+                    Text("Show what each setting does")
+                    Text("The note under each title, and what you give up.")
+                }
+                Toggle(isOn: $showsTags) {
+                    Text("Show tags")
+                    Text("Privacy, Speed, Declutter, and the rest, beside each rating.")
+                }
+                Toggle(isOn: $readsWhenActive) {
+                    Text("Read settings again when Sammy comes to the front")
+                    Text("Catches changes made in System Settings or Terminal in the meantime.")
+                }
+            }
+
+            Section("Dock Icon") {
+                Toggle(isOn: $showsDockBadge) {
+                    Text("Count changes waiting for a restart")
+                    Text("A badge on Sammy's Dock icon, so they aren't forgotten.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { loginItem.refresh() }
+        .alert("Couldn't Change Login Items", isPresented: Binding(get: { loginItem.errorMessage != nil }, set: { if !$0 { loginItem.errorMessage = nil } })) {
+            Button("OK") { loginItem.errorMessage = nil }
+        } message: {
+            Text(loginItem.errorMessage ?? "")
+        }
+    }
+}
+
+private struct MenuBarTab: View {
+    @AppStorage(AppPreference.showsMenuBarIcon) private var showsIcon = true
+    @AppStorage(AppPreference.menuBarAlerts) private var showsAlerts = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $showsIcon) {
+                    Text("Show Sammy in the menu bar")
+                    Text("See what's waiting, undo the last change, and open Sammy. Closing Sammy's window leaves it running there.")
+                }
+                Toggle(isOn: $showsAlerts) {
+                    Text("Mark the icon when changes wait")
+                    Text("An orange badge while changes need a password or a restart.")
+                }
+                .disabled(!showsIcon)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct CleanUpTab: View {
+    @Bindable var apps: AppsModel
+    @Bindable var orphans: OrphansModel
+    @State private var confirmsForget = false
+
+    var body: some View {
+        Form {
+            Section("Leftovers") {
+                Picker(selection: $apps.strictness) {
+                    ForEach(Strictness.allCases) { level in
+                        Text(level.title).tag(level)
+                    }
+                } label: {
+                    Text("How hard to look")
+                    Text(apps.strictness.detail)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section("Applications") {
+                Toggle(isOn: $apps.showsAppleApps) {
+                    Text("Show Apple's apps")
+                    Text("Pages, iMovie, and the other apps Apple makes that live in Applications.")
+                }
+                Toggle(isOn: $orphans.watchesForRemovedApps) {
+                    Text("Offer to clean up after an app is removed")
+                    Text("When an app leaves Applications, Sammy shows what it left behind, in the menu bar and in a notification. Works while Sammy is open.")
+                }
+            }
+
+            Section("Removed") {
+                LabeledContent {
+                    Button("Forget…") { confirmsForget = true }
+                        .disabled(apps.removals.isEmpty)
+                } label: {
+                    Text("Put Back list")
+                    Text(apps.removals.isEmpty
+                        ? String(localized: "Nothing to put back.")
+                        : String(localized: "\(apps.removals.count) removals can be put back from the Applications toolbar."))
+                }
+                .confirmationDialog("Forget what Sammy moved to the Trash?", isPresented: $confirmsForget) {
+                    Button("Forget", role: .destructive) { Task { await apps.forgetRemovals() } }
+                } message: {
+                    Text("Everything stays in the Trash, but Sammy can no longer put it back for you. Finder can still put back what it moved itself.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task { await apps.loadRemovals() }
+    }
+}
+
+/// VirusTotal with the user's own key, kept in the Keychain. Only fingerprints are sent.
+private struct SecurityTab: View {
+    let virusTotal: VirusTotalModel
+    @State private var key = ""
+    @State private var refused = false
+
+    var body: some View {
+        Form {
+            Section {
+                if virusTotal.hasKey {
+                    LabeledContent("API Key") {
+                        HStack(spacing: Design.spacingS) {
+                            Text("In the Keychain")
+                                .foregroundStyle(.secondary)
+                                .fixedSize()
+                            Button("Remove") { virusTotal.removeKey() }
+                        }
+                    }
+                } else {
+                    LabeledContent("API Key") {
+                        HStack(spacing: Design.spacingS) {
+                            SecureField("API Key", text: $key, prompt: Text("64 letters and digits"))
+                                .labelsHidden()
+                                .onSubmit(save)
+                            Button("Save", action: save)
+                                .disabled(key.isEmpty)
+                        }
+                    }
+                }
+            } header: {
+                Text("VirusTotal")
+            } footer: {
+                VStack(alignment: .leading, spacing: Design.spacingXS) {
+                    Text("With your own free key, Sammy can ask VirusTotal how many malware scanners flag a file. It sends only the file's SHA-256 fingerprint, never the file. A free key allows 4 lookups a minute and 500 a day.")
+                    if refused {
+                        Text("That doesn't look like a VirusTotal key, or the Keychain didn't take it.")
+                            .foregroundStyle(.red)
+                    }
+                    Link("Get a Free Key…", destination: URL(string: "https://www.virustotal.com/gui/my-apikey")!)
+                }
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func save() {
+        refused = !virusTotal.saveKey(key)
+        if !refused { key = "" }
+    }
+}

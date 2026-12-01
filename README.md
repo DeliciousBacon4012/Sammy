@@ -1,13 +1,26 @@
 # Sammy
 
-The Mac settings worth changing, in one list: the obvious ones most people change, the privacy and telemetry ones, and the hidden ones that otherwise need Terminal. Inspired by O&O ShutUp10. Native, with no third-party code, and everything stays on your Mac.
+The Mac settings worth changing, in one list, plus tools to clean up, protect your privacy, and work with files. Inspired by O&O ShutUp10. Native, built on Apple's own frameworks, and nothing leaves your Mac unless you turn it on.
 
-- **135 settings** in 17 categories, each with a plain-English note, a Recommended, Optional, or Risky rating, and tags like Privacy, Opsec, Speed, and Hidden (Terminal-only).
-- **Live values:** every row shows what your Mac is set to now, and marks what you've changed from macOS's default.
+## Settings
+
+- **177 settings** in 18 categories, each with a plain-English note, a Recommended, Optional, or Risky rating, and tags like Privacy, Opsec, Speed, and Hidden (Terminal-only).
+- **Live values:** every row shows what your Mac is set to now, Sammy's recommendation beside it with Use to apply it, and marks what you've changed from macOS's default.
+- **Use Recommended:** review every Recommended setting your Mac doesn't follow yet, tick the ones you want, and apply them in one step.
+- **Profiles:** File › Save Profile… keeps your setup as a file. File › Apply Profile… shows what it would change on another Mac before anything changes.
+- **Status bar:** FileVault, System Integrity Protection, Gatekeeper, the firewall, Full Disk Access, and your account type at a glance, each with what it means and where to change it.
 - **Search and a Filter menu** by tag, rating, and state.
-- **Changes apply at once,** with undo (⌘Z, or History, even after quitting). The Dock and Finder restart for you when needed.
-- **Admin changes** (firewall, the Mac's name, Guest user, removing Apple apps) wait as Pending, then apply after one administrator password. From a Standard account, type an admin's name and password.
+- **Changes apply at once,** with undo (⌘Z, or History, even after quitting). The Dock, Finder, and menu bar restart for you when needed.
+- **Admin changes** (firewall, the Mac's name, Guest user, automatic updates, removing Apple apps) wait as Pending, then apply after one administrator password. From a Standard account, type an admin's name and password.
 - **Risky changes** (Gatekeeper, DNS, Bonjour) wait for a restart, then Restart and Apply changes them and restarts the Mac.
+
+## Tools
+
+- **Clean Up:** remove apps with their leftovers (and put them back), App Updates for Sparkle, Homebrew, and App Store apps (checked only when you turn it on), Orphaned Files, Developer Files, Plug-ins, Installer Packages, Disk Map, iCloud Drive, Device Backups, and Photos (big videos, screenshots, duplicates, and similar photos).
+- **Privacy:** Network Identity (MAC address and computer name), Wi-Fi Networks, Camera & Microphone alerts, Listening Apps, Lock Down, Wipe Traces, Startup Items, App Permissions, and iCloud Syncing.
+- **Security:** Suspicious Items and Malware Scan (with YARA rules), with VirusTotal checks only when you ask.
+- **Files:** Compress videos, pictures, PDFs, and GIFs; Remove Details and Blur Details before sharing; Transcribe, Translate, Make Searchable, and Cut Out Subject, all on your Mac; and Verify Download.
+- **Menu bar icon:** what's waiting for a password or a restart, and quick actions.
 
 See [docs/FEATURES.md](docs/FEATURES.md) for what's planned and [docs/STATUS.md](docs/STATUS.md) for what's checked.
 
@@ -16,7 +29,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for what's planned and [docs/STATUS.md]
 1. Download the newest `Sammy-<version>.dmg` from [Releases](https://github.com/DeliciousBacon4012/Sammy/releases).
 2. Open it and drag **Sammy** onto **Applications**.
 3. Open Sammy. If macOS says it can't check the app, open System Settings › Privacy & Security and click **Open Anyway**. This happens once, because the app isn't notarized.
-4. To change Safari's settings, add Sammy under System Settings › Privacy & Security › Full Disk Access. After an update, macOS may ask again, since each release has a new signature.
+4. To change Safari's settings, and for the tools that look in protected folders, add Sammy under System Settings › Privacy & Security › Full Disk Access. Sammy shows a note with a button to that page when it needs it. After an update, macOS may ask again, since each release has a new signature.
 
 ## Requirements
 
@@ -37,3 +50,5 @@ scripts/check.sh
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Sammy includes [YARA](https://github.com/VirusTotal/yara) 4.6.0 in `Sammy/Vendor/YARA`, under YARA's BSD 3-clause license ([COPYING](Sammy/Vendor/YARA/COPYING)), which the app also carries in its Resources.

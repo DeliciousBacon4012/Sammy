@@ -12,8 +12,11 @@ struct SettingRow: View {
     let pending: SettingsModel.PendingChange?
     /// A change waiting in the restart queue.
     let queued: SettingsModel.PendingChange?
+    /// macOS changed it back right after Sammy set it.
+    let notKept: Bool
     /// Changes the setting: a value in the control's stored form, or nil for an action.
     let change: (Value?) -> Void
+    @Environment(\.rowDisplay) private var display
 
     var body: some View {
         HStack(alignment: .top, spacing: Design.spacingL) {
@@ -21,7 +24,10 @@ struct SettingRow: View {
                 HStack(spacing: 6) {
                     Text(setting.title)
                         .font(.body.weight(.medium))
-                    if queued != nil {
+                    if notKept {
+                        StateBadge(title: "Not Kept", color: .red)
+                            .help("macOS changed this back right after Sammy set it, so this macOS probably doesn't support it. Undo puts it back as it was.")
+                    } else if queued != nil {
                         StateBadge(title: "Waits for Restart", color: .purple)
                             .help("Applies right before the Mac restarts. Use Restart and Apply at the bottom.")
                     } else if pending != nil {
@@ -35,15 +41,19 @@ struct SettingRow: View {
                             .accessibilityHidden(true)
                     }
                 }
-                Text(setting.note)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if display.showsNotes {
+                    Text(setting.note)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack(spacing: Design.spacingS) {
                     RatingBadge(rating: setting.rating)
-                    Text(setting.tags.sorted { $0.rawValue < $1.rawValue }.map(\.title).joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if display.showsTags {
+                        Text(setting.tags.sorted { $0.rawValue < $1.rawValue }.map(\.title).joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     RequirementIcons(setting: setting)
                 }
                 .padding(.top, 2)
@@ -51,17 +61,18 @@ struct SettingRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityValue(
-                queued != nil ? Text("Waiting for a restart")
+                notKept ? Text("Not kept: macOS changed it back")
+                    : queued != nil ? Text("Waiting for a restart")
                     : pending != nil ? Text("Pending, waiting for an administrator password")
                     : isChanged ? Text("Changed from the macOS default") : Text("")
             )
 
             VStack(alignment: .trailing, spacing: Design.spacingXS) {
                 SettingControl(setting: setting, reading: shownReading, blocker: blocker, change: change)
-                if let suggestion {
-                    Text("Suggested: \(suggestion)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if display.showsRecommendations, let recommendation = Recommendation(for: setting, shown: shownReading) {
+                    RecommendationLine(recommendation: recommendation, canUse: blocker == nil && shownReading != nil) {
+                        change(recommendation.value)
+                    }
                 }
             }
         }
@@ -74,10 +85,38 @@ struct SettingRow: View {
         return held.value.map { .value($0, isDefault: false) } ?? .action(done: true)
     }
 
-    /// Sammy's suggestion, when the Mac isn't set that way.
-    private var suggestion: String? {
-        guard case .value(let value, _) = shownReading, let suggested = setting.suggested, !value.matches(suggested) else { return nil }
-        return ValueLabel.text(suggested, for: setting)
+}
+
+/// "Recommended: Off", with a checkmark when the Mac already matches, or a Use button when it
+/// doesn't. The same words on every row, so the switch beside it is never a guess.
+private struct RecommendationLine: View {
+    let recommendation: Recommendation
+    let canUse: Bool
+    let use: () -> Void
+
+    var body: some View {
+        HStack(spacing: Design.spacingXS) {
+            Text("Recommended: \(recommendation.text)")
+                .font(.caption)
+                .foregroundStyle(recommendation.isFollowed ? .green : .secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if recommendation.isFollowed {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+            } else {
+                Button("Use", action: use)
+                    .controlSize(.small)
+                    .disabled(!canUse)
+                    .help("Set it to \(recommendation.text)")
+                    .accessibilityLabel(Text("Use the recommended setting, \(recommendation.text)"))
+            }
+        }
+        .frame(maxWidth: 260, alignment: .trailing)
+        .accessibilityElement(children: recommendation.isFollowed ? .combine : .contain)
+        .accessibilityValue(recommendation.isFollowed ? Text("Matches") : Text(""))
     }
 }
 
@@ -180,6 +219,8 @@ private struct SettingControl: View {
                 if done {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
+                } else if case .action(let button) = setting.control, setting.isGuide {
+                    Button(button) { change(nil) }
                 } else if case .action(let button) = setting.control {
                     Button(button) { confirmsAction = true }
                         .confirmationDialog(Text("\(setting.title)?"), isPresented: $confirmsAction) {
@@ -299,7 +340,7 @@ private struct TextControl: View {
             TextField(title, text: $draft)
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
-                .frame(width: 200)
+                .frame(width: kind == .message ? 280 : 200)
                 .onSubmit { if draft != text { commit(draft) } }
             if kind == .folder {
                 Button("Choose…") { chooseFolder() }
