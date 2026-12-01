@@ -191,7 +191,7 @@ nonisolated extension Catalog {
         ),
         .toggle(
             "security.gatekeeper", .security, "Only open apps from the App Store and known developers", .recipe(.gatekeeper),
-            suggest: false, defaultOn: true, rating: .risky, tags: [.developer],
+            suggest: true, defaultOn: true, rating: .recommended, tags: [.security],
             note: "Off lets any app open, including malware. Afterwards, choose Anywhere in Privacy & Security.", owner: false,
             waits: true
         ),

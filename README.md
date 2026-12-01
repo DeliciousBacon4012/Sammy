@@ -12,7 +12,7 @@ The Mac settings worth changing, in one list, plus tools to clean up, protect yo
 - **Search and a Filter menu** by tag, rating, and state.
 - **Changes apply at once,** with undo (⌘Z, or History, even after quitting). The Dock, Finder, and menu bar restart for you when needed.
 - **Admin changes** (firewall, the Mac's name, Guest user, automatic updates, removing Apple apps) wait as Pending, then apply after one administrator password. From a Standard account, type an admin's name and password.
-- **Risky changes** (Gatekeeper, DNS, Bonjour) wait for a restart, then Restart and Apply changes them and restarts the Mac.
+- **Changes that can break things** (Gatekeeper, DNS, Bonjour) wait for a restart, then Restart and Apply changes them and restarts the Mac.
 
 ## Tools
 
