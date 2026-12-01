@@ -418,7 +418,7 @@ final class CompressModel {
 
     /// "Name (Compressed).mp4" beside the original, or "Name (Compressed 2).mp4" and so on.
     private func destination(for job: CompressJob) -> URL {
-        let folder = job.source.deletingLastPathComponent()
+        let folder = OutputFolder.folder(for: job.source)
         let name = job.source.deletingPathExtension().lastPathComponent
         let ext = switch job.kind {
         case .video: gifSettings.makesGIFs ? "gif" : videoSettings.container.pathExtension

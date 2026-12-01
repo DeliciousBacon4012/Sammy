@@ -142,7 +142,7 @@ final class ScrubModel {
 
     /// "Name (Clean).jpg" beside the original, or "Name (Clean 2).jpg" and so on.
     nonisolated static func destination(for source: URL, suffix word: String = String(localized: "Clean")) -> URL {
-        let folder = source.deletingLastPathComponent()
+        let folder = OutputFolder.folder(for: source)
         let name = source.deletingPathExtension().lastPathComponent
         var number = 1
         while true {

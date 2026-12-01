@@ -40,6 +40,24 @@ final class CutOutTests: XCTestCase {
         XCTAssertEqual(model.jobs[1].state, .failed(String(localized: "Sammy didn't find a subject to cut out.")))
     }
 
+    @MainActor
+    func testGrayPicturesAreCutOutToo() async throws {
+        let vision = VisionTestLock()
+        defer { vision.release() }
+        let color = try Self.picture(withBall: true)
+        let gray = try XCTUnwrap(CGContext(data: nil, width: color.width, height: color.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        gray.draw(color, in: CGRect(x: 0, y: 0, width: color.width, height: color.height))
+        let photo = base.appendingPathComponent("Gray Ball.jpg")
+        try PictureText.write(try XCTUnwrap(gray.makeImage()), as: .jpeg, to: photo)
+
+        let model = CutOutModel()
+        model.add([photo])
+        await model.waitUntilDone()
+        guard case .done(let cutout) = model.jobs[0].state else { return XCTFail("\(model.jobs[0].state)") }
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithURL(cutout as CFURL, nil)), 0, nil))
+        XCTAssertEqual(try Self.alpha(of: image, x: 0, y: 0), 0)
+    }
+
     /// A pale wall, with a red ball in front or not.
     private static func picture(withBall: Bool) throws -> CGImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: 800, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

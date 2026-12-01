@@ -7,6 +7,7 @@ nonisolated enum Log {
     static let app = Logger(subsystem: subsystem, category: "app")
     static let settings = Logger(subsystem: subsystem, category: "settings")
     static let apply = Logger(subsystem: subsystem, category: "apply")
+    static let files = Logger(subsystem: subsystem, category: "files")
 }
 
 extension Error {

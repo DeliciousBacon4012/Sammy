@@ -93,6 +93,13 @@ struct TranscribeView: View {
                 .labelsHidden()
                 .fixedSize()
                 .help("Subtitles (.srt), which video players show with the video, or plain text (.txt)")
+                if model.isWorking {
+                    Button("Stop") { model.stop() }
+                        .buttonStyle(.glass)
+                        .keyboardShortcut(".", modifiers: .command)
+                        .help("Stop transcribing (⌘.)")
+                        .glassEffectID("stop", in: glass)
+                }
                 if model.jobs.contains(where: \.isFinished) {
                     Button("Clear") { model.clearFinished() }
                         .buttonStyle(.glass)

@@ -144,7 +144,7 @@ struct CutOutRow: View {
         switch job.state {
         case .waiting: String(localized: "Waiting…")
         case .working: String(localized: "Cutting out…")
-        case .done: String(localized: "Transparent background")
+        case .done(let output): [String(localized: "Transparent background"), OutputFolder.note(for: output, source: job.source)].compactMap(\.self).joined(separator: " · ")
         case .failed(let reason): reason
         }
     }
