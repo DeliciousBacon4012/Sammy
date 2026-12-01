@@ -108,6 +108,7 @@ struct RunningWork {
             (.verify, verify.isReading),
             (.systemJunk, tools.junk.isFinding),
             (.largeFiles, tools.large.isFinding),
+            (.duplicates, tools.duplicates.isFinding),
         ]
     }
 }
@@ -150,6 +151,7 @@ extension SettingsModel.SidebarItem {
         case .verify: String(localized: "Verify Download")
         case .systemJunk: String(localized: "System Junk")
         case .largeFiles: String(localized: "Large & Old Files")
+        case .duplicates: String(localized: "Duplicates")
         }
     }
 }

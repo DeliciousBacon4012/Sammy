@@ -77,6 +77,7 @@ struct SettingsWindow: View {
             case .verify: VerifyView(model: verify, virusTotal: virusTotal)
             case .systemJunk: SystemJunkView(model: tools.junk)
             case .largeFiles: LargeFilesView(model: tools.large)
+            case .duplicates: DuplicatesView(model: tools.duplicates)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -249,6 +250,9 @@ private struct Sidebar: View {
                 Label("Large & Old Files", systemImage: "doc.badge.clock")
                     .rowStatus(count: tools.large.hasFound ? tools.large.files.count : 0, isBusy: work.isBusy(.largeFiles))
                     .tag(SettingsModel.SidebarItem.largeFiles)
+                Label("Duplicates", systemImage: "doc.on.doc")
+                    .rowStatus(count: tools.duplicates.hasFound ? tools.duplicates.groups.count : 0, isBusy: work.isBusy(.duplicates))
+                    .tag(SettingsModel.SidebarItem.duplicates)
                 Label("Applications", systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)

@@ -89,6 +89,8 @@ enum DebugCommands {
                 model.selection = .systemJunk
             } else if parts[1] == "large" {
                 model.selection = .largeFiles
+            } else if parts[1] == "duplicates" {
+                model.selection = .duplicates
             } else if parts[1] == "plugins" {
                 model.selection = .plugins
             } else if parts[1] == "packages" {
@@ -179,6 +181,25 @@ enum DebugCommands {
         case ("largeScope", 2):
             tools.large.scope = parts[1] == "disk" ? .wholeDisk : .home
             tools.large.find()
+        case ("duplicatesHome", 2):
+            tools.duplicates.home = URL(fileURLWithPath: parts[1], isDirectory: true)
+            tools.duplicates.scope = .home
+            tools.duplicates.find()
+        case ("duplicatesScope", 2):
+            tools.duplicates.scope = parts[1] == "disk" ? .wholeDisk : .home
+            tools.duplicates.find()
+        case ("dumpDuplicates", 2):
+            // Waits for the search, then writes the timing, the counts, and each group.
+            let start = ContinuousClock.now
+            await tools.duplicates.waitForFinding()
+            let dupes = tools.duplicates
+            let head = ["scope: \(dupes.scope) stopped: \(dupes.wasStopped) waited: \(ContinuousClock.now - start)",
+                        "tally: \(dupes.tally.folders) folders, \(dupes.tally.files) files; compared \(dupes.compared.done) of \(dupes.compared.of)"]
+            let lines = dupes.groups.flatMap { group in
+                ["group: \(group.length) bytes × \(group.files.count), frees \(dupes.freed(by: group))"]
+                    + group.files.map { "  \(dupes.chosen.contains($0.url) ? "[x]" : "[ ]") freed \($0.freed): \($0.shown.path)" }
+            }
+            try? (head + lines).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("stopLarge", 1):
             tools.large.stop()
         case ("dumpLarge", 2):
