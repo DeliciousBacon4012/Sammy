@@ -452,4 +452,52 @@ final class SettingsModelTests: XCTestCase {
         model.discardPending()
         XCTAssertEqual(model.waitingCount, 1)
     }
+
+    // MARK: Use Recommended
+
+    /// The review lists every Recommended setting not followed yet; applying makes the ticked
+    /// ones, with one password for the admin ones and the risky ones queued for a restart.
+    func testUseRecommendedReviewsThenAppliesTheTicked() async throws {
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        await model.refresh()
+        model.reviewRecommended()
+        let review = try XCTUnwrap(model.review)
+        XCTAssertEqual(review.chosen.count, review.changes.count, "All ticked at first")
+        for change in review.changes {
+            XCTAssertEqual(change.setting.rating, .recommended)
+            XCTAssertFalse(change.setting.isGuide)
+            XCTAssertEqual(change.value, change.setting.suggested)
+        }
+        XCTAssertTrue(review.changes.contains { $0.id == "security.firewall" }, "An admin setting")
+        let direct = review.changes.filter { !$0.setting.needsAdmin && !$0.setting.waitsForRestart }
+        let admin = review.changes.filter { $0.setting.needsAdmin && !$0.setting.waitsForRestart }
+        let restart = review.changes.filter(\.setting.waitsForRestart)
+        let kept = try XCTUnwrap(direct.first)
+        model.review?.chosen.remove(kept.id)
+
+        await model.applyReview(undoManager: nil)
+        XCTAssertNil(model.review)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(self.admin.calls.count, 1, "One password for every admin change")
+        XCTAssertEqual(self.admin.calls[0].steps.count, admin.count)
+        XCTAssertEqual(Set(model.history.map(\.settingID)), Set((direct.dropFirst() + admin).map(\.id)))
+        XCTAssertEqual(Set(model.restartQueue.map(\.settingID)), Set(restart.map(\.id)))
+        XCTAssertTrue(model.pendingAdmin.isEmpty)
+        // Admin settings are read again afterwards, and the fake password runner doesn't change
+        // what's read, so they still show; the unticked one is the only other left.
+        XCTAssertEqual(Set(model.recommendedChanges.map(\.id)), Set([kept.id] + admin.map(\.id)))
+    }
+
+    /// Cancel at the password dialog leaves the admin changes pending, like a single change.
+    func testUseRecommendedCancelKeepsAdminChangesPending() async throws {
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        await model.refresh()
+        admin.answer = .canceled
+        model.reviewRecommended()
+        let admin = try XCTUnwrap(model.review).changes.filter { $0.setting.needsAdmin && !$0.setting.waitsForRestart }
+        await model.applyReview(undoManager: nil)
+        XCTAssertEqual(Set(model.pendingAdmin.map(\.settingID)), Set(admin.map(\.id)))
+        XCTAssertFalse(model.history.contains { entry in admin.contains { $0.id == entry.settingID } })
+        XCTAssertNil(model.errorMessage)
+    }
 }

@@ -140,4 +140,4 @@ Not planned: FFmpeg or any other bundled encoder (Apple's own handle it), stripp
 ## Profiles
 
 - [ ] Save my choices as a profile file, and apply a profile on a fresh Mac, with the list shown first
-- [ ] Apply all Recommended in one step, with the list shown first
+- [~] Apply all Recommended in one step, with the list shown first

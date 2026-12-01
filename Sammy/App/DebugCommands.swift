@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Lets a test script drive a debug copy without clicks: post the distributed notification
 /// below with "set <id> <on|off|number|text>", "action <id>", "undo", "undoAll",
-/// "applyPending", "discardPending", "restartAndApply", "dump <path>", "show <apps|orphans|developer|plugins|packages|network|wifi|media|listening|lockDown|traces|startup|permissions|compress|scrub|blur|all|group|category>",
+/// "applyPending", "discardPending", "restartAndApply", "reviewRecommended", "reviewToggle <setting ID>", "reviewApply", "reviewCancel", "dumpReview <path>", "dump <path>", "show <apps|orphans|developer|plugins|packages|network|wifi|media|listening|lockDown|traces|startup|permissions|compress|scrub|blur|all|group|category>",
 /// "openApp <path>", "layout <grid|list>", "strictness <level>", "removeSelected", "removeOrphans", "dumpOrphans <path>", "appsChanged", "putBackLast",
 /// "removeDeveloper", "dumpDeveloper <path>", "removePlugins" (ticks every plug-in first), "dumpPlugins <path>",
 /// "removePackages" (ticks every row first), "dumpPackages <path>", "randomizeAddress <device>", "restoreAddress <device>",
@@ -49,6 +49,18 @@ enum DebugCommands {
             model.discardPending()
         case ("restartAndApply", 1):
             await model.restartAndApply(undoManager: nil)
+        case ("reviewRecommended", 1):
+            model.reviewRecommended()
+        case ("reviewToggle", 2):
+            if model.review?.chosen.contains(parts[1]) == true { model.review?.chosen.remove(parts[1]) } else { model.review?.chosen.insert(parts[1]) }
+        case ("reviewApply", 1):
+            await model.applyReview(undoManager: nil)
+        case ("reviewCancel", 1):
+            model.review = nil
+        case ("dumpReview", 2):
+            let lines = ["review: \(model.review?.title ?? "none") recommended: \(model.recommendedChanges.count)"]
+                + (model.review?.changes ?? []).map { "\(model.review?.chosen.contains($0.id) == true ? "[x]" : "[ ]") \($0.id) -> \(String(describing: $0.value))\($0.setting.waitsForRestart ? " restart" : $0.setting.needsAdmin ? " admin" : "")" }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("dump", 2):
             let readings = Catalog.all.map { "\($0.id) = \(model.reading(of: $0).map { String(describing: $0) } ?? "missing")" }
             let history = model.history.map { "history: \($0.settingID) -> \($0.summary)" }

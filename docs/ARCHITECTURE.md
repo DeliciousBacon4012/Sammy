@@ -54,6 +54,7 @@ A setting with `retired` set is one macOS stopped reading (the clock's format ke
 - `adminPlan(for:to:)` turns each into `AdminCommand`s, plain data for a fixed program with checked arguments, and reads the state it replaces first, so the history can undo it (deleting an app can't be undone).
 - `AdminScript` builds one shell script for the whole batch: every argument single-quoted, one line per setting, each printing SAMMY_OK or SAMMY_FAIL with its number. `PasswordPromptRunner` runs it with `osascript`'s `do shell script … with administrator privileges`, the standard macOS dialog, which takes an admin's name and password from a Standard account. Cancel keeps the changes pending; a setting whose line fails stays pending with a message.
 - Undoing an admin change, or Undo All with admin changes in it, runs the saved inverse commands after one password.
+- Several changes at once (Use Recommended now, profiles later) go through `SettingsModel.review`, a `BatchReview` shown by `BatchReviewSheet` with a checkbox per change. `apply(_:undoManager:)` sends each ticked change down the same path a single one takes: direct, admin (one password for the whole batch), or the restart queue.
 - In a dry run, `DryRunAdminRunner` logs the prompt and script instead of running them.
 
 ## The restart queue

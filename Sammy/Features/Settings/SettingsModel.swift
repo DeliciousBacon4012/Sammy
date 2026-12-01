@@ -94,6 +94,8 @@ final class SettingsModel {
     /// Changes that can break things, waiting to be applied right before a restart.
     private(set) var restartQueue: [PendingChange] = []
     private(set) var isApplyingAdmin = false
+    /// A batch of changes shown in a sheet before any of them is made.
+    var review: BatchReview?
     var errorMessage: String?
     let isDryRun: Bool
     /// Settings macOS changed back right after Sammy set them: this macOS may not support them.
@@ -513,6 +515,111 @@ final class SettingsModel {
         if let value { return ValueLabel.text(value, for: setting) }
         if case .action(let button) = setting.control { return button }
         return ""
+    }
+
+    // MARK: Several at once
+
+    /// One change in a batch that's reviewed before it's made.
+    struct ProposedChange: Hashable, Identifiable {
+        let setting: Setting
+        /// In the control's stored form.
+        let value: Value
+        var id: String { setting.id }
+    }
+
+    /// A batch of changes in the review sheet, and which of them are ticked.
+    struct BatchReview: Identifiable {
+        let id = UUID()
+        let title: String
+        let message: String
+        let changes: [ProposedChange]
+        var chosen: Set<String>
+
+        var chosenChanges: [ProposedChange] { changes.filter { chosen.contains($0.id) } }
+    }
+
+    /// Every Recommended setting the Mac doesn't follow yet and Sammy can change here. Guides,
+    /// which only open System Settings, and one-time actions are left to their own rows, and
+    /// so is anything already waiting for a password or a restart.
+    var recommendedChanges: [ProposedChange] {
+        listed.compactMap { setting in
+            guard setting.rating == .recommended, !setting.isGuide, let value = setting.suggested,
+                  differsFromSuggestion(setting), blocker(for: setting) == nil,
+                  pending(for: setting) == nil, queued(for: setting) == nil else { return nil }
+            return ProposedChange(setting: setting, value: value)
+        }
+    }
+
+    /// Opens the review sheet with every Recommended change, all ticked.
+    func reviewRecommended() {
+        let changes = recommendedChanges
+        guard !changes.isEmpty else { return }
+        review = BatchReview(
+            title: String(localized: "Use Recommended Settings"),
+            message: String(localized: "These settings aren't set the way Sammy recommends. Untick any you want to keep as they are. Each change can be undone from History."),
+            changes: changes,
+            chosen: Set(changes.map(\.id))
+        )
+    }
+
+    /// Makes the ticked changes in the review sheet and closes it.
+    func applyReview(undoManager: UndoManager?) async {
+        guard let review else { return }
+        self.review = nil
+        await apply(review.chosenChanges, undoManager: undoManager)
+    }
+
+    /// Makes a batch of changes: most at once, the admin ones together after one password, and
+    /// the ones that can break things into the restart queue. Admin changes whose password is
+    /// refused wait in the pending bar, as a single one would. Returns how many were made or
+    /// queued for a restart.
+    @discardableResult
+    func apply(_ changes: [ProposedChange], undoManager: UndoManager?) async -> Int {
+        guard !isApplyingAdmin else { return 0 }
+        var admin: [PendingChange] = []
+        var failed: [String] = []
+        var done = 0
+        for change in changes where blocker(for: change.setting) == nil {
+            let setting = change.setting
+            if setting.waitsForRestart {
+                Self.hold(setting, change.value, in: &restartQueue, current: readings[setting.id])
+                done += 1
+            } else if SettingsApplier.support(for: setting) == .admin {
+                admin.append(PendingChange(settingID: setting.id, value: change.value))
+            } else {
+                do {
+                    try await applyDirectly(setting, to: change.value, undoManager: undoManager)
+                    done += 1
+                } catch {
+                    Log.apply.error("Couldn't change \(setting.id, privacy: .public): \(error.logCode, privacy: .public)")
+                    failed.append(setting.title)
+                }
+            }
+        }
+        await services.history.save(history)
+        if !admin.isEmpty {
+            isApplyingAdmin = true
+            let result = await runAdmin(admin, undoManager: undoManager) { count, title in
+                count == 1
+                    ? String(localized: "Sammy needs an administrator password to change “\(title)”.")
+                    : String(localized: "Sammy needs an administrator password to change \(count) settings.")
+            }
+            isApplyingAdmin = false
+            if let result {
+                done += result.worked.count
+                failed += result.failed
+                pendingAdmin.removeAll { result.worked.contains($0.settingID) }
+                await services.history.save(history)
+            } else {
+                for change in admin {
+                    if let setting = setting(change.settingID) { Self.hold(setting, change.value, in: &pendingAdmin, current: readings[setting.id]) }
+                }
+            }
+        }
+        if !failed.isEmpty {
+            errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")).")
+        }
+        return done
     }
 
     // MARK: For the menu bar

@@ -129,8 +129,18 @@ private struct SettingsDetail: View {
         .animation(.panel, value: model.restartQueue)
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
         .navigationSubtitle(subtitle)
+        .sheet(item: $model.review) { _ in BatchReviewSheet(model: model) }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    model.reviewRecommended()
+                } label: {
+                    Label("Use Recommended…", systemImage: "checkmark.circle")
+                }
+                .disabled(!model.hasRead || model.isReading || model.isApplyingAdmin || model.recommendedChanges.isEmpty)
+                .help(model.hasRead && model.recommendedChanges.isEmpty
+                    ? String(localized: "Your Mac already follows every Recommended setting Sammy can change here")
+                    : String(localized: "Review every Recommended setting your Mac doesn't follow yet, and use them in one step"))
                 Button {
                     Task { await model.refresh() }
                 } label: {
