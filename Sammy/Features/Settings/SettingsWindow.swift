@@ -402,17 +402,7 @@ private struct SettingsList: View {
         if categories.isEmpty {
             emptyState
         } else {
-            ScrollViewReader { proxy in
-                list(categories)
-                    // Show in List from the status bar.
-                    .task(id: model.revealedSettingID) {
-                        guard let id = model.revealedSettingID else { return }
-                        // Let the list show the setting's category first.
-                        await Task.yield()
-                        withAnimation(.panel) { proxy.scrollTo(id, anchor: .center) }
-                        model.revealedSettingID = nil
-                    }
-            }
+            list(categories)
         }
     }
 

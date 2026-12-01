@@ -611,18 +611,16 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(StatusItem.allCases.map { model.status(of: $0) }, [false, true, true, false, true, false])
     }
 
-    /// Show in List opens the setting's category with nothing hiding it.
-    func testShowInListClearsWhatHidesTheSetting() {
+    /// Show in List opens the setting's category with nothing hiding it, and the setting on top.
+    func testShowInListShowsTheSettingFirst() {
         model.selection = .apps
         model.searchText = "dock"
         model.show = .notSuggested
         model.selectedTags = [.developer]
-        model.reveal("security.firewall")
+        model.reveal("security.gatekeeper")
         XCTAssertEqual(model.selection, .category(.security))
-        XCTAssertEqual(model.searchText, "")
         XCTAssertEqual(model.show, .everything)
         XCTAssertTrue(model.selectedTags.isEmpty)
-        XCTAssertEqual(model.revealedSettingID, "security.firewall")
-        XCTAssertTrue(model.shownCategories.contains { $0.settings.contains { $0.id == "security.firewall" } })
+        XCTAssertEqual(model.shownCategories.first?.settings.first?.id, "security.gatekeeper")
     }
 }

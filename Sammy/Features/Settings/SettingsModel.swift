@@ -182,17 +182,15 @@ final class SettingsModel {
         }
     }
 
-    /// Shows a setting in the list: its category, with the search and filters cleared, scrolled to it.
+    /// Shows a setting in the list: its category, filters cleared, searched by its name so it's
+    /// on top. (Scrolling to it instead left it under the bars at the bottom: on the Mac, a list
+    /// scrolls only until a row shows, ignoring the bars.)
     func reveal(_ settingID: String) {
         guard let setting = Catalog.setting(settingID) else { return }
         selection = .category(setting.category)
-        searchText = ""
         showEverything()
-        revealedSettingID = settingID
+        searchText = setting.title
     }
-
-    /// The setting Show in List asked for; the list scrolls to it and clears this.
-    var revealedSettingID: String?
 
     /// Settings Sammy can't read or change until it has Full Disk Access.
     var needingFullDiskAccess: [Setting] {
