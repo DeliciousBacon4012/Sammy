@@ -20,17 +20,17 @@ import SwiftUI
 /// `-SammyDryRun 1`, so a script can never change the Mac.
 @MainActor
 enum DebugCommands {
-    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel, verify: VerifyModel, explain: ExplainModel, diskMap: DiskMapModel, icloud: ICloudDriveModel, backups: DeviceBackupsModel, photos: PhotosCleanupModel, updates: UpdatesModel, transcribe: TranscribeModel, translate: TranslateModel, searchable: SearchableModel, cutOut: CutOutModel) {
+    static func listen(to model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel, verify: VerifyModel, explain: ExplainModel, diskMap: DiskMapModel, icloud: ICloudDriveModel, backups: DeviceBackupsModel, photos: PhotosCleanupModel, updates: UpdatesModel, transcribe: TranscribeModel, translate: TranslateModel, searchable: SearchableModel, cutOut: CutOutModel, tools: CleanUpTools) {
         guard model.isDryRun else { return }
         DistributedNotificationCenter.default().addObserver(
             forName: .init("io.github.deliciousbacon4012.Sammy.debug"), object: nil, queue: .main
         ) { note in
             guard let command = note.object as? String else { return }
-            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut) }
+            Task { @MainActor in await run(command, model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools) }
         }
     }
 
-    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel, verify: VerifyModel, explain: ExplainModel, diskMap: DiskMapModel, icloud: ICloudDriveModel, backups: DeviceBackupsModel, photos: PhotosCleanupModel, updates: UpdatesModel, transcribe: TranscribeModel, translate: TranslateModel, searchable: SearchableModel, cutOut: CutOutModel) async {
+    private static func run(_ command: String, model: SettingsModel, apps: AppsModel, orphans: OrphansModel, developer: DeveloperFilesModel, plugins: PluginsModel, packages: PackagesModel, network: NetworkIdentityModel, wifi: WiFiNetworksModel, media: MediaAlertsModel, listening: ListeningAppsModel, lockDown: LockDownModel, traces: TracesModel, startup: StartupItemsModel, permissions: PermissionsModel, compress: CompressModel, scrub: ScrubModel, blur: ScrubModel, suspicious: SuspiciousModel, malware: MalwareScanModel, virusTotal: VirusTotalModel, verify: VerifyModel, explain: ExplainModel, diskMap: DiskMapModel, icloud: ICloudDriveModel, backups: DeviceBackupsModel, photos: PhotosCleanupModel, updates: UpdatesModel, transcribe: TranscribeModel, translate: TranslateModel, searchable: SearchableModel, cutOut: CutOutModel, tools: CleanUpTools) async {
         let parts = command.split(separator: " ", maxSplits: 2).map(String.init)
         switch (parts.first, parts.count) {
         case ("set", 3):
@@ -85,6 +85,8 @@ enum DebugCommands {
                 model.selection = .orphans
             } else if parts[1] == "developer" {
                 model.selection = .developer
+            } else if parts[1] == "junk" {
+                model.selection = .systemJunk
             } else if parts[1] == "plugins" {
                 model.selection = .plugins
             } else if parts[1] == "packages" {
@@ -164,6 +166,14 @@ enum DebugCommands {
             try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("removeDeveloper", 1):
             await developer.remove()
+        case ("dumpJunk", 2):
+            await tools.junk.waitForFinding()
+            let lines = tools.junk.items.map { item in
+                "\(tools.junk.chosen.contains(item.url) ? "[x]" : "[ ]") \(item.kind.title) · \(item.title) · \(tools.junk.sizes[item.url].map(String.init) ?? "?")\(item.needsAdmin ? " · admin" : "")\(item.reason.map { " · " + $0 } ?? ""): \(item.url.path)"
+            }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("removeJunk", 1):
+            await tools.junk.remove()
         case ("dumpDeveloper", 2):
             await developer.waitForFinding()
             let lines = developer.items.map { item in

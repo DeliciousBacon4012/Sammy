@@ -35,13 +35,14 @@ struct SettingsWindow: View {
     let translate: TranslateModel
     let searchable: SearchableModel
     let cutOut: CutOutModel
+    let tools: CleanUpTools
     let work: RunningWork
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, verify: verify, work: work)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, verify: verify, tools: tools, work: work)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -74,6 +75,7 @@ struct SettingsWindow: View {
             case .suspicious: SuspiciousView(model: suspicious, virusTotal: virusTotal, explain: explain)
             case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal, explain: explain)
             case .verify: VerifyView(model: verify, virusTotal: virusTotal)
+            case .systemJunk: SystemJunkView(model: tools.junk)
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -209,6 +211,7 @@ private struct Sidebar: View {
     let searchable: SearchableModel
     let cutOut: CutOutModel
     let verify: VerifyModel
+    let tools: CleanUpTools
     let work: RunningWork
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
@@ -239,6 +242,9 @@ private struct Sidebar: View {
                 }
             }
             Section("Clean Up", isExpanded: $cleanUpOpen) {
+                Label("System Junk", systemImage: "bubbles.and.sparkles")
+                    .rowStatus(count: tools.junk.hasFound ? tools.junk.items.count : 0, isBusy: work.isBusy(.systemJunk))
+                    .tag(SettingsModel.SidebarItem.systemJunk)
                 Label("Applications", systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)

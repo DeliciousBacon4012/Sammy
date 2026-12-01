@@ -13,6 +13,8 @@ struct LeftoverRow: View {
     var title: String?
     /// Shown instead of the kind of folder.
     var detail: String?
+    /// Why it starts unticked, for an item that can still be ticked. (`reason` says why it can't.)
+    var note: String?
 
     var body: some View {
         Toggle(isOn: $isChosen) {
@@ -56,11 +58,12 @@ struct LeftoverRow: View {
     }
 
     private var caption: String {
-        if let detail { return detail }
+        if let detail { return [note, detail].compactMap(\.self).joined(separator: " · ") }
         // System folders say so, beside the same kinds in the user's Library.
         var parts = [item.url.path.hasPrefix("/Library/") ? String(localized: "System \(item.kind.title)") : item.kind.title]
         if item.isPartial, notesPartialMatch { parts.append(String(localized: "Partial match")) }
         if let reason { parts.append(reason) }
+        if let note { parts.append(note) }
         return parts.joined(separator: " · ")
     }
 }
@@ -264,5 +267,24 @@ private struct CleanUpToolbar: ViewModifier {
             } message: {
                 Text(apps.errorMessage ?? "")
             }
+    }
+}
+
+/// What a Clean Up page leaves out without Full Disk Access: reading those places would make
+/// macOS ask, one folder at a time, or fail.
+struct FullDiskAccessNote: View {
+    let text: LocalizedStringKey
+
+    var body: some View {
+        HStack(spacing: Design.spacingM) {
+            Label(text, systemImage: "lock.shield")
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Allow Full Disk Access…") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        }
     }
 }

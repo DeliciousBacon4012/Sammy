@@ -47,7 +47,7 @@ struct OrphansView: View {
             List {
                 if !model.apps.hasFullDiskAccess, model.items.contains(where: { $0.kind.isProtected }) {
                     Section {
-                        FullDiskAccessNote()
+                        FullDiskAccessNote(text: "Containers need Full Disk Access to be measured and moved.")
                     }
                 }
                 ForEach(model.groups) { group in
@@ -123,21 +123,5 @@ struct OrphansView: View {
             parts.append(String(localized: "Items in system folders need an administrator password."))
         }
         return parts.joined(separator: " ")
-    }
-}
-
-/// macOS guards other apps' containers, so they can't be measured or moved without Full Disk Access.
-private struct FullDiskAccessNote: View {
-    var body: some View {
-        HStack(spacing: Design.spacingM) {
-            Label("Containers need Full Disk Access to be measured and moved.", systemImage: "lock.shield")
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Allow Full Disk Access…") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
-                    NSWorkspace.shared.open(url)
-                }
-            }
-        }
     }
 }

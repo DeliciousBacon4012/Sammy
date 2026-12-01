@@ -81,6 +81,10 @@ Network Identity (`Features/Network`) reads ports with `NetworkInterfaces` (Mode
 
 Its names come from `NetworkNamesModel` (owned by `NetworkIdentityModel`, which reads both and allows one change at a time through `isBusy`), with `ComputerNames` and `NetworkNames` in Models/NetworkName, `scutil --get` to read, and `AdminCommand.computerName` plus `.hostName` to change.
 
+System Junk (`Features/SystemJunk`) is the same shape again. `SystemJunk` (Models) finds `JunkItem`s by kind under a home and a system Library (both injectable): app caches, macOS's own caches, logs and crash reports, other apps' system caches and logs, installers in Downloads, device updates, Mail's attachment copies, and preference files that no longer parse. It reads names and dates only. Downloads and Mail's container are read only with Full Disk Access (`readsProtected`), since without it macOS stops the read to ask. `SystemJunkModel` names caches after their apps when the name is unique, measures with `Measuring`, and moves through `moveToTrash` with `/Library/Caches` and `/Library/Logs` as the administrator batch's safe folders. `CleanUpTools` (App) owns the models of the newer Clean Up tools, so they live as long as the app. `LeftoverRow` takes a `note` for an item that starts unticked but can be ticked; `reason` means it can't be moved.
+
+`VolumeWalker` (Services) is the fast walk the whole-disk tools share: several folders listed at once from a shared queue, each walk on one volume, symlinks never followed, only sizes and dates read, files reported in batches with a `WalkProgress` tally and a `StopFlag`. Walking `/System/Volumes/Data` counts the startup disk once; `shownURL` turns its paths back into the firmlinked ones people know.
+
 Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`, and `.cleanUpToolbar` (Features/Apps/CleanUpRows).
 
 ## Sammy's own settings

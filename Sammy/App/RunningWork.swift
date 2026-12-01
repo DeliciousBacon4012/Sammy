@@ -32,6 +32,7 @@ struct RunningWork {
     let suspicious: SuspiciousModel
     let malware: MalwareScanModel
     let verify: VerifyModel
+    let tools: CleanUpTools
 
     /// Pages with something going on now.
     var busyPages: Set<SettingsModel.SidebarItem> {
@@ -105,6 +106,7 @@ struct RunningWork {
             (.suspicious, suspicious.isScanning),
             (.malwareScan, malware.isScanning),
             (.verify, verify.isReading),
+            (.systemJunk, tools.junk.isFinding),
         ]
     }
 }
@@ -145,6 +147,7 @@ extension SettingsModel.SidebarItem {
         case .suspicious: String(localized: "Suspicious Items")
         case .malwareScan: String(localized: "Malware Scan")
         case .verify: String(localized: "Verify Download")
+        case .systemJunk: String(localized: "System Junk")
         }
     }
 }
