@@ -10,7 +10,7 @@ nonisolated struct FeaturePrint: @unchecked Sendable {
 
     @concurrent static func make(_ image: CGImage) async -> FeaturePrint? {
         let request = VNGenerateImageFeaturePrintRequest()
-        guard (try? VisionRetry.perform({ try VNImageRequestHandler(cgImage: image).perform([request]) })) != nil,
+        guard (try? VisionRetry.perform([request], { try VNImageRequestHandler(cgImage: image).perform([request]) })) != nil,
               let observation = request.results?.first else { return nil }
         return FeaturePrint(observation: observation)
     }

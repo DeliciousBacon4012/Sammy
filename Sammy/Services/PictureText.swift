@@ -37,13 +37,13 @@ nonisolated enum PictureText {
         return Reading(image: upright, type: savable(type), lines: lines)
     }
 
-    /// Reads the lines of text with Vision, trying again when the Neural Engine is busy.
+    /// Reads the lines of text with Vision, on the CPU if the Neural Engine stays busy.
     static func recognize(_ image: CGImage) throws -> [Line] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
-        try VisionRetry.perform { try VNImageRequestHandler(cgImage: image).perform([request]) }
+        try VisionRetry.perform([request]) { try VNImageRequestHandler(cgImage: image).perform([request]) }
         return (request.results ?? []).compactMap { observation -> Line? in
             guard let text = observation.topCandidates(1).first?.string, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
             return Line(text: text, box: observation.boundingBox)

@@ -17,7 +17,7 @@ nonisolated enum SubjectCutter {
         let orientation = (properties[kCGImagePropertyOrientation] as? UInt32).flatMap(CGImagePropertyOrientation.init(rawValue:)) ?? .up
         let handler = VNImageRequestHandler(cgImage: original, orientation: orientation)
         let request = VNGenerateForegroundInstanceMaskRequest()
-        try VisionRetry.perform { try handler.perform([request]) }
+        try VisionRetry.perform([request]) { try handler.perform([request]) }
         guard let observation = request.results?.first, !observation.allInstances.isEmpty else { throw Failure.noSubject }
         let buffer = try observation.generateMaskedImage(ofInstances: observation.allInstances, from: handler, croppedToInstancesExtent: true)
         let masked = CIImage(cvPixelBuffer: buffer)
