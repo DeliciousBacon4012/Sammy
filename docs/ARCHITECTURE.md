@@ -87,6 +87,8 @@ Large & Old Files (`Features/LargeFiles`) walks with `VolumeWalker` through `Lar
 
 Duplicates (`Features/Duplicates`) walks with Large & Old Files' plan minus every Library folder, then narrows in `Duplicates.groups` (Models/Duplicates): same length, one file per inode (hard links aren't copies), a SHA-256 of the first and last 64 KB, then of the whole file, four files at a time, with a `DuplicateProgress` for the page. Each copy carries what moving it frees, its private size from `getattrlist` (`ATTR_CMNEXT_PRIVATESIZE`), which is 0 for an APFS clone. `DuplicatesModel` keeps one copy per group by a rule (oldest, newest, shortest path), ticks the rest, and never moves every copy.
 
+Disk Map's `DiskScanner` keeps its own tree-building walk (a map needs every folder, which `VolumeWalker` doesn't report), now reading the top two levels in parallel, skipping folders by path, and adding to a shared `WalkProgress`. `DiskMapModel.mapWholeDisk` maps `VolumeWalker.startupData` and names it after the startup disk.
+
 `VolumeWalker` (Services) is the fast walk the whole-disk tools share: several folders listed at once from a shared queue, each walk on one volume, symlinks never followed, only sizes and dates read, files reported in batches with a `WalkProgress` tally and a `StopFlag`. Walking `/System/Volumes/Data` counts the startup disk once; `shownURL` turns its paths back into the firmlinked ones people know.
 
 Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`, and `.cleanUpToolbar` (Features/Apps/CleanUpRows).

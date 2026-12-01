@@ -220,11 +220,12 @@ private struct LargeFileRow: View {
     }
 }
 
-/// A walk going on: what it's doing, how many files and how much it has seen, and Stop (⌘.).
+/// A walk going on: what it's doing, how many files and how much it has seen, and Stop (⌘.)
+/// unless the page has its own.
 struct WalkProgressView: View {
     let title: LocalizedStringKey
     let tally: WalkProgress.Tally
-    let stop: () -> Void
+    var stop: (() -> Void)?
 
     var body: some View {
         VStack(spacing: Design.spacingM) {
@@ -234,8 +235,10 @@ struct WalkProgressView: View {
             Text("\(tally.files.formatted()) files · \(tally.bytes.formatted(.byteCount(style: .file)))")
                 .rollingNumber(tally.files)
                 .foregroundStyle(.secondary)
-            Button("Stop", action: stop)
-                .keyboardShortcut(".", modifiers: .command)
+            if let stop {
+                Button("Stop", action: stop)
+                    .keyboardShortcut(".", modifiers: .command)
+            }
         }
         .padding()
     }

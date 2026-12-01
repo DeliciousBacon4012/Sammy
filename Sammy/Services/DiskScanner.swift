@@ -25,9 +25,18 @@ nonisolated enum DiskScanner {
     /// Files smaller than this are summed per folder instead of kept one by one.
     static let smallestKept: Int64 = 1 << 20
 
-    @concurrent static func scan(_ url: URL, smallestKept: Int64 = smallestKept, isCancelled: @escaping @Sendable () -> Bool = { false }) async -> DiskItem {
+    /// Maps `url`. The top two levels of folders are read in parallel, so a whole disk doesn't
+    /// wait on one folder at a time. Folders in `skipped` (by path) aren't entered.
+    @concurrent static func scan(
+        _ url: URL,
+        smallestKept: Int64 = smallestKept,
+        skipped: Set<String> = [],
+        progress: WalkProgress? = nil,
+        isCancelled: @escaping @Sendable () -> Bool = { false }
+    ) async -> DiskItem {
         let volume = try? url.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier as? NSObject
-        return walk(url, volume: volume, smallestKept: smallestKept, isCancelled: isCancelled)
+        let walk = Walk(volume: volume.map(VolumeBox.init), smallestKept: smallestKept, skipped: skipped, progress: progress, isCancelled: isCancelled)
+        return await walk.parallel(url, depth: 0)
     }
 
     /// A folder's whole size without keeping its tree, and how many folders couldn't be read.
@@ -47,34 +56,85 @@ nonisolated enum DiskScanner {
 
     private static let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey, .volumeIdentifierKey]
 
-    private static func walk(_ folder: URL, volume: NSObject?, smallestKept: Int64, isCancelled: @Sendable () -> Bool) -> DiskItem {
-        var item = DiskItem(url: folder, size: 0, isFolder: true, modified: try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-        guard let entries = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: []) else {
-            item.unreadable = 1
+    /// A volume identifier, which Foundation gives as an untyped object.
+    private struct VolumeBox: @unchecked Sendable {
+        let value: NSObject
+    }
+
+    /// One scan's settings, shared by its parallel parts.
+    private struct Walk: Sendable {
+        let volume: VolumeBox?
+        let smallestKept: Int64
+        let skipped: Set<String>
+        let progress: WalkProgress?
+        let isCancelled: @Sendable () -> Bool
+
+        /// Reads a folder, then its folders, in parallel down to the second level.
+        func parallel(_ folder: URL, depth: Int) async -> DiskItem {
+            guard depth < 2 else { return walk(folder) }
+            var (item, folders) = read(folder)
+            let children = await withTaskGroup(of: DiskItem.self) { group in
+                for child in folders {
+                    group.addTask { await parallel(child, depth: depth + 1) }
+                }
+                return await group.reduce(into: []) { $0.append($1) }
+            }
+            for child in children { item.adding(child) }
+            item.children.sort { $0.size > $1.size }
             return item
         }
-        for entry in entries {
-            if isCancelled() { break }
-            guard let values = try? entry.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true else { continue }
-            if values.isDirectory == true {
-                // Another volume mounted inside, like a disk image, isn't part of this disk.
-                if let volume, let other = values.volumeIdentifier as? NSObject, !other.isEqual(volume) { continue }
-                let child = walk(entry, volume: volume, smallestKept: smallestKept, isCancelled: isCancelled)
-                item.size += child.size
-                item.unreadable += child.unreadable
-                item.children.append(child)
-            } else {
-                let size = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-                item.size += size
-                if size < smallestKept {
-                    item.smallerSize += size
-                    item.smallerCount += 1
+
+        /// Reads a folder and everything in it, one folder at a time.
+        func walk(_ folder: URL) -> DiskItem {
+            var (item, folders) = read(folder)
+            for child in folders {
+                if isCancelled() { break }
+                item.adding(walk(child))
+            }
+            item.children.sort { $0.size > $1.size }
+            return item
+        }
+
+        /// One folder's files, and the folders in it still to read. Symlinks, other volumes
+        /// mounted inside (like a disk image), and skipped folders are left out.
+        func read(_ folder: URL) -> (item: DiskItem, folders: [URL]) {
+            var item = DiskItem(url: folder, size: 0, isFolder: true, modified: try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+            guard !isCancelled(), let entries = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: []) else {
+                item.unreadable = 1
+                progress?.add(WalkProgress.Tally(folders: 1, unreadable: 1))
+                return (item, [])
+            }
+            var folders: [URL] = []
+            var files = 0
+            for entry in entries {
+                guard let values = try? entry.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true else { continue }
+                if values.isDirectory == true {
+                    if let volume, let other = values.volumeIdentifier as? NSObject, !other.isEqual(volume.value) { continue }
+                    if skipped.contains(entry.path) { continue }
+                    folders.append(entry)
                 } else {
-                    item.children.append(DiskItem(url: entry, size: size, isFolder: false, modified: values.contentModificationDate))
+                    let size = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
+                    files += 1
+                    item.size += size
+                    if size < smallestKept {
+                        item.smallerSize += size
+                        item.smallerCount += 1
+                    } else {
+                        item.children.append(DiskItem(url: entry, size: size, isFolder: false, modified: values.contentModificationDate))
+                    }
                 }
             }
+            progress?.add(WalkProgress.Tally(folders: 1, files: files, bytes: item.size))
+            return (item, folders)
         }
-        item.children.sort { $0.size > $1.size }
-        return item
+    }
+}
+
+nonisolated private extension DiskItem {
+    /// Adds a folder read on its own, with its size and unreadable count.
+    mutating func adding(_ child: DiskItem) {
+        size += child.size
+        unreadable += child.unreadable
+        children.append(child)
     }
 }

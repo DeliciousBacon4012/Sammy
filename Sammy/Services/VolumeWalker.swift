@@ -29,7 +29,7 @@ nonisolated final class WalkProgress: Sendable {
 
     var tally: Tally { state.withLock { $0 } }
 
-    fileprivate func add(_ change: Tally) {
+    func add(_ change: Tally) {
         state.withLock {
             $0.folders += change.folders
             $0.files += change.files
