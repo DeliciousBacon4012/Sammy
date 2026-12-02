@@ -56,6 +56,11 @@ nonisolated enum FindingExplainer {
             "Item: \(finding.url.lastPathComponent)",
             "Kind: a file that matched the malware rules Apple's XProtect uses",
             "Location: \(tilde(finding.url.deletingLastPathComponent().path))",
+        ]
+        if let inside = finding.inside {
+            lines.append("Inside the archive or disk image: \(inside)")
+        }
+        lines += [
             "Matched rules (named after the malware Apple wrote them for):",
         ]
         lines += finding.matches.map { "- \($0.title)" }

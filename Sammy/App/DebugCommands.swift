@@ -381,9 +381,9 @@ enum DebugCommands {
             malware.stop()
         case ("dumpMalware", 2):
             await malware.waitUntilDone()
-            let lines = malware.findings.map { "\($0.url.path) | \($0.matches.map(\.rule).joined(separator: ","))" }
+            let lines = malware.findings.map { "\($0.id) | \($0.matches.map(\.rule).joined(separator: ","))" }
             let tally = malware.tally
-            try? (lines + ["phase: \(malware.phase) rules: \(malware.ruleCount ?? -1) total: \(tally.total) scanned: \(tally.scanned) tooBig: \(tally.tooBig) unreadable: \(tally.unreadable) timedOut: \(tally.timedOut) notPrograms: \(tally.notPrograms) inCloud: \(tally.inCloud) mode: \(malware.scannedMode?.rawValue ?? "-")"])
+            try? (lines + ["phase: \(malware.phase) rules: \(malware.ruleCount ?? -1) total: \(tally.total) scanned: \(tally.scanned) tooBig: \(tally.tooBig) unreadable: \(tally.unreadable) timedOut: \(tally.timedOut) notPrograms: \(tally.notPrograms) inCloud: \(tally.inCloud) archives: \(tally.archives) inside: \(tally.insideArchives) archivesSkipped: \(tally.archivesSkipped) mode: \(malware.scannedMode?.rawValue ?? "-")"])
                 .joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("vtCheck", 2):
             await virusTotal.checkFile(URL(fileURLWithPath: parts[1]))
@@ -411,7 +411,7 @@ enum DebugCommands {
             await malware.waitUntilDone()
             if let index = Int(parts[1]), malware.findings.indices.contains(index) {
                 let finding = malware.findings[index]
-                explain.explain("malware:" + finding.url.path, prompt: FindingExplainer.prompt(for: finding))
+                explain.explain("malware:" + finding.id, prompt: FindingExplainer.prompt(for: finding))
             }
         case ("dumpExplain", 2):
             await explain.waitUntilDone()
