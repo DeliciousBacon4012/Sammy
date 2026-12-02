@@ -7,6 +7,24 @@
     <link>https://github.com/DeliciousBacon4012/Sammy</link>
     <language>en</language>
     <item>
+      <title>Sammy 1.3.0</title>
+      <pubDate>Tue, 01 Dec 2026 19:51:57 -0500</pubDate>
+      <sparkle:version>5</sparkle:version>
+      <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+        <ul>
+          <li>Smart Care: one Scan checks junk, suspicious items, leftovers, large files, duplicates, and maintenance at once.</li>
+          <li>Clean Up now covers the whole disk: System Junk, Large &amp; Old Files, Duplicates, and a Disk Map of the startup disk.</li>
+          <li>Maintenance: flush DNS, reindex Spotlight, thin Time Machine snapshots, rebuild Launch Services, free memory, and verify the disk.</li>
+          <li>Erase Now deletes removed files from the Trash for good.</li>
+          <li>iCloud Free Up Space removes downloads you haven't opened lately; they stay in iCloud.</li>
+          <li>Badges and buttons use Liquid Glass throughout.</li>
+        </ul>
+      ]]></description>
+      <enclosure url="https://github.com/DeliciousBacon4012/Sammy/releases/download/v1.3.0/Sammy-1.3.0.dmg" type="application/octet-stream" sparkle:edSignature="tesmx8GM4IjPO6MjdVEV9EaU/jVluPqURdpOBFprhJUd2DhFzsSDNbkHq0bT1VTFkY64zb9I3dRNhOlxE6UrDg==" length="9462225" />
+    </item>
+    <item>
       <title>Sammy 1.2.0</title>
       <pubDate>Tue, 01 Dec 2026 14:51:54 -0500</pubDate>
       <sparkle:version>4</sparkle:version>
