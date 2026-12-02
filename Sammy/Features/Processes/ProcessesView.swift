@@ -10,6 +10,7 @@ struct ProcessesView: View {
     @State private var sortOrder = [KeyPathComparator(\RunningProcess.cpuKey, order: .reverse)]
     @State private var forceQuitting: RunningProcess?
     @State private var quarantining: QuarantineTarget?
+    @State private var inspecting: InspectedApp?
     @Namespace private var glass
 
     var body: some View {
@@ -55,6 +56,7 @@ struct ProcessesView: View {
                 Text("It stops at once, without saving anything.")
             }
             .quarantineDialog($quarantining, model: quarantine) { _ in }
+            .sheet(item: $inspecting) { AppIntelligenceSheet(app: $0.url) }
             .alert("Couldn't Quit", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
                 Button("OK") { model.errorMessage = nil }
             } message: {
@@ -145,6 +147,7 @@ struct ProcessesView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(path, forType: .string)
                 }
+                Button("What It Does…") { inspecting = InspectedApp(url: URL(fileURLWithPath: process.appPath ?? path)) }
             }
             if !process.rules.isEmpty, let path = process.path, FileManager.default.fileExists(atPath: path) {
                 Divider()
@@ -240,6 +243,12 @@ private struct ProcessNameCell: View {
         lines += process.rules.map { "\($0.title): \($0.detail)" }
         return lines.joined(separator: "\n")
     }
+}
+
+/// The app or program a What It Does sheet is about.
+private struct InspectedApp: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 /// App icons by path, read once: the table draws its rows again every few seconds.

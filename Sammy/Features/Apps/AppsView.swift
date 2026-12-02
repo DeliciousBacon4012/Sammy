@@ -277,6 +277,8 @@ private struct AppInspector: View {
                         AppPermissionsSection(permissions: permissions, bundleID: bundleID, appName: app.name)
                     }
                     Divider()
+                    AppIntelligenceSection(app: app.url)
+                    Divider()
                     LeftoversSection(model: model, app: app)
                 }
                 .padding(Design.spacingL)
