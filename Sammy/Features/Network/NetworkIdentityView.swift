@@ -221,6 +221,7 @@ private struct ThisMacSection: View {
                     }
                     .controlSize(.small)
                     .help("Change your full name in Users & Groups settings")
+                        .buttonStyle(.glass)
                 }
             }
             LabeledContent("Account Name") {
@@ -294,8 +295,9 @@ private struct NamesSection: View {
                 Button("Restore…") { ask(true) }
                     .disabled(!model.names.canRestore || model.isBusy)
                     .help("Go back to the name this Mac had before")
+                    .buttonStyle(.glass)
                 Button("Use a Generic Name…") { ask(false) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(model.isBusy)
                     .help("Call this Mac what Macs are called out of the box")
             }
@@ -343,8 +345,9 @@ private struct InterfaceSection: View {
                 Button("Restore…") { ask(true) }
                     .disabled(!canRestore || model.isBusy)
                     .help("Go back to the address it came with")
+                    .buttonStyle(.glass)
                 Button("Randomize…") { ask(false) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(model.isBusy)
                     .help("Give it a new address until the Mac restarts")
             }
@@ -365,6 +368,7 @@ private struct InterfaceSection: View {
                     Button("Wi-Fi Settings…") {
                         if let url = SettingsPane.wifi.url { NSWorkspace.shared.open(url) }
                     }
+                        .buttonStyle(.glass)
                 }
             }
         }

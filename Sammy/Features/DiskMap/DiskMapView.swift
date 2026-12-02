@@ -24,7 +24,7 @@ struct DiskMapView: View {
             }
             .animation(.response, value: model.path)
             .animation(.response, value: model.isScanning)
-            .navigationSubtitle(model.current.map { "\($0.name) · \($0.size.formatted(.byteCount(style: .file)))" } ?? "")
+            .navigationSubtitle(model.current.map { "\(model.title(of: $0.url)) · \($0.size.formatted(.byteCount(style: .file)))" } ?? "")
             .inspector(isPresented: $model.showsSystemData) {
                 SystemDataInspector(model: model)
                     .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
@@ -37,13 +37,16 @@ struct DiskMapView: View {
                     .help("What's in System Data, and the space macOS frees by itself")
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        choosing = true
+                    Menu {
+                        Button(DiskMapModel.diskName) { model.mapWholeDisk() }
+                        Button("Home Folder") { model.scan(URL.homeDirectory) }
+                        Divider()
+                        Button("Choose Folder…") { choosing = true }
+                            .keyboardShortcut("o")
                     } label: {
-                        Label("Choose Folder…", systemImage: "folder")
+                        Label("Map", systemImage: "folder")
                     }
-                    .keyboardShortcut("o")
-                    .help("Choose a folder to map (⌘O)")
+                    .help("Map the whole disk, your home folder, or a folder you choose (⌘O)")
                 }
             }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
@@ -75,17 +78,25 @@ struct DiskMapView: View {
                 list(current)
             }
         } else if model.isScanning {
-            ProgressView {
-                Text("Measuring \(model.path.first?.lastPathComponent ?? "")…")
-            }
+            WalkProgressView(
+                title: "Measuring \(model.path.first.map(model.title(of:)) ?? "")…",
+                tally: model.tally
+            )
         } else {
             ContentUnavailableView {
                 Label("Map Your Disk", systemImage: "chart.pie")
             } description: {
-                Text("See what takes space in a folder, biggest first, and click into folders to find what you don't need. Sizes are what's used on disk. Nothing is changed until you move something to the Trash.")
+                Text("See what takes space on your Mac, biggest first, and click into folders to find what you don't need. Sizes are what's used on disk. Nothing is changed until you move something to the Trash.")
             } actions: {
-                Button("Map Home Folder") { model.scan(URL.homeDirectory) }
-                Button("Choose Folder…") { choosing = true }
+                VStack(spacing: Design.spacingS) {
+                    Button("Map \(DiskMapModel.diskName)") { model.mapWholeDisk() }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.large)
+                    HStack {
+                        Button("Map Home Folder") { model.scan(URL.homeDirectory) }
+                        Button("Choose Folder…") { choosing = true }
+                    }
+                }
             }
         }
     }
@@ -134,7 +145,7 @@ struct DiskMapView: View {
         }
         .overlay {
             VStack(spacing: 2) {
-                Text(folder.name)
+                Text(model.title(of: folder.url))
                     .font(.headline)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
@@ -146,11 +157,17 @@ struct DiskMapView: View {
             .frame(maxWidth: 140)
             .allowsHitTesting(false)
         }
-        .accessibilityLabel(String(localized: "Ring of what takes space in \(folder.name)"))
+        .accessibilityLabel(String(localized: "Ring of what takes space in \(model.title(of: folder.url))"))
     }
 
     private func list(_ folder: DiskItem) -> some View {
         List(selection: $selection) {
+            if model.leftOutGuarded, model.path.count == 1 {
+                Section {
+                    FullDiskAccessNote(text: "Desktop, Documents, Downloads, and other apps' data need Full Disk Access to be measured.")
+                        .selectionDisabled()
+                }
+            }
             Section {
                 ForEach(folder.children) { item in
                     DiskItemRow(item: item, total: folder.size)
@@ -240,7 +257,7 @@ struct DiskMapView: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
-                Button(url.lastPathComponent) {
+                Button(model.title(of: url)) {
                     selection = nil
                     model.go(to: url)
                 }

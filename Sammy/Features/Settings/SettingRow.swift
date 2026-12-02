@@ -112,6 +112,7 @@ private struct RecommendationLine: View {
                     .disabled(!canUse)
                     .help("Set it to \(recommendation.text)")
                     .accessibilityLabel(Text("Use the recommended setting, \(recommendation.text)"))
+                    .buttonStyle(.glass)
             }
         }
         .frame(maxWidth: 260, alignment: .trailing)
@@ -211,8 +212,10 @@ private struct SettingControl: View {
                         .foregroundStyle(.green)
                 } else if case .action(let button) = setting.control, setting.isGuide {
                     Button(button) { change(nil) }
+                        .buttonStyle(.glass)
                 } else if case .action(let button) = setting.control {
                     Button(button) { confirmsAction = true }
+                        .buttonStyle(.glass)
                         .confirmationDialog(Text("\(setting.title)?"), isPresented: $confirmsAction) {
                             Button(button, role: setting.needs.contains(.cannotUndo) ? .destructive : nil) { change(nil) }
                         } message: {
@@ -334,6 +337,7 @@ private struct TextControl: View {
                 .onSubmit { if draft != text { commit(draft) } }
             if kind == .folder {
                 Button("Choose…") { chooseFolder() }
+                    .buttonStyle(.glass)
             }
         }
         .onAppear { draft = text }
@@ -374,7 +378,7 @@ private struct CustomAddresses: View {
             HStack {
                 Spacer()
                 Button("Set") { if let addresses { commit(addresses) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(addresses == nil)
             }

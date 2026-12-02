@@ -18,6 +18,8 @@ enum Design {
 
 extension View {
     /// Native capsule shapes for every button and text field in this view and those inside it.
+    /// Buttons pick Liquid Glass themselves (`.glass`, or `.glassProminent` for the main action),
+    /// so toolbar buttons keep the toolbar's own glass.
     @ViewBuilder
     func capsuleControls() -> some View {
         if #available(macOS 27, *) {

@@ -57,6 +57,7 @@ private struct GeneralTab: View {
                 }
                 if loginItem.needsApproval {
                     Button("Open Login Items Settings…") { loginItem.openLoginItemsSettings() }
+                        .buttonStyle(.glass)
                 }
                 LabeledContent {
                     ShowWelcomeButton(title: "Show Welcome Again")
@@ -128,6 +129,8 @@ private struct CleanUpTab: View {
     @Bindable var apps: AppsModel
     @Bindable var orphans: OrphansModel
     @State private var confirmsForget = false
+    @AppStorage(AppPreference.largeFileSize) private var largeFileSize = Int(LargeFiles.defaultSmallest)
+    @AppStorage(AppPreference.oldFileAge) private var oldFileAge = LargeFiles.defaultAge
 
     var body: some View {
         Form {
@@ -149,10 +152,31 @@ private struct CleanUpTab: View {
                 }
             }
 
+            Section("Large & Old Files") {
+                Picker(selection: $largeFileSize) {
+                    ForEach(LargeFiles.sizeChoices, id: \.self) { size in
+                        Text(size.formatted(.byteCount(style: .file))).tag(Int(size))
+                    }
+                } label: {
+                    Text("Smallest file listed")
+                    Text("Files this big or bigger are listed, biggest first.")
+                }
+                Picker(selection: $oldFileAge) {
+                    Text("3 Months").tag(90)
+                    Text("6 Months").tag(180)
+                    Text("1 Year").tag(365)
+                    Text("2 Years").tag(730)
+                } label: {
+                    Text("Old means unopened for")
+                    Text("Old files are marked, and Old Files Only lists just them.")
+                }
+            }
+
             Section("Removed") {
                 LabeledContent {
                     Button("Forget…") { confirmsForget = true }
                         .disabled(apps.removals.isEmpty)
+                        .buttonStyle(.glass)
                 } label: {
                     Text("Put Back list")
                     Text(apps.removals.isEmpty
@@ -187,6 +211,7 @@ private struct SecurityTab: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
                             Button("Remove") { virusTotal.removeKey() }
+                                .buttonStyle(.glass)
                         }
                     }
                 } else {
@@ -197,6 +222,7 @@ private struct SecurityTab: View {
                                 .onSubmit(save)
                             Button("Save", action: save)
                                 .disabled(key.isEmpty)
+                                .buttonStyle(.glass)
                         }
                     }
                 }
@@ -258,6 +284,7 @@ private struct UpdatesTab: View {
                 LabeledContent {
                     Button("Check Now") { updater.checkNow() }
                         .disabled(!updater.isAvailable || !updater.canCheck)
+                        .buttonStyle(.glass)
                 } label: {
                     Text("Sammy \(version)")
                     Text(lastChecked)

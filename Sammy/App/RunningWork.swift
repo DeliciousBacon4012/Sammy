@@ -32,6 +32,7 @@ struct RunningWork {
     let suspicious: SuspiciousModel
     let malware: MalwareScanModel
     let verify: VerifyModel
+    let tools: CleanUpTools
 
     /// Pages with something going on now.
     var busyPages: Set<SettingsModel.SidebarItem> {
@@ -105,6 +106,11 @@ struct RunningWork {
             (.suspicious, suspicious.isScanning),
             (.malwareScan, malware.isScanning),
             (.verify, verify.isReading),
+            (.systemJunk, tools.junk.isFinding),
+            (.largeFiles, tools.large.isFinding),
+            (.duplicates, tools.duplicates.isFinding),
+            (.maintenance, tools.maintenance.isRunning),
+            (.smartCare, tools.smartCare.isScanning),
         ]
     }
 }
@@ -124,7 +130,6 @@ extension SettingsModel.SidebarItem {
         case .diskMap: String(localized: "Disk Map")
         case .icloud: String(localized: "iCloud Drive")
         case .backups: String(localized: "Device Backups")
-        case .icloudServices: String(localized: "iCloud Syncing")
         case .photos: String(localized: "Photos")
         case .updates: String(localized: "App Updates")
         case .network: String(localized: "Network Identity")
@@ -145,6 +150,11 @@ extension SettingsModel.SidebarItem {
         case .suspicious: String(localized: "Suspicious Items")
         case .malwareScan: String(localized: "Malware Scan")
         case .verify: String(localized: "Verify Download")
+        case .systemJunk: String(localized: "System Junk")
+        case .largeFiles: String(localized: "Large & Old Files")
+        case .duplicates: String(localized: "Duplicates")
+        case .maintenance: String(localized: "Maintenance")
+        case .smartCare: String(localized: "Smart Care")
         }
     }
 }

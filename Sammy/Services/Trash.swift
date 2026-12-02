@@ -10,6 +10,8 @@ nonisolated protocol Trashing: Sendable {
     func trash(_ url: URL) throws -> URL
     /// Moves an item back from the Trash to where it was.
     func putBack(_ trashed: URL, to original: URL) throws
+    /// Deletes an item in the Trash for good.
+    func erase(_ trashed: URL) throws
 }
 
 nonisolated struct LiveTrash: Trashing {
@@ -24,6 +26,10 @@ nonisolated struct LiveTrash: Trashing {
     func putBack(_ trashed: URL, to original: URL) throws {
         try FileManager.default.moveItem(at: trashed, to: original)
     }
+
+    func erase(_ trashed: URL) throws {
+        try FileManager.default.removeItem(at: trashed)
+    }
 }
 
 /// For `-SammyDryRun 1`: logs each move and moves nothing.
@@ -37,6 +43,10 @@ nonisolated struct DryRunTrash: Trashing {
 
     func putBack(_ trashed: URL, to original: URL) throws {
         Log.apply.info("Dry run: would put \(original.path, privacy: .public) back")
+    }
+
+    func erase(_ trashed: URL) throws {
+        Log.apply.info("Dry run: would erase \(trashed.path, privacy: .public) from the Trash")
     }
 }
 
@@ -57,6 +67,10 @@ nonisolated struct FolderTrash: Trashing {
 
     func putBack(_ trashed: URL, to original: URL) throws {
         try FileManager.default.moveItem(at: trashed, to: original)
+    }
+
+    func erase(_ trashed: URL) throws {
+        try FileManager.default.removeItem(at: trashed)
     }
 }
 

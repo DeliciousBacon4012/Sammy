@@ -38,6 +38,44 @@ final class DiskScannerTests: XCTestCase {
         XCTAssertTrue(stopped.children.isEmpty)
     }
 
+    func testDeepTreesAddUpSkipsFoldersAndCountsProgress() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("disk-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        // Deeper than the parallel levels, with files at each level.
+        var folder = root
+        for level in 0..<5 {
+            folder = folder.appendingPathComponent("level\(level)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(count: 50_000).write(to: folder.appendingPathComponent("f\(level).bin"))
+        }
+        let skipped = root.appendingPathComponent("Skipped")
+        try FileManager.default.createDirectory(at: skipped, withIntermediateDirectories: true)
+        try Data(count: 50_000).write(to: skipped.appendingPathComponent("hidden.bin"))
+
+        let progress = WalkProgress()
+        let real = VolumeWalker.realPath(root.path)
+        let item = await DiskScanner.scan(URL(fileURLWithPath: real), smallestKept: 1, skipped: [real + "/Skipped"], progress: progress)
+        XCTAssertEqual(item.children.map(\.name), ["level0"], "The skipped folder isn't entered")
+        var deepest = item.children[0]
+        while let next = deepest.children.first(where: \.isFolder) { deepest = next }
+        XCTAssertEqual(deepest.name, "level4")
+        XCTAssertEqual(progress.tally.files, 5)
+        XCTAssertEqual(progress.tally.folders, 6)
+        XCTAssertEqual(progress.tally.bytes, item.size)
+    }
+
+    @MainActor
+    func testWholeDiskSkipsMountsAndGuardedFoldersWithoutAccess() {
+        let home = URL(fileURLWithPath: "/Users/someone")
+        let withAccess = DiskMapModel.skipped(for: VolumeWalker.startupData, readsGuarded: true, home: home)
+        XCTAssertEqual(withAccess.all, ["/System/Volumes/Data/Volumes", "/System/Volumes/Data/home", "/System/Volumes/Data/mnt"])
+        XCTAssertTrue(withAccess.guarded.isEmpty)
+        let without = DiskMapModel.skipped(for: VolumeWalker.startupData, readsGuarded: false, home: home)
+        XCTAssertTrue(without.all.contains("/System/Volumes/Data/Users/someone/Desktop"))
+        XCTAssertTrue(DiskMapModel.skipped(for: home, readsGuarded: false, home: home).all.contains("/Users/someone/Downloads"))
+        XCTAssertTrue(DiskMapModel.skipped(for: home, readsGuarded: true, home: home).all.isEmpty)
+    }
+
     @MainActor
     func testModelOpensFoldersAndTrashesFromTheTree() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("diskmap-\(UUID().uuidString)")

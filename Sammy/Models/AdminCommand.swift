@@ -34,6 +34,9 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case moveToTrash(path: String, destination: String, user: Int)
     /// Moves a file back from the Trash and gives it its old owner.
     case putBack(path: String, destination: String, owner: Int, group: Int)
+    /// Deletes something Sammy moved to the Trash as root, for good. Only paths inside the
+    /// Trash get here; `AppsModel.isInTrash` checks.
+    case eraseFromTrash(path: String)
     /// Gives a network interface another hardware address, until the Mac restarts. macOS
     /// refuses while Wi-Fi is connected, so Wi-Fi is turned off and on first and the address
     /// set before it joins a network again. The step then reads the address back as root, since
@@ -45,6 +48,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case launchDaemon(label: String, plist: String, on: Bool)
     /// Removes a saved Wi-Fi network. Both are checked before they get here.
     case forgetWiFi(device: String, network: String)
+    /// One of Maintenance's tasks that needs the administrator password.
+    case maintenance(MaintenanceTask)
 
     /// One program run: its arguments, and whether failing is fine (stopping what isn't running).
     struct Invocation: Hashable {
@@ -82,6 +87,8 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
                     Invocation(arguments: ["/bin/mv", "-n", path, destination]),
                     Invocation(arguments: ["/usr/sbin/chown", "-R", "\(owner):\(group)", destination], mayFail: true)]
+        case .eraseFromTrash(let path):
+            return [Invocation(arguments: ["/bin/rm", "-rf", "--", path])]
         case .macAddress(let device, let address, let isWiFi, let replaces):
             let set = Invocation(arguments: [Tool.ifconfig.rawValue, device, "ether", address])
             // What's in use now. An address hidden even from root can't be checked, so it passes.
@@ -108,8 +115,10 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
-        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .macAddress, .launchDaemon, .forgetWiFi:
+        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .eraseFromTrash, .macAddress, .launchDaemon, .forgetWiFi:
             return invocations.map(\.arguments)
+        case .maintenance(let task):
+            return task.arguments
         case .systemDefault(let path, let key, let value):
             guard let value else { return [["/usr/bin/defaults", "delete", path, key]] }
             return [["/usr/bin/defaults", "write", path, key] + Self.typed(value)]

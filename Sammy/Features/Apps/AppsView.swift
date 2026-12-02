@@ -354,6 +354,7 @@ private struct LeftoversSection: View {
                     }
                 }
                 .help("macOS guards other apps' containers. With Full Disk Access, Sammy can measure and move them.")
+                    .buttonStyle(.glass)
             }
 
             if !model.clearable.isEmpty {
@@ -367,6 +368,7 @@ private struct LeftoversSection: View {
                 .controlSize(.large)
                 .disabled(model.isRemoving || model.isFindingLeftovers)
                 .help("Move \(app.name)'s logs, caches, crash reports, and saved windows to the Trash. The app keeps working and makes new ones.")
+                .buttonStyle(.glass)
                 .confirmationDialog("Clear \(app.name)'s Logs and Caches?", isPresented: $clearing) {
                     Button("Move to Trash") { Task { await model.clearLogsAndCaches() } }
                 } message: {
@@ -381,7 +383,7 @@ private struct LeftoversSection: View {
                     .rollingNumber(model.chosenSize)
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .controlSize(.large)
             .keyboardShortcut(.delete, modifiers: .command)
             .disabled(model.chosen.isEmpty || model.isRemoving || model.isFindingLeftovers)

@@ -1,0 +1,68 @@
+import XCTest
+@testable import Sammy
+
+/// Smart Care's cards, on a made-up home. Suspicious Items isn't scanned here: it reads this Mac.
+@MainActor
+final class SmartCareTests: XCTestCase {
+    private var root: URL!
+    private var suite: String!
+    private var defaults: UserDefaults!
+    private var home: URL { root.appendingPathComponent("home") }
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("care-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        suite = root.appendingPathComponent("defaults").path
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func model(now: Date = .now) -> SmartCareModel {
+        let services = AppsServices(trash: FakeTrash(folder: root.appendingPathComponent("Trash")), admin: FakeAdminRunner(), running: FakeRunningApps(), log: RemovalLog(url: nil), hasFullDiskAccess: true, isDryRun: false)
+        let apps = AppsModel(services: services, roots: [], locations: [], defaults: defaults)
+        let commands = FakeCommands()
+        return SmartCareModel(
+            junk: SystemJunkModel(apps: apps, home: home, library: root.appendingPathComponent("Library")),
+            suspicious: SuspiciousModel(finder: SuspiciousFinder(startup: StartupItemsReader(commands: commands, uid: 501), commands: commands)),
+            orphans: OrphansModel(apps: apps, defaults: defaults) { _ in false },
+            large: LargeFilesModel(apps: apps, home: home, defaults: defaults),
+            duplicates: DuplicatesModel(apps: apps, home: home),
+            maintenance: MaintenanceModel(admin: FakeAdminRunner(), commands: commands, defaults: defaults, isDryRun: false),
+            now: { now })
+    }
+
+    func testCardsWaitForTheirCheckAndMaintenanceIsDueAfterAMonth() async throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        defaults.set([MaintenanceTask.flushDNS.rawValue: now.addingTimeInterval(-86_400), MaintenanceTask.verifyDisk.rawValue: now.addingTimeInterval(-40 * 86_400)], forKey: MaintenanceModel.lastRunKey)
+        let care = model(now: now)
+        for card in SmartCareModel.Card.allCases where card != .performance {
+            XCTAssertNil(care.result(card), "\(card) waits for its check")
+        }
+        XCTAssertEqual(care.dueTasks.count, 5, "Only Flush DNS ran this month")
+        XCTAssertEqual(care.result(.performance)?.needsLook, true)
+        XCTAssertFalse(care.canRun(.performance), "Maintenance asks for a password: it's reviewed on its page")
+        XCTAssertEqual(SmartCareModel.Card.allCases.map(\.page), [.systemJunk, .suspicious, .orphans, .maintenance, .largeFiles, .duplicates])
+    }
+
+    func testCleanupRunsOnlyTheTickedJunk() async throws {
+        let cache = home.appendingPathComponent("Library/Caches/com.example.Editor")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try Data(count: 200_000).write(to: cache.appendingPathComponent("a.db"))
+        let care = model()
+        care.junk.find()
+        await care.junk.waitForFinding()
+        let cleanup = try XCTUnwrap(care.result(.cleanup))
+        XCTAssertTrue(cleanup.needsLook)
+        XCTAssertGreaterThan(cleanup.size, 0)
+        XCTAssertTrue(care.canRun(.cleanup))
+        XCTAssertFalse(care.canRun(.largeFiles), "Big files are chosen by hand")
+
+        await care.clean()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path), "Moved to the (fake) Trash")
+        XCTAssertEqual(care.result(.cleanup)?.needsLook, false)
+    }
+}

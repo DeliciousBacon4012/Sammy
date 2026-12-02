@@ -311,12 +311,14 @@ private struct JobRow: View {
                 Badge(title: String(localized: "Couldn't Compress"), color: .orange)
                 if canRetry {
                     Button("Try Again") { model.retry(job.id) }
+                        .buttonStyle(.glass)
                 }
             }
         case .canceled:
             HStack(spacing: Design.spacingS) {
                 Text("Stopped").foregroundStyle(.secondary)
                 Button("Try Again") { model.retry(job.id) }
+                    .buttonStyle(.glass)
             }
         }
     }

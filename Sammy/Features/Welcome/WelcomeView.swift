@@ -27,6 +27,7 @@ struct WelcomeView: View {
                 Button("Done") { dismissWindow(id: WindowID.welcome) }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
+                    .buttonStyle(.glass)
             }
             .padding(.horizontal, Design.spacingXL)
             .padding(.top, Design.spacingS)
@@ -110,6 +111,7 @@ struct ShowWelcomeButton: View {
 
     var body: some View {
         Button(title) { openWindow(id: WindowID.welcome) }
+            .buttonStyle(.glass)
     }
 }
 
@@ -142,12 +144,14 @@ private struct WelcomeChecklistForm: View {
         ) {
             if !checklist.hasFullDiskAccess {
                 Button("Open System Settings…") { checklist.allowFullDiskAccess() }
+                    .buttonStyle(.glass)
                 if checklist.suggestsReopening {
                     Text("If Sammy is already turned on there, it may need to reopen to see it.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Reopen Sammy") { checklist.reopen() }
+                        .buttonStyle(.glass)
                 }
             }
         }
@@ -167,6 +171,7 @@ private struct WelcomeChecklistForm: View {
         ) {
             if checklist.hasAppManagement != true {
                 Button("Open System Settings…") { checklist.allowAppManagement() }
+                    .buttonStyle(.glass)
                 if checklist.hasAppManagement == nil {
                     Text("Sammy can tell once Full Disk Access is on.")
                         .font(.callout)
@@ -187,6 +192,7 @@ private struct WelcomeChecklistForm: View {
                 Button(checklist.notificationsNotAsked ? "Allow…" : "Open System Settings…") {
                     Task { await checklist.allowNotifications() }
                 }
+                    .buttonStyle(.glass)
             }
         }
     }
@@ -207,6 +213,7 @@ private struct WelcomeChecklistForm: View {
             }
             if login.needsApproval {
                 Button("Open Login Items…") { login.openLoginItemsSettings() }
+                    .buttonStyle(.glass)
             }
         }
     }
@@ -222,6 +229,7 @@ private struct WelcomeChecklistForm: View {
                 Button(checklist.photosNotAsked ? "Allow…" : "Open System Settings…") {
                     Task { await checklist.allowPhotos() }
                 }
+                    .buttonStyle(.glass)
             }
         }
     }

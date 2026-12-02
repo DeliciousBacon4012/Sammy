@@ -209,12 +209,14 @@ struct PermissionRow: View {
                 Button("Reset…", action: onReset)
                     .controlSize(.small)
                     .help("Make \(model.name(of: grant)) ask again")
+                    .buttonStyle(.glass)
             } else {
                 // Keeps the status in line with the rows that have Reset.
                 Button("Reset…") {}
                     .controlSize(.small)
                     .hidden()
                     .accessibilityHidden(true)
+                    .buttonStyle(.glass)
             }
         }
         .help(grant.client)

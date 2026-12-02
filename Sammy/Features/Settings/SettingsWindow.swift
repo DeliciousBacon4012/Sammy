@@ -35,13 +35,14 @@ struct SettingsWindow: View {
     let translate: TranslateModel
     let searchable: SearchableModel
     let cutOut: CutOutModel
+    let tools: CleanUpTools
     let work: RunningWork
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
         NavigationSplitView {
-            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, verify: verify, work: work)
+            Sidebar(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, verify: verify, tools: tools, work: work)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
             switch model.selection {
@@ -53,7 +54,6 @@ struct SettingsWindow: View {
             case .diskMap: DiskMapView(model: diskMap)
             case .icloud: ICloudDriveView(model: icloud)
             case .backups: DeviceBackupsView(model: backups)
-            case .icloudServices: ICloudServicesView()
             case .photos: PhotosCleanupView(model: photos)
             case .updates: UpdatesView(model: updates)
             case .transcribe: TranscribeView(model: transcribe)
@@ -74,6 +74,11 @@ struct SettingsWindow: View {
             case .suspicious: SuspiciousView(model: suspicious, virusTotal: virusTotal, explain: explain)
             case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal, explain: explain)
             case .verify: VerifyView(model: verify, virusTotal: virusTotal)
+            case .systemJunk: SystemJunkView(model: tools.junk)
+            case .largeFiles: LargeFilesView(model: tools.large)
+            case .duplicates: DuplicatesView(model: tools.duplicates)
+            case .maintenance: MaintenanceView(model: tools.maintenance)
+            case .smartCare: SmartCareView(model: tools.smartCare) { model.selection = $0 }
             case .all, .group, .category: SettingsDetail(model: model)
             }
         }
@@ -209,6 +214,7 @@ private struct Sidebar: View {
     let searchable: SearchableModel
     let cutOut: CutOutModel
     let verify: VerifyModel
+    let tools: CleanUpTools
     let work: RunningWork
     @AppStorage("sidebar.settingsOpen") private var settingsOpen = true
     @AppStorage("sidebar.cleanUpOpen") private var cleanUpOpen = true
@@ -220,6 +226,9 @@ private struct Sidebar: View {
 
     var body: some View {
         List(selection: $model.selection) {
+            Label("Smart Care", systemImage: "sparkle.magnifyingglass")
+                .rowStatus(count: 0, isBusy: work.isBusy(.smartCare))
+                .tag(SettingsModel.SidebarItem.smartCare)
             Section("Settings", isExpanded: $settingsOpen) {
                 Label("All Settings", systemImage: "switch.2")
                     .badge(model.totalCount)
@@ -239,6 +248,18 @@ private struct Sidebar: View {
                 }
             }
             Section("Clean Up", isExpanded: $cleanUpOpen) {
+                Label("System Junk", systemImage: "bubbles.and.sparkles")
+                    .rowStatus(count: tools.junk.hasFound ? tools.junk.items.count : 0, isBusy: work.isBusy(.systemJunk))
+                    .tag(SettingsModel.SidebarItem.systemJunk)
+                Label("Large & Old Files", systemImage: "doc.badge.clock")
+                    .rowStatus(count: tools.large.hasFound ? tools.large.files.count : 0, isBusy: work.isBusy(.largeFiles))
+                    .tag(SettingsModel.SidebarItem.largeFiles)
+                Label("Duplicates", systemImage: "doc.on.doc")
+                    .rowStatus(count: tools.duplicates.hasFound ? tools.duplicates.groups.count : 0, isBusy: work.isBusy(.duplicates))
+                    .tag(SettingsModel.SidebarItem.duplicates)
+                Label("Maintenance", systemImage: "wrench.and.screwdriver")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.maintenance))
+                    .tag(SettingsModel.SidebarItem.maintenance)
                 Label("Applications", systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)
@@ -301,9 +322,6 @@ private struct Sidebar: View {
                 Label("App Permissions", systemImage: "hand.raised")
                     .rowStatus(count: 0, isBusy: work.isBusy(.permissions))
                     .tag(SettingsModel.SidebarItem.permissions)
-                Label("iCloud Syncing", systemImage: "icloud.and.arrow.up")
-                    .rowStatus(count: 0, isBusy: work.isBusy(.icloudServices))
-                    .tag(SettingsModel.SidebarItem.icloudServices)
             }
             Section("Security", isExpanded: $securityOpen) {
                 Label("Suspicious Items", systemImage: "exclamationmark.shield")
@@ -441,6 +459,9 @@ private struct SettingsList: View {
                         ) { value in
                             Task { await model.change(setting, to: value, undoManager: undoManager) }
                         }
+                    }
+                    if entry.category == .privacy, ICloudSyncing.matches(model.searchText) {
+                        ICloudSyncingGuide()
                     }
                 } header: {
                     Label(entry.category.title, systemImage: entry.category.symbol)
@@ -600,6 +621,7 @@ private struct HistoryList: View {
                         Spacer()
                         if model.canUndo(entry) {
                             Button("Undo") { Task { await model.undo(entry) } }
+                                .buttonStyle(.glass)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -608,6 +630,7 @@ private struct HistoryList: View {
                 HStack {
                     Spacer()
                     Button("Undo All…") { confirmsUndoAll = true }
+                        .buttonStyle(.glass)
                         .confirmationDialog("Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
                             Button("Undo All") { Task { await model.undoAll() } }
                         } message: {
