@@ -54,7 +54,6 @@ struct SettingsWindow: View {
             case .diskMap: DiskMapView(model: diskMap)
             case .icloud: ICloudDriveView(model: icloud)
             case .backups: DeviceBackupsView(model: backups)
-            case .icloudServices: ICloudServicesView()
             case .photos: PhotosCleanupView(model: photos)
             case .updates: UpdatesView(model: updates)
             case .transcribe: TranscribeView(model: transcribe)
@@ -323,9 +322,6 @@ private struct Sidebar: View {
                 Label("App Permissions", systemImage: "hand.raised")
                     .rowStatus(count: 0, isBusy: work.isBusy(.permissions))
                     .tag(SettingsModel.SidebarItem.permissions)
-                Label("iCloud Syncing", systemImage: "icloud.and.arrow.up")
-                    .rowStatus(count: 0, isBusy: work.isBusy(.icloudServices))
-                    .tag(SettingsModel.SidebarItem.icloudServices)
             }
             Section("Security", isExpanded: $securityOpen) {
                 Label("Suspicious Items", systemImage: "exclamationmark.shield")
@@ -463,6 +459,9 @@ private struct SettingsList: View {
                         ) { value in
                             Task { await model.change(setting, to: value, undoManager: undoManager) }
                         }
+                    }
+                    if entry.category == .privacy, ICloudSyncing.matches(model.searchText) {
+                        ICloudSyncingGuide()
                     }
                 } header: {
                     Label(entry.category.title, systemImage: entry.category.symbol)

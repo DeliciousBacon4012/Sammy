@@ -37,15 +37,79 @@ final class ICloudDriveModel {
 
     @ObservationIgnored private let root: URL
     @ObservationIgnored private let readStatus: ICloudDriveReader.StatusReader
+    /// Free Up Space: files not opened for this many days, ticked to remove their downloads.
+    var freeUpAge: Int {
+        didSet { defaults.set(freeUpAge, forKey: Self.freeUpAgeKey); chooseFreeUpCandidates() }
+    }
+    var freeUpChosen: Set<URL> = []
+    private(set) var isFreeingUp = false
+    /// What Free Up Space has removed from this Mac since Sammy opened.
+    private(set) var freed: Int64 = 0
+    static let freeUpAgeKey = "icloud.freeUpAge"
+    static let freeUpAges = [30, 90, 180, 365]
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let lastOpened: @Sendable (URL) -> Date?
+    @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let files: any ICloudFileActing
     @ObservationIgnored private let trash: any Trashing
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    init(root: URL = ICloudDriveReader.root, status: @escaping ICloudDriveReader.StatusReader = ICloudDriveReader.liveStatus, files: any ICloudFileActing = LiveICloudFiles(), trash: any Trashing = LiveTrash()) {
+    init(root: URL = ICloudDriveReader.root, status: @escaping ICloudDriveReader.StatusReader = ICloudDriveReader.liveStatus, files: any ICloudFileActing = LiveICloudFiles(), trash: any Trashing = LiveTrash(), defaults: UserDefaults = .standard, lastOpened: @escaping @Sendable (URL) -> Date? = LargeFiles.lastOpened, now: @escaping () -> Date = { .now }) {
         self.root = root
         readStatus = status
         self.files = files
         self.trash = trash
+        self.defaults = defaults
+        self.lastOpened = lastOpened
+        self.now = now
+        let saved = defaults.integer(forKey: Self.freeUpAgeKey)
+        freeUpAge = Self.freeUpAges.contains(saved) ? saved : 90
+    }
+
+    /// Files on this Mac not opened (or, if Spotlight doesn't know, not changed) for
+    /// `freeUpAge` days, biggest first. Removing their downloads keeps them in iCloud.
+    var freeUpCandidates: [ICloudFile] {
+        guard let drive else { return [] }
+        let cutoff = now().addingTimeInterval(-Double(freeUpAge) * 86_400)
+        return drive.files
+            .filter { status(of: $0) == .downloaded && $0.onMac > 0 && (lastUsed[$0.url] ?? $0.modified ?? .distantFuture) < cutoff }
+            .sorted { $0.onMac > $1.onMac }
+    }
+
+    /// When each file on this Mac was last opened, read once per reading.
+    private(set) var lastUsed: [URL: Date] = [:]
+
+    /// What the ticked candidates take on this Mac.
+    var freeUpChosenSize: Int64 {
+        freeUpCandidates.filter { freeUpChosen.contains($0.url) }.reduce(0) { $0 + $1.onMac }
+    }
+
+    /// Ticks every candidate, after a reading or a new age.
+    func chooseFreeUpCandidates() {
+        freeUpChosen = Set(freeUpCandidates.map(\.url))
+    }
+
+    /// Removes the ticked files' downloads. They stay in iCloud and download again when opened.
+    func freeUpSpace() async {
+        guard !isFreeingUp else { return }
+        isFreeingUp = true
+        let chosen = freeUpCandidates.filter { freeUpChosen.contains($0.url) }
+        var failed = 0
+        for file in chosen {
+            do {
+                try files.removeDownload(file.url)
+                changed[file.url] = .cloudOnly
+                freed += file.onMac
+            } catch {
+                failed += 1
+            }
+            await Task.yield()
+        }
+        freeUpChosen.subtract(chosen.map(\.url))
+        if failed > 0 {
+            errorMessage = String(localized: "\(failed) downloads couldn't be removed. They may be open, or still uploading.")
+        }
+        isFreeingUp = false
     }
 
     func read() {
@@ -53,12 +117,22 @@ final class ICloudDriveModel {
         isReading = true
         task = Task {
             let read = await ICloudDriveReader.read(root: root, status: readStatus)
+            let lastOpened = lastOpened
+            let onMac = read.files.filter { $0.onMac > 0 }.map(\.url)
+            lastUsed = await Self.lastUsed(of: onMac, reader: lastOpened)
             appNames = Dictionary(uniqueKeysWithValues: read.containers.map { ($0.id, Self.name(of: $0)) })
             changed = [:]
             duplicates = nil
             drive = read
             isReading = false
+            chooseFreeUpCandidates()
         }
+    }
+
+    @concurrent private static func lastUsed(of urls: [URL], reader: @Sendable (URL) -> Date?) async -> [URL: Date] {
+        var dates: [URL: Date] = [:]
+        for url in urls { if let date = reader(url) { dates[url] = date } }
+        return dates
     }
 
     func waitUntilRead() async {

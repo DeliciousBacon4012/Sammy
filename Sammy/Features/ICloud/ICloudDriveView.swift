@@ -7,16 +7,18 @@ struct ICloudDriveView: View {
     @Bindable var model: ICloudDriveModel
     @State private var list = FileList.biggest
     @State private var trashing: ICloudFile?
+    @State private var confirmsFreeUp = false
     @Namespace private var glass
 
     enum FileList: String, CaseIterable {
-        case biggest, oldest, duplicates
+        case biggest, oldest, duplicates, freeUp
 
         var title: LocalizedStringKey {
             switch self {
             case .biggest: "Biggest"
             case .oldest: "Oldest"
             case .duplicates: "Duplicates"
+            case .freeUp: "Free Up Space"
             }
         }
     }
@@ -74,6 +76,8 @@ struct ICloudDriveView: View {
                 }
                 if list == .duplicates {
                     duplicates(in: drive)
+                } else if list == .freeUp {
+                    freeUp(in: drive)
                 } else {
                     Section(list == .biggest ? "Biggest Files" : "Oldest Files") {
                         ForEach(list == .biggest ? drive.biggest() : drive.oldest()) { file in
@@ -96,6 +100,50 @@ struct ICloudDriveView: View {
             } actions: {
                 Button("Read Again") { model.read() }
             }
+        }
+    }
+
+    /// Files on this Mac not opened lately, ticked, biggest first, to remove their downloads.
+    @ViewBuilder
+    private func freeUp(in drive: ICloudDrive) -> some View {
+        Section {
+            Picker("Not opened for", selection: $model.freeUpAge) {
+                ForEach(ICloudDriveModel.freeUpAges, id: \.self) { days in
+                    Text(Self.ageTitle(days)).tag(days)
+                }
+            }
+            .pickerStyle(.menu)
+            let candidates = model.freeUpCandidates
+            if candidates.isEmpty {
+                Text("Every file on this Mac was opened lately, or isn't downloaded.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(candidates) { file in
+                HStack(spacing: Design.spacingS) {
+                    Toggle(isOn: Binding(
+                        get: { model.freeUpChosen.contains(file.url) },
+                        set: { if $0 { model.freeUpChosen.insert(file.url) } else { model.freeUpChosen.remove(file.url) } }
+                    )) { Text(file.name) }
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    ICloudFileRow(file: file, status: model.status(of: file), place: place(of: file, in: drive))
+                }
+                .contextMenu { menu(for: file) }
+            }
+        } header: {
+            Text("Not Opened Lately")
+        } footer: {
+            Text("Removing a download frees its space on this Mac. The file stays in iCloud on all your devices and downloads again when you open it.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    static func ageTitle(_ days: Int) -> String {
+        switch days {
+        case 30: String(localized: "1 Month")
+        case 90: String(localized: "3 Months")
+        case 180: String(localized: "6 Months")
+        default: String(localized: "1 Year")
         }
     }
 
@@ -161,10 +209,24 @@ struct ICloudDriveView: View {
                 GlassSummary(text: summary, isBusy: model.isReading)
                     .glassEffectID("summary", in: glass)
                 Spacer(minLength: Design.spacingS)
-                Button("Read Again") { model.read() }
-                    .buttonStyle(.glass)
-                    .disabled(model.isReading)
-                    .glassEffectID("action", in: glass)
+                if list == .freeUp {
+                    Button("Remove Downloads…") { confirmsFreeUp = true }
+                        .buttonStyle(.glassProminent)
+                        .disabled(model.isReading || model.isFreeingUp || model.freeUpChosen.isEmpty)
+                        .glassEffectID("action", in: glass)
+                        .confirmationDialog(model.freeUpChosen.count == 1 ? String(localized: "Remove 1 download?") : String(localized: "Remove \(model.freeUpChosen.count) downloads?"), isPresented: $confirmsFreeUp) {
+                            Button("Remove Downloads") { Task { await model.freeUpSpace() } }
+                            Button("Cancel", role: .cancel) {}
+                                .keyboardShortcut(.cancelAction)
+                        } message: {
+                            Text("Frees \(model.freeUpChosenSize.formatted(.byteCount(style: .file))) on this Mac. The files stay in iCloud on all your devices and download again when you open them.")
+                        }
+                } else {
+                    Button("Read Again") { model.read() }
+                        .buttonStyle(.glass)
+                        .disabled(model.isReading)
+                        .glassEffectID("action", in: glass)
+                }
             }
         }
         .padding(.horizontal, Design.spacingL)
@@ -173,6 +235,10 @@ struct ICloudDriveView: View {
 
     private var summary: String {
         guard let drive = model.drive, !model.isReading else { return String(localized: "Reading iCloud Drive…") }
+        if list == .freeUp {
+            let ticked = model.freeUpChosen.isEmpty ? String(localized: "Nothing ticked") : String(localized: "\(model.freeUpChosenSize.formatted(.byteCount(style: .file))) ticked")
+            return model.freed > 0 ? String(localized: "\(model.freed.formatted(.byteCount(style: .file))) freed · \(ticked)") : ticked
+        }
         return String(localized: "\(drive.size.formatted(.byteCount(style: .file))) in iCloud · \(model.onMac.formatted(.byteCount(style: .file))) on this Mac")
     }
 }

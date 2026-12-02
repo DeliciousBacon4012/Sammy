@@ -130,7 +130,6 @@ extension SettingsModel.SidebarItem {
         case .diskMap: String(localized: "Disk Map")
         case .icloud: String(localized: "iCloud Drive")
         case .backups: String(localized: "Device Backups")
-        case .icloudServices: String(localized: "iCloud Syncing")
         case .photos: String(localized: "Photos")
         case .updates: String(localized: "App Updates")
         case .network: String(localized: "Network Identity")

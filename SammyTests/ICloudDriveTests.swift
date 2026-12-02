@@ -53,6 +53,48 @@ final class ICloudDriveTests: XCTestCase {
         func download(_ url: URL) throws { downloaded.append(url.lastPathComponent) }
     }
 
+    /// Free Up Space lists files on this Mac not opened for the chosen time, biggest first,
+    /// and removes only the ticked downloads.
+    @MainActor
+    func testFreeUpSpaceRemovesOnlyTickedDownloadsNotOpenedLately() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("mobile-\(UUID().uuidString)")
+        let drive = root.appendingPathComponent("com~apple~CloudDocs")
+        try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
+        let suite = root.appendingPathComponent("defaults").path
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let now = Date()
+        let old = now.addingTimeInterval(-200 * 86_400)
+        for (name, bytes, modified) in [("old.mov", 400_000, old), ("small.txt", 50_000, old), ("opened.mov", 300_000, old), ("new.mov", 500_000, now), ("cloud only.zip", 100_000, old)] {
+            let url = drive.appendingPathComponent(name)
+            try Data(count: bytes).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
+        }
+        let files = RecordingFiles()
+        let model = ICloudDriveModel(
+            root: root, status: { url, _ in url.lastPathComponent.contains("only") ? .cloudOnly : .downloaded },
+            files: files, trash: FolderTrash(folder: root.appendingPathComponent("Trash")), defaults: defaults,
+            lastOpened: { $0.lastPathComponent == "opened.mov" ? now.addingTimeInterval(-5 * 86_400) : nil }, now: { now })
+        XCTAssertEqual(model.freeUpAge, 90, "Three months at first")
+        model.read()
+        await model.waitUntilRead()
+
+        XCTAssertEqual(model.freeUpCandidates.map(\.name), ["old.mov", "small.txt"], "Not opened lately, on this Mac, biggest first")
+        XCTAssertEqual(model.freeUpChosen.count, 2, "All ticked")
+        model.freeUpChosen.remove(model.freeUpCandidates[1].url)
+        await model.freeUpSpace()
+        XCTAssertEqual(files.removed, ["old.mov"])
+        XCTAssertGreaterThan(model.freed, 0)
+        XCTAssertEqual(model.freeUpCandidates.map(\.name), ["small.txt"], "Its download is gone; it stays in iCloud")
+
+        model.freeUpAge = 365
+        XCTAssertTrue(model.freeUpCandidates.isEmpty, "Changed 200 days ago is within a year")
+        XCTAssertEqual(defaults.integer(forKey: ICloudDriveModel.freeUpAgeKey), 365, "Kept for next time")
+    }
+
     @MainActor
     func testModelRemovesDownloadsAndTrashes() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("mobile-\(UUID().uuidString)")
@@ -110,12 +152,11 @@ final class ICloudDriveTests: XCTestCase {
         XCTAssertEqual(groups.map { $0.map(\.name) }, [["big1.bin", "big2.bin", "big3.bin"], ["a copy.txt", "a.txt"]])
     }
 
-    func testEveryICloudServiceSaysWhatItSends() {
-        XCTAssertEqual(ICloudService.settings.scheme, "x-apple.systempreferences")
-        for service in ICloudService.allCases {
-            XCTAssertFalse(service.title.isEmpty)
-            XCTAssertFalse(service.detail.isEmpty)
-            XCTAssertNotNil(NSImage(systemSymbolName: service.symbol, accessibilityDescription: nil), service.symbol)
-        }
+    func testTheICloudGuideOpensSettingsAndShowsForItsSearches() {
+        XCTAssertEqual(ICloudSyncing.settings.scheme, "x-apple.systempreferences")
+        XCTAssertTrue(ICloudSyncing.matches(""))
+        XCTAssertTrue(ICloudSyncing.matches("iCloud"))
+        XCTAssertTrue(ICloudSyncing.matches("advanced data"))
+        XCTAssertFalse(ICloudSyncing.matches("Dock"))
     }
 }
