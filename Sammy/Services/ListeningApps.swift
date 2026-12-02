@@ -19,6 +19,8 @@ nonisolated struct CodeSigner: Hashable, Sendable {
     var developer: String?
     var teamID: String?
     var isApple = false
+    /// Signed with no certificate: the signature names no one.
+    var isAdHoc = false
 
     var isSigned: Bool { isApple || developer != nil || teamID != nil }
 
@@ -30,6 +32,8 @@ nonisolated struct CodeSigner: Hashable, Sendable {
               let info = info as? [String: Any] else { return CodeSigner() }
         var signer = CodeSigner(teamID: info[kSecCodeInfoTeamIdentifier as String] as? String)
         signer.isApple = info[kSecCodeInfoPlatformIdentifier as String] != nil
+        // kSecCodeSignatureAdhoc
+        signer.isAdHoc = ((info[kSecCodeInfoFlags as String] as? UInt32) ?? 0) & 0x2 != 0
         if let leaf = (info[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first,
            let summary = SecCertificateCopySubjectSummary(leaf) as String? {
             signer.developer = developerName(fromCertificate: summary)

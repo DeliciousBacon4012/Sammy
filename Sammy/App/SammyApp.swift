@@ -76,11 +76,13 @@ struct SammyApp: App {
 
     private static var suspiciousFinder: SuspiciousFinder {
         var finder = SuspiciousFinder(startup: StartupItemsReader(commands: startupCommands), commands: ProcessRunner())
+        finder.persistence = PersistenceReader(commands: ProcessRunner())
         #if DEBUG
         // `-SammyDebugBrowserSupport <folder>` reads browser profiles from a made-up Application
         // Support in a dry run, so testing doesn't ask for other apps' data.
         if isDryRun, let folder = UserDefaults.standard.string(forKey: "SammyDebugBrowserSupport") {
             finder.extensions = BrowserExtensionReader(support: URL(fileURLWithPath: folder))
+            finder.persistence?.support = URL(fileURLWithPath: folder)
         }
         #endif
         return finder

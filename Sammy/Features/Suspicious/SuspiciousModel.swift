@@ -49,9 +49,10 @@ final class SuspiciousModel {
         async let settings = finder.settingFindings()
         async let apps = finder.appFindings()
         async let extensions = finder.extensionFindings()
+        async let persistence = finder.persistenceFindings()
         let startupFound = await startup
         missedStartupItems = startupFound == nil
-        findings = (startupFound ?? []) + (await apps) + (await extensions) + (await settings)
+        findings = (startupFound ?? []) + (await apps) + (await extensions) + (await settings) + (await persistence)
         lastScanned = .now
         hasScanned = true
     }

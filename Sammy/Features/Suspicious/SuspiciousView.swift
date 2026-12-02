@@ -43,7 +43,7 @@ struct SuspiciousView: View {
     @ViewBuilder
     private var content: some View {
         if !model.hasScanned {
-            ProgressView("Checking Startup Items, Apps, and Settings…")
+            ProgressView("Checking Startup Items, Apps, Extensions, and Settings…")
         } else if model.findings.isEmpty {
             ContentUnavailableView {
                 Label("Nothing Suspicious", systemImage: "checkmark.shield")
@@ -51,7 +51,7 @@ struct SuspiciousView: View {
             } description: {
                 Text(model.missedStartupItems
                     ? "Apps, extensions, and settings pass every rule. macOS didn't give Sammy its list of startup items, so they weren't checked."
-                    : "Startup items, apps, browser extensions, profiles, and settings pass every rule.")
+                    : "Startup items, scheduled jobs, shell files, apps, extensions, browsers, profiles, and settings pass every rule.")
             }
         } else {
             List {
@@ -90,8 +90,11 @@ struct SuspiciousView: View {
     static func title(_ source: SuspiciousFinding.Source) -> String {
         switch source {
         case .startupItem: String(localized: "Startup Items")
+        case .scheduled: String(localized: "Scheduled Jobs & Shell")
         case .app: String(localized: "Apps")
+        case .systemAddOn: String(localized: "Extensions & Plug-ins")
         case .browserExtension: String(localized: "Browser Extensions")
+        case .browserSetting: String(localized: "Browser Settings")
         case .profile: String(localized: "Configuration Profiles")
         case .setting: String(localized: "Settings")
         }
@@ -108,7 +111,7 @@ struct SuspiciousView: View {
     /// What quarantining a finding moves: a startup item's program or plist, or an app. Settings,
     /// profiles, and extensions are changed elsewhere.
     private func quarantineURL(for finding: SuspiciousFinding) -> URL? {
-        guard finding.source == .startupItem || finding.source == .app else { return nil }
+        guard finding.source == .startupItem || finding.source == .app || finding.id.hasPrefix("authPlugin ") else { return nil }
         let url = finding.program ?? finding.url
         guard let url, FileManager.default.fileExists(atPath: url.path) else { return nil }
         return url
@@ -175,7 +178,7 @@ struct SuspiciousRow: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             if let detail = finding.detail {
-                Button("Copy \(finding.source == .setting ? "Value" : "Path")") {
+                Button(detail.hasPrefix("/") || detail.hasPrefix("~") ? "Copy Path" : "Copy Value") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(detail, forType: .string)
                 }
@@ -214,6 +217,8 @@ struct SuspiciousRow: View {
         case .profile: (String(localized: "Open Device Management Settings"), "x-apple.systempreferences:com.apple.Profiles-Settings.extension")
         case .setting where finding.id == "proxy": (String(localized: "Open Network Settings"), "x-apple.systempreferences:com.apple.Network-Settings.extension")
         case .setting where finding.id == "managed": (String(localized: "Open Device Management Settings"), "x-apple.systempreferences:com.apple.Profiles-Settings.extension")
+        case .setting where finding.id.hasPrefix("dns "): (String(localized: "Open Network Settings"), "x-apple.systempreferences:com.apple.Network-Settings.extension")
+        case .systemAddOn where finding.id.hasPrefix("sysext "): (String(localized: "Open Login Items & Extensions Settings"), "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
         default: nil
         }
         return pane.flatMap { title, link in URL(string: link).map { (title, $0) } }
@@ -233,10 +238,13 @@ struct SuspiciousRow: View {
     private var symbol: String {
         switch finding.source {
         case .startupItem: "gearshape.2"
+        case .scheduled: finding.id.hasPrefix("shell ") ? "terminal" : "clock.arrow.circlepath"
         case .app: "app.dashed"
+        case .systemAddOn: finding.id.hasPrefix("authPlugin ") ? "person.badge.key" : "puzzlepiece"
         case .browserExtension: "puzzlepiece.extension"
+        case .browserSetting: "safari"
         case .profile: "person.badge.key"
-        case .setting: finding.id == "hosts" ? "doc.text" : "network"
+        case .setting: finding.id == "hosts" ? "doc.text" : finding.id.hasPrefix("certificate ") ? "checkmark.seal" : "network"
         }
     }
 }
