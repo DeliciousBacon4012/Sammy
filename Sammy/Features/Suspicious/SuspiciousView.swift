@@ -7,7 +7,9 @@ struct SuspiciousView: View {
     @Bindable var model: SuspiciousModel
     let virusTotal: VirusTotalModel
     let explain: ExplainModel
+    let quarantine: QuarantineModel
     @State private var sending: URL?
+    @State private var quarantining: QuarantineTarget?
     @Namespace private var glass
 
     var body: some View {
@@ -19,6 +21,9 @@ struct SuspiciousView: View {
             .animation(.response, value: model.findings)
             .navigationSubtitle(subtitle)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    QuarantineToolbarButton(model: quarantine)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         Task { await model.scan() }
@@ -32,12 +37,13 @@ struct SuspiciousView: View {
             }
             .startOnce(unless: model.hasScanned) { await model.scan() }
             .virusTotalUploadDialog($sending, model: virusTotal)
+            .quarantineDialog($quarantining, model: quarantine) { model.forget(inside: $0.item) }
     }
 
     @ViewBuilder
     private var content: some View {
         if !model.hasScanned {
-            ProgressView("Checking Startup Items, Apps, and Settings…")
+            ProgressView("Checking Startup Items, Apps, Extensions, and Settings…")
         } else if model.findings.isEmpty {
             ContentUnavailableView {
                 Label("Nothing Suspicious", systemImage: "checkmark.shield")
@@ -45,14 +51,20 @@ struct SuspiciousView: View {
             } description: {
                 Text(model.missedStartupItems
                     ? "Apps, extensions, and settings pass every rule. macOS didn't give Sammy its list of startup items, so they weren't checked."
-                    : "Startup items, apps, browser extensions, profiles, and settings pass every rule.")
+                    : "Startup items, scheduled jobs, shell files, apps, extensions, browsers, profiles, and settings pass every rule.")
             }
         } else {
             List {
                 ForEach(model.sections, id: \.source) { section in
                     Section {
                         ForEach(section.findings) { finding in
-                            SuspiciousRow(finding: finding, virusTotal: virusTotal, explain: explain) { sending = $0 }
+                            SuspiciousRow(finding: finding, virusTotal: virusTotal, explain: explain, quarantineItem: quarantineURL(for: finding).flatMap(quarantine.item(for:))) {
+                                sending = $0
+                            } onQuarantine: {
+                                guard let url = quarantineURL(for: finding) else { return }
+                                quarantining = QuarantineTarget(url: url, item: quarantine.item(for: url) ?? url,
+                                                                reason: finding.rules.map(\.title).joined(separator: ", "), finding: finding.id)
+                            }
                         }
                     } header: {
                         Text(Self.title(section.source))
@@ -78,8 +90,11 @@ struct SuspiciousView: View {
     static func title(_ source: SuspiciousFinding.Source) -> String {
         switch source {
         case .startupItem: String(localized: "Startup Items")
+        case .scheduled: String(localized: "Scheduled Jobs & Shell")
         case .app: String(localized: "Apps")
+        case .systemAddOn: String(localized: "Extensions & Plug-ins")
         case .browserExtension: String(localized: "Browser Extensions")
+        case .browserSetting: String(localized: "Browser Settings")
         case .profile: String(localized: "Configuration Profiles")
         case .setting: String(localized: "Settings")
         }
@@ -91,6 +106,15 @@ struct SuspiciousView: View {
         let serious = model.seriousCount
         guard serious > 0 else { return count }
         return count + " · " + (serious == 1 ? String(localized: "1 worth a look") : String(localized: "\(serious) worth a look"))
+    }
+
+    /// What quarantining a finding moves: a startup item's program or plist, or an app. Settings,
+    /// profiles, and extensions are changed elsewhere.
+    private func quarantineURL(for finding: SuspiciousFinding) -> URL? {
+        guard finding.source == .startupItem || finding.source == .app || finding.id.hasPrefix("authPlugin ") else { return nil }
+        let url = finding.program ?? finding.url
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
     }
 
     private var subtitle: String {
@@ -105,8 +129,11 @@ struct SuspiciousRow: View {
     let finding: SuspiciousFinding
     let virusTotal: VirusTotalModel
     let explain: ExplainModel
+    /// What Quarantine… would move, when it can.
+    let quarantineItem: URL?
     /// Asks to send this file to VirusTotal.
     let onUpload: (URL) -> Void
+    let onQuarantine: () -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Design.spacingS) {
@@ -151,7 +178,7 @@ struct SuspiciousRow: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             if let detail = finding.detail {
-                Button("Copy \(finding.source == .setting ? "Value" : "Path")") {
+                Button(detail.hasPrefix("/") || detail.hasPrefix("~") ? "Copy Path" : "Copy Value") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(detail, forType: .string)
                 }
@@ -164,6 +191,10 @@ struct SuspiciousRow: View {
             if let settings {
                 Divider()
                 Button(settings.title) { NSWorkspace.shared.open(settings.url) }
+            }
+            if let quarantineItem {
+                Divider()
+                Button(String(localized: "Quarantine \(quarantineItem.lastPathComponent)…"), action: onQuarantine)
             }
         }
     }
@@ -186,6 +217,8 @@ struct SuspiciousRow: View {
         case .profile: (String(localized: "Open Device Management Settings"), "x-apple.systempreferences:com.apple.Profiles-Settings.extension")
         case .setting where finding.id == "proxy": (String(localized: "Open Network Settings"), "x-apple.systempreferences:com.apple.Network-Settings.extension")
         case .setting where finding.id == "managed": (String(localized: "Open Device Management Settings"), "x-apple.systempreferences:com.apple.Profiles-Settings.extension")
+        case .setting where finding.id.hasPrefix("dns "): (String(localized: "Open Network Settings"), "x-apple.systempreferences:com.apple.Network-Settings.extension")
+        case .systemAddOn where finding.id.hasPrefix("sysext "): (String(localized: "Open Login Items & Extensions Settings"), "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
         default: nil
         }
         return pane.flatMap { title, link in URL(string: link).map { (title, $0) } }
@@ -205,10 +238,13 @@ struct SuspiciousRow: View {
     private var symbol: String {
         switch finding.source {
         case .startupItem: "gearshape.2"
+        case .scheduled: finding.id.hasPrefix("shell ") ? "terminal" : "clock.arrow.circlepath"
         case .app: "app.dashed"
+        case .systemAddOn: finding.id.hasPrefix("authPlugin ") ? "person.badge.key" : "puzzlepiece"
         case .browserExtension: "puzzlepiece.extension"
+        case .browserSetting: "safari"
         case .profile: "person.badge.key"
-        case .setting: finding.id == "hosts" ? "doc.text" : "network"
+        case .setting: finding.id == "hosts" ? "doc.text" : finding.id.hasPrefix("certificate ") ? "checkmark.seal" : "network"
         }
     }
 }

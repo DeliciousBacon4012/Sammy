@@ -3,15 +3,27 @@ import Foundation
 /// A fixed rule the suspicious finder checks. Each finding names the rules it broke, so the
 /// reason is always one of these and never a guess.
 nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Sendable {
+    case deletedProgram
     case notSigned
+    case adHoc
     case signerMismatch
+    case injectsCode
+    case runsDownload
     case hiddenPlace
+    case loginHook
+    case trustedCertificate
+    case browserPolicy
     case managed
     case profile
     case proxy
     case hosts
     case notNotarized
     case script
+    case scheduled
+    case authPlugin
+    case systemExtension
+    case dnsChanged
+    case searchChanged
     case outsideStore
     case recentlyAdded
 
@@ -22,8 +34,20 @@ nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Send
 
     var title: String {
         switch self {
+        case .deletedProgram: String(localized: "Program deleted while running")
         case .notSigned: String(localized: "Not signed")
+        case .adHoc: String(localized: "Signed ad hoc")
         case .signerMismatch: String(localized: "Signed by someone else")
+        case .injectsCode: String(localized: "Loads code into other programs")
+        case .runsDownload: String(localized: "Runs something it downloads")
+        case .loginHook: String(localized: "Login hook")
+        case .trustedCertificate: String(localized: "Trusted certificate added")
+        case .browserPolicy: String(localized: "Browser settings forced")
+        case .scheduled: String(localized: "Runs on a schedule")
+        case .authPlugin: String(localized: "Sign-in plug-in")
+        case .systemExtension: String(localized: "System extension")
+        case .dnsChanged: String(localized: "DNS set by hand")
+        case .searchChanged: String(localized: "Unusual search engine")
         case .hiddenPlace: String(localized: "Runs from a hidden or temporary folder")
         case .managed: String(localized: "Managed by an organization")
         case .profile: String(localized: "Configuration profile")
@@ -39,8 +63,20 @@ nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Send
     /// Why the rule matters, in plain words.
     var detail: String {
         switch self {
+        case .deletedProgram: String(localized: "Its program file is gone, though it still runs. Malware sometimes deletes itself to hide; an app that just updated does too until it restarts.")
         case .notSigned: String(localized: "No developer vouches for it, so nothing says who made it or that it wasn't changed.")
+        case .adHoc: String(localized: "Its signature names no developer, so anyone could have made it. Apps built on this Mac are signed this way too.")
         case .signerMismatch: String(localized: "It belongs to an app but was signed by a different developer than the app.")
+        case .injectsCode: String(localized: "DYLD_INSERT_LIBRARIES makes programs load a library they didn't ask for, a way to spy on or change them.")
+        case .runsDownload: String(localized: "It fetches something from the internet and runs it at once, so what runs can change at any time.")
+        case .loginHook: String(localized: "An old way to run a script as the administrator at every login. Apple retired it years ago, so few apps still use it.")
+        case .trustedCertificate: String(localized: "macOS was told to trust this certificate for secure sites. Whoever holds its key can read and change secure web traffic.")
+        case .browserPolicy: String(localized: "A policy installs extensions or locks the homepage, search, or proxy. Adware does this so you can't change them back.")
+        case .scheduled: String(localized: "A cron or at job runs a command on a schedule, out of sight of Login Items.")
+        case .authPlugin: String(localized: "It runs inside the macOS sign-in window and can see the passwords typed there.")
+        case .systemExtension: String(localized: "It works below every app: filtering network traffic, watching files, or driving a device.")
+        case .dnsChanged: String(localized: "Every website's name is looked up through these servers, which could send you somewhere else.")
+        case .searchChanged: String(localized: "Searches from the address bar go to a site that isn't a common search engine, which is how search hijackers make money.")
         case .hiddenPlace: String(localized: "Programs that hide in dot folders or temporary folders are a common sign of malware.")
         case .managed: String(localized: "An organization can install apps, change settings, and see information on this Mac.")
         case .profile: String(localized: "Profiles can change settings, route traffic, and trust certificates. Keep only ones you installed.")
@@ -56,7 +92,8 @@ nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Send
     /// Worth looking at now, rather than only worth knowing.
     var isSerious: Bool {
         switch self {
-        case .notSigned, .signerMismatch, .hiddenPlace, .managed, .proxy, .hosts: true
+        case .deletedProgram, .notSigned, .adHoc, .signerMismatch, .injectsCode, .runsDownload, .hiddenPlace, .loginHook, .trustedCertificate,
+             .browserPolicy, .managed, .proxy, .hosts: true
         default: false
         }
     }
@@ -65,7 +102,7 @@ nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Send
 /// Something that broke at least one rule.
 nonisolated struct SuspiciousFinding: Identifiable, Hashable, Sendable {
     nonisolated enum Source: String, CaseIterable, Hashable, Sendable {
-        case startupItem, app, browserExtension, profile, setting
+        case startupItem, scheduled, app, systemAddOn, browserExtension, browserSetting, profile, setting
     }
 
     let id: String
@@ -110,12 +147,24 @@ nonisolated enum SuspicionRules {
         guard !item.isApple, program?.isApple != true else { return [] }
         var rules: [SuspicionRule] = []
         let teamID = item.teamID ?? program?.teamID
-        if !item.isSigned, program?.isSigned != true { rules.append(.notSigned) }
+        if program?.isAdHoc == true { rules.append(.adHoc) } else if !item.isSigned, program?.isSigned != true { rules.append(.notSigned) }
         if let teamID, let parentTeam, teamID != parentTeam { rules.append(.signerMismatch) }
         if let path = item.executablePath ?? item.url?.path, isHiddenOrTemporary(path) { rules.append(.hiddenPlace) }
         if notarized == false, !rules.contains(.notSigned) { rules.append(.notNotarized) }
         if isScript { rules.append(.script) }
         if let appeared = item.appeared, now.timeIntervalSince(appeared) < 7 * 86_400 { rules.append(.recentlyAdded) }
+        return rules
+    }
+
+    /// Adds what a launch agent's or daemon's own plist says: libraries it forces into the
+    /// program, and a command that runs a download. Apple's own jobs aren't checked.
+    static func launchJobRules(_ job: NSDictionary, adding rules: [SuspicionRule]) -> [SuspicionRule] {
+        guard let label = job["Label"] as? String, !label.hasPrefix("com.apple.") else { return rules }
+        var rules = rules
+        let environment = job["EnvironmentVariables"] as? [String: Any] ?? [:]
+        if environment.keys.contains("DYLD_INSERT_LIBRARIES"), !rules.contains(.injectsCode) { rules.insert(.injectsCode, at: 0) }
+        let command = ((job["ProgramArguments"] as? [String]) ?? []).joined(separator: " ")
+        if PersistenceRules.runsDownload(command), !rules.contains(.runsDownload) { rules.insert(.runsDownload, at: 0) }
         return rules
     }
 

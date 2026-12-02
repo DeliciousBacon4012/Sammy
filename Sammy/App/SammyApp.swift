@@ -47,7 +47,7 @@ struct SammyApp: App {
     @State private var scrub = ScrubModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var blur = ScrubModel(mode: .blur, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var suspicious: SuspiciousModel
-    @State private var malware = malwareScan
+    @State private var malware: MalwareScanModel
     @State private var verify = VerifyModel()
     @State private var diskMap = DiskMapModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var icloud = icloudDrive
@@ -76,11 +76,13 @@ struct SammyApp: App {
 
     private static var suspiciousFinder: SuspiciousFinder {
         var finder = SuspiciousFinder(startup: StartupItemsReader(commands: startupCommands), commands: ProcessRunner())
+        finder.persistence = PersistenceReader(commands: ProcessRunner())
         #if DEBUG
         // `-SammyDebugBrowserSupport <folder>` reads browser profiles from a made-up Application
         // Support in a dry run, so testing doesn't ask for other apps' data.
         if isDryRun, let folder = UserDefaults.standard.string(forKey: "SammyDebugBrowserSupport") {
             finder.extensions = BrowserExtensionReader(support: URL(fileURLWithPath: folder))
+            finder.persistence?.support = URL(fileURLWithPath: folder)
         }
         #endif
         return finder
@@ -258,7 +260,9 @@ struct SammyApp: App {
         let suspicious = SuspiciousModel(finder: Self.suspiciousFinder)
         _suspicious = State(initialValue: suspicious)
         _developer = State(initialValue: DeveloperFilesModel(apps: apps))
-        _tools = State(initialValue: CleanUpTools(apps: apps, orphans: orphans, suspicious: suspicious, isDryRun: Self.isDryRun))
+        let malware = Self.malwareScan
+        _malware = State(initialValue: malware)
+        _tools = State(initialValue: CleanUpTools(apps: apps, orphans: orphans, suspicious: suspicious, malware: malware, isDryRun: Self.isDryRun))
         _plugins = State(initialValue: PluginsModel(apps: apps))
         _packages = State(initialValue: PackagesModel(apps: apps))
         #if DEBUG
@@ -299,6 +303,7 @@ struct SammyApp: App {
         Window("Sammy", id: "main") {
             SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools, work: work)
                 .capsuleControls()
+                .environment(tools.networkWatch)
                 .frame(minWidth: 860, minHeight: 560)
                 // Translate's session lives here, not on its page, so clicking another section
                 // doesn't stop a batch. macOS asks here before downloading a language.
@@ -313,6 +318,8 @@ struct SammyApp: App {
                     traces.startSchedule()
                     network.startSchedule()
                     media.startWatching()
+                    tools.watch.start()
+                    tools.networkWatch.start()
                     lockDown.registerShortcut()
                     await watchMenuBarIconForDrops()
                 }
@@ -345,7 +352,7 @@ struct SammyApp: App {
         }
 
         Settings {
-            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, updater: updater)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, watch: tools.watch, network: tools.networkWatch, updater: updater)
         }
 
         Window("Welcome to Sammy", id: WindowID.welcome) {

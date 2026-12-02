@@ -56,6 +56,11 @@ nonisolated enum FindingExplainer {
             "Item: \(finding.url.lastPathComponent)",
             "Kind: a file that matched the malware rules Apple's XProtect uses",
             "Location: \(tilde(finding.url.deletingLastPathComponent().path))",
+        ]
+        if let inside = finding.inside {
+            lines.append("Inside the archive or disk image: \(inside)")
+        }
+        lines += [
             "Matched rules (named after the malware Apple wrote them for):",
         ]
         lines += finding.matches.map { "- \($0.title)" }
@@ -65,8 +70,11 @@ nonisolated enum FindingExplainer {
     private static func kind(of source: SuspiciousFinding.Source) -> String {
         switch source {
         case .startupItem: "a program that starts on its own when the Mac starts or someone logs in"
+        case .scheduled: "a scheduled job, login hook, or line in a shell startup file"
         case .app: "an app"
+        case .systemAddOn: "a sign-in plug-in, system extension, or kernel extension"
         case .browserExtension: "a browser extension"
+        case .browserSetting: "a browser policy or search setting"
         case .profile: "a configuration profile"
         case .setting: "a system setting"
         }

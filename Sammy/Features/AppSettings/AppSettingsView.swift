@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Settings window's tabs. Each tool adds its tab once it's built.
 enum SettingsTab: String {
-    case general, menuBar, cleanUp, security, updates
+    case general, menuBar, cleanUp, security, networkWatch, updates
 }
 
 /// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
@@ -11,6 +11,8 @@ struct AppSettingsView: View {
     @Bindable var orphans: OrphansModel
     let loginItem: LoginItem
     let virusTotal: VirusTotalModel
+    let watch: FolderWatchModel
+    let network: NetworkWatchModel
     let updater: Updater
     @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
 
@@ -26,7 +28,10 @@ struct AppSettingsView: View {
                 CleanUpTab(apps: apps, orphans: orphans)
             }
             Tab("Security", systemImage: "checkmark.shield", value: .security) {
-                SecurityTab(virusTotal: virusTotal)
+                SecurityTab(virusTotal: virusTotal, watch: watch)
+            }
+            Tab("Network Watch", systemImage: "antenna.radiowaves.left.and.right", value: .networkWatch) {
+                NetworkWatchTab(network: network)
             }
             Tab("Updates", systemImage: "arrow.down.circle", value: .updates) {
                 UpdatesTab(updater: updater)
@@ -198,11 +203,33 @@ private struct CleanUpTab: View {
 /// VirusTotal with the user's own key, kept in the Keychain. Only fingerprints are sent.
 private struct SecurityTab: View {
     let virusTotal: VirusTotalModel
+    @Bindable var watch: FolderWatchModel
     @State private var key = ""
     @State private var refused = false
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Check new apps and downloads for malware", isOn: $watch.isOn)
+                Toggle("Tell me when something new starts at login", isOn: $watch.alertsNewJobs)
+                    .disabled(!watch.isOn)
+                if watch.isOn {
+                    LabeledContent("Watching") {
+                        Text(watchedNames)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Checked Since Opening") {
+                        Text(watch.checkedCount, format: .number)
+                            .rollingNumber(watch.checkedCount)
+                    }
+                }
+            } header: {
+                Text("Watching")
+            } footer: {
+                Text(watchingNote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Section {
                 if virusTotal.hasKey {
                     LabeledContent("API Key") {
@@ -242,6 +269,20 @@ private struct SecurityTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var watchedNames: String {
+        var seen = Set<String>()
+        let names = (watch.watched.checked + watch.watched.launch).map { FileManager.default.displayName(atPath: $0.path) }
+        return names.filter { seen.insert($0).inserted }.formatted(.list(type: .and))
+    }
+
+    private var watchingNote: String {
+        var note = String(localized: "While Sammy runs, programs, scripts, archives, and installers that arrive are checked against XProtect's rules, and you're told if one matches. Sammy sees a file after it lands; it can't stop one from opening.")
+        if watch.isOn, !watch.watched.checked.contains(where: { $0.lastPathComponent == "Downloads" }) {
+            note += " " + String(localized: "Downloads is watched once Sammy has Full Disk Access.")
+        }
+        return note
     }
 
     private func save() {

@@ -99,6 +99,7 @@ struct ListeningAppsView: View {
 /// One program: its icon and name, who signed it, and its ports.
 struct ListeningAppRow: View {
     let app: ListeningApp
+    @State private var showsWhatItDoes = false
 
     var body: some View {
         HStack(spacing: Design.spacingS) {
@@ -129,6 +130,13 @@ struct ListeningAppRow: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(app.path, forType: .string)
             }
+            if appPath.hasSuffix(".app") {
+                Divider()
+                Button("What It Does…") { showsWhatItDoes = true }
+            }
+        }
+        .sheet(isPresented: $showsWhatItDoes) {
+            AppIntelligenceSheet(app: URL(fileURLWithPath: appPath))
         }
     }
 

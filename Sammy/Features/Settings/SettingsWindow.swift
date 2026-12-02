@@ -71,8 +71,9 @@ struct SettingsWindow: View {
             case .compress: CompressView(model: compress)
             case .scrub: ScrubView(model: scrub)
             case .blur: ScrubView(model: blur)
-            case .suspicious: SuspiciousView(model: suspicious, virusTotal: virusTotal, explain: explain)
-            case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal, explain: explain)
+            case .suspicious: SuspiciousView(model: suspicious, virusTotal: virusTotal, explain: explain, quarantine: tools.quarantine)
+            case .processes: ProcessesView(model: tools.processes, quarantine: tools.quarantine)
+            case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal, explain: explain, quarantine: tools.quarantine, watch: tools.watch)
             case .verify: VerifyView(model: verify, virusTotal: virusTotal)
             case .systemJunk: SystemJunkView(model: tools.junk)
             case .largeFiles: LargeFilesView(model: tools.large)
@@ -330,6 +331,8 @@ private struct Sidebar: View {
                 Label("Malware Scan", systemImage: "ladybug")
                     .rowStatus(count: 0, isBusy: work.isBusy(.malwareScan))
                     .tag(SettingsModel.SidebarItem.malwareScan)
+                Label("Processes", systemImage: "cpu")
+                    .tag(SettingsModel.SidebarItem.processes)
             }
             Section("Files", isExpanded: $filesOpen) {
                 Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")

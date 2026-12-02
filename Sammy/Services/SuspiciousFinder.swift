@@ -13,17 +13,27 @@ nonisolated struct SuspiciousFinder: Sendable {
     var notarization: @Sendable (URL) -> Bool? = Notarization.check
     var fileStart: @Sendable (String) -> Data = SuspiciousFinder.start(of:)
     var extensions = BrowserExtensionReader()
+    /// Cron, shell files, extensions, certificates, DNS, and browser settings; nil in tests
+    /// that don't give it a made-up Mac to read.
+    var persistence: PersistenceReader?
+    /// Sammy's own app, which never flags itself.
+    var ownBundle = Bundle.main.bundleURL
 
     /// Startup items that break a rule; nil when macOS's list couldn't be read.
     @concurrent func startupFindings(now: Date = .now) async -> [SuspiciousFinding]? {
         guard let items = await startup.read() else { return nil }
+        let own = VolumeWalker.realPath(ownBundle.path)
         return items.compactMap { item in
             let path = item.executablePath ?? (item.url?.pathExtension == "app" ? item.url?.path : nil)
+            if let path, VolumeWalker.realPath(path) == own || VolumeWalker.realPath(path).hasPrefix(own + "/") { return nil }
             let program = path.map { signer(URL(fileURLWithPath: $0)) }
             let notarized = program?.isSigned == true && program?.isApple != true ? path.flatMap { notarization(URL(fileURLWithPath: $0)) } : nil
             let isScript = path.map { SuspicionRules.isScript(path: $0, start: fileStart($0)) } ?? false
             let parentTeam = item.parentURL.flatMap { signer($0).teamID }
-            let rules = SuspicionRules.check(item, program: program, notarized: notarized, isScript: isScript, parentTeam: parentTeam, now: now)
+            var rules = SuspicionRules.check(item, program: program, notarized: notarized, isScript: isScript, parentTeam: parentTeam, now: now)
+            if let plist = item.url, plist.pathExtension == "plist", let job = NSDictionary(contentsOf: plist) {
+                rules = SuspicionRules.launchJobRules(job, adding: rules)
+            }
             guard !rules.isEmpty else { return nil }
             return SuspiciousFinding(
                 id: "startup \(item.id)", name: item.displayName, source: .startupItem,
@@ -64,12 +74,17 @@ nonisolated struct SuspiciousFinder: Sendable {
         return found
     }
 
-    /// Apps that aren't signed or that Apple never notarized. Apple's own are left out.
+    /// Apps that aren't signed or that Apple never notarized. Apple's own, and Sammy, are left out.
     @concurrent func appFindings(roots: [URL] = AppScanner.defaultRoots) async -> [SuspiciousFinding] {
-        AppScanner.scan(roots).filter { !$0.isApple }.compactMap { app in
+        let ownID = Bundle.main.bundleIdentifier.map { $0.replacingOccurrences(of: ".dev", with: "") }
+        return AppScanner.scan(roots).filter { app in
+            !app.isApple && (ownID == nil || app.bundleID.map { $0.replacingOccurrences(of: ".dev", with: "") } != ownID)
+        }.compactMap { app in
             let program = signer(app.url)
             var rules: [SuspicionRule] = []
-            if !program.isSigned {
+            if program.isAdHoc {
+                rules.append(.adHoc)
+            } else if !program.isSigned {
                 rules.append(.notSigned)
             } else if !program.isApple, notarization(app.url) == false {
                 rules.append(.notNotarized)
@@ -92,6 +107,11 @@ nonisolated struct SuspiciousFinder: Sendable {
             return SuspiciousFinding(id: "extension \(item.browser) \(item.id)", name: item.name, source: .browserExtension,
                                      detail: item.browser, url: item.folder, rules: rules)
         }
+    }
+
+    /// Cron and at jobs, login hooks, shell files, extensions, certificates, DNS, and browsers.
+    @concurrent func persistenceFindings() async -> [SuspiciousFinding] {
+        await persistence?.findings() ?? []
     }
 
     /// The first two bytes, enough to see "#!".

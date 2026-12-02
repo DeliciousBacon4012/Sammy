@@ -21,7 +21,7 @@ final class SmartCareTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
-    private func model(now: Date = .now) -> SmartCareModel {
+    private func model(now: Date = .now, malware: MalwareScanModel? = nil) -> SmartCareModel {
         let services = AppsServices(trash: FakeTrash(folder: root.appendingPathComponent("Trash")), admin: FakeAdminRunner(), running: FakeRunningApps(), log: RemovalLog(url: nil), hasFullDiskAccess: true, isDryRun: false)
         let apps = AppsModel(services: services, roots: [], locations: [], defaults: defaults)
         let commands = FakeCommands()
@@ -32,6 +32,7 @@ final class SmartCareTests: XCTestCase {
             large: LargeFilesModel(apps: apps, home: home, defaults: defaults),
             duplicates: DuplicatesModel(apps: apps, home: home),
             maintenance: MaintenanceModel(admin: FakeAdminRunner(), commands: commands, defaults: defaults, isDryRun: false),
+            malware: malware,
             now: { now })
     }
 
@@ -46,6 +47,7 @@ final class SmartCareTests: XCTestCase {
         XCTAssertEqual(care.result(.performance)?.needsLook, true)
         XCTAssertFalse(care.canRun(.performance), "Maintenance asks for a password: it's reviewed on its page")
         XCTAssertEqual(SmartCareModel.Card.allCases.map(\.page), [.systemJunk, .suspicious, .orphans, .maintenance, .largeFiles, .duplicates])
+        XCTAssertEqual(care.page(.protection), .suspicious, "No malware scan ran")
     }
 
     func testCleanupRunsOnlyTheTickedJunk() async throws {
@@ -64,5 +66,25 @@ final class SmartCareTests: XCTestCase {
         await care.clean()
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path), "Moved to the (fake) Trash")
         XCTAssertEqual(care.result(.cleanup)?.needsLook, false)
+    }
+
+    /// Protection runs a Quick malware scan beside Suspicious Items, and Review opens Malware
+    /// Scan when it found something.
+    func testProtectionRunsAQuickMalwareScan() async throws {
+        let rules = root.appendingPathComponent("test.yara")
+        try Data(#"rule Marker { meta: description = "MACOS.MARKER" strings: $a = "sammy-yara-marker" condition: $a }"#.utf8).write(to: rules)
+        let agent = root.appendingPathComponent("Shared/agent")
+        try FileManager.default.createDirectory(at: agent.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\nsammy-yara-marker".utf8).write(to: agent)
+        let malware = MalwareScanModel(xprotect: nil, extraRules: [rules], defaults: defaults) { _ in
+            MalwareScanner.Plan(folders: [agent.deletingLastPathComponent()], onlyPrograms: true)
+        }
+        let care = model(malware: malware)
+        await care.scan()
+        XCTAssertEqual(malware.scannedMode, .quick)
+        let protection = try XCTUnwrap(care.result(.protection))
+        XCTAssertEqual(protection.headline, "1 malware match")
+        XCTAssertTrue(protection.needsLook)
+        XCTAssertEqual(care.page(.protection), .malwareScan)
     }
 }

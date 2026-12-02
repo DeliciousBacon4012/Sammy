@@ -29,6 +29,17 @@ final class SuspiciousModel {
 
     var seriousCount: Int { findings.filter(\.isSerious).count }
 
+    /// Forgets findings whose program or file was quarantined.
+    func forget(inside item: URL) {
+        let path = Quarantine.listed(item.path)
+        findings.removeAll { finding in
+            [finding.program, finding.url].contains { url in
+                guard let url = url.map({ Quarantine.listed($0.path) }) else { return false }
+                return url == path || url.hasPrefix(path + "/")
+            }
+        }
+    }
+
     /// Checks everything again; the parts run side by side.
     func scan() async {
         guard !isScanning else { return }
@@ -38,9 +49,10 @@ final class SuspiciousModel {
         async let settings = finder.settingFindings()
         async let apps = finder.appFindings()
         async let extensions = finder.extensionFindings()
+        async let persistence = finder.persistenceFindings()
         let startupFound = await startup
         missedStartupItems = startupFound == nil
-        findings = (startupFound ?? []) + (await apps) + (await extensions) + (await settings)
+        findings = (startupFound ?? []) + (await apps) + (await extensions) + (await settings) + (await persistence)
         lastScanned = .now
         hasScanned = true
     }

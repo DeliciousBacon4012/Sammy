@@ -40,8 +40,8 @@ nonisolated final class WalkProgress: Sendable {
 }
 
 /// Walks folders fast for the whole-disk tools: several folders are listed at once, each walk
-/// stays on its starting volume, symlinks are never followed, and only sizes and dates are
-/// read. Nothing is opened or changed.
+/// stays on its starting volume, symlinks are never followed, only regular files are reported,
+/// and only sizes and dates are read. Nothing is opened or changed.
 nonisolated enum VolumeWalker {
     struct Options: Sendable {
         /// Folders not entered, by path.
@@ -130,7 +130,7 @@ nonisolated enum VolumeWalker {
     // MARK: Listing one folder
 
     private static let keys: [URLResourceKey] = [
-        .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey,
+        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey,
         .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey,
         .contentModificationDateKey, .volumeIdentifierKey,
     ]
@@ -154,6 +154,9 @@ nonisolated enum VolumeWalker {
                 guard let volume = values.volumeIdentifier, VolumeID(volume) == folder.volume else { continue }
                 folders.append(Folder(url: entry, volume: folder.volume))
             } else {
+                // Named pipes, sockets, and devices aren't files: opening a pipe waits for a
+                // writer, and reading one takes data meant for another app.
+                guard values.isRegularFile == true else { continue }
                 let size = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
                 tally.files += 1
                 tally.bytes += size

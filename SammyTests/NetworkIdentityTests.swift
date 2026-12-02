@@ -95,11 +95,11 @@ final class NetworkIdentityTests: XCTestCase {
             ["/sbin/ifconfig", "en0", "ether", "5c:e9:1e:00:00:01"],
             ["/usr/sbin/networksetup", "-detectnewhardware"],
             ["/bin/sleep", "3"],
-            ["/bin/sh", "-c", now + "[ \"$a\" = \"5c:e9:1e:00:00:01\" ] || [ \"$a\" = \"02:00:00:00:00:00\" ]"],
+            ["/bin/sh", "-c", now + "[ \"$a\" = \"5c:e9:1e:00:00:01\" ]"],
         ])
         XCTAssertEqual(AdminCommand.macAddress(device: "en7", address: "00:e0:4c:68:01:02", isWiFi: false, replaces: "00:e0:4c:00:00:09").arguments, [
             ["/sbin/ifconfig", "en7", "ether", "00:e0:4c:68:01:02"],
-            ["/bin/sh", "-c", "a=$(/sbin/ifconfig en7 ether | /usr/bin/awk '/ether /{print $2}'); [ \"$a\" != \"00:e0:4c:00:00:09\" ]"],
+            ["/bin/sh", "-c", "a=$(/sbin/ifconfig en7 ether | /usr/bin/awk '/ether /{print $2}'); [ \"$a\" != \"00:e0:4c:00:00:09\" ] && [ \"$a\" != \"02:00:00:00:00:00\" ]"],
         ])
         let script = AdminScript.shell([[wifi]])
         XCTAssertTrue(script.contains("'/sbin/ifconfig' 'en0' 'ether' '5c:e9:1e:00:00:01'"))
@@ -149,7 +149,8 @@ final class NetworkIdentityTests: XCTestCase {
     }
 
     /// When macOS hides the address in use, Sammy says so, trusts the administrator's own
-    /// check, and shows what it set until the Mac restarts.
+    /// check (which reads it as root and doesn't count macOS's stand-in), and shows what it set
+    /// until the Mac restarts.
     func testHiddenAddresses() async {
         let commands = FakeCommands()
         commands.set(.ifconfig, ["en0", "ether"], ether("02:00:00:00:00:00"))

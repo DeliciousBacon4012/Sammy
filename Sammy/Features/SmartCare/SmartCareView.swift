@@ -21,7 +21,7 @@ struct SmartCareView: View {
                                     result: model.isBusy(card) ? nil : model.result(card),
                                     canRun: model.canRun(card),
                                     isRunning: card == .cleanup && model.isCleaning,
-                                    review: { open(card.page) },
+                                    review: { open(model.page(card)) },
                                     run: { confirmsClean = true }
                                 )
                             }

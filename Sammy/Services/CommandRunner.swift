@@ -37,6 +37,16 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case tccutil = "/usr/bin/tccutil"
     /// Lists configuration profiles and whether an organization manages the Mac.
     case profiles = "/usr/bin/profiles"
+    /// Suspicious Items: only `-l`, which lists your own cron jobs.
+    case crontab = "/usr/bin/crontab"
+    /// Suspicious Items: lists queued at jobs.
+    case atq = "/usr/bin/atq"
+    /// Suspicious Items: only `list`.
+    case systemextensionsctl = "/usr/bin/systemextensionsctl"
+    /// Suspicious Items: only `dump-trust-settings`, which reads which certificates were trusted by hand.
+    case security = "/usr/bin/security"
+    /// Processes: one sample of each process's bytes in and out (`-P -L 1 -x`), which needs no administrator.
+    case nettop = "/usr/bin/nettop"
     /// Lists local Time Machine snapshots (`listlocalsnapshots`, read-only).
     case tmutil = "/usr/bin/tmutil"
     /// Maintenance: Verify Startup Disk, read-only.

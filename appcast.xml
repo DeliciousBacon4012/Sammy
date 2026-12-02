@@ -7,6 +7,25 @@
     <link>https://github.com/DeliciousBacon4012/Sammy</link>
     <language>en</language>
     <item>
+      <title>Sammy 1.4.0</title>
+      <pubDate>Wed, 02 Dec 2026 09:23:11 -0500</pubDate>
+      <sparkle:version>6</sparkle:version>
+      <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+        <ul>
+          <li>Malware Scan has Quick, Full, and Custom scans, and looks inside zips, disk images, and installers.</li>
+          <li>Quarantine stops what it found and moves the whole app, with whatever starts it, somewhere it can be put back from.</li>
+          <li>While Sammy runs, new apps, downloads, and login items are checked as they arrive.</li>
+          <li>Suspicious Items also checks scheduled jobs, shell startup files, system extensions, trusted certificates, DNS servers, and browser policies.</li>
+          <li>Processes: every running process, who signed it, what started it, and the CPU, memory, and network it uses.</li>
+          <li>What It Does: what each app could do, read from its own files, and with Network Watch, which servers it talked to this week.</li>
+          <li>Network Identity no longer reports an address change it can't confirm, and explains Private Wi-Fi Address network by network.</li>
+        </ul>
+      ]]></description>
+      <enclosure url="https://github.com/DeliciousBacon4012/Sammy/releases/download/v1.4.0/Sammy-1.4.0.dmg" type="application/octet-stream" sparkle:edSignature="d4jAUnylaW/8ofULv4kTOie7col799EqA8DJvbbOkvTduiW689XIZNX4slg4FwSLr8nHxMkphtbg/cbgowfxAw==" length="10291313" />
+    </item>
+    <item>
       <title>Sammy 1.3.0</title>
       <pubDate>Tue, 01 Dec 2026 19:51:57 -0500</pubDate>
       <sparkle:version>5</sparkle:version>

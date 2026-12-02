@@ -56,7 +56,7 @@
         "ASSETCATALOG_COMPILER_APPICON_NAME": "sammy_app",
         "CODE_SIGN_ENTITLEMENTS": "Config/Sammy.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "5",
+        "CURRENT_PROJECT_VERSION": "6",
         "ENABLE_APP_SANDBOX": "NO",
         "ENABLE_HARDENED_RUNTIME": "YES",
         "ENABLE_PREVIEWS": "YES",
@@ -69,7 +69,7 @@
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 DeliciousBacon4012. MIT License.",
         "INFOPLIST_KEY_NSPhotoLibraryUsageDescription": "Sammy finds big videos, screenshots, and duplicates in your library so you can choose which to delete. Nothing leaves this Mac.",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/../Frameworks",
-        "MARKETING_VERSION": "1.3.0",
+        "MARKETING_VERSION": "1.4.0",
         "OTHER_CFLAGS": [
           "$(inherited)",
           "-ffile-prefix-map=$(SRCROOT)/=",

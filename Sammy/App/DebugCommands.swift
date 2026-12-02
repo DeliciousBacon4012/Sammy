@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path|disk>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>", "show backups", "show photos", "photosAllow", "photosTab <videos|screenshots|duplicates|similar>", "photosSelect <file name>", "photosSelectAll", "photosDeselect", "photosConfirmDelete" (shows the confirmation), "photosDelete" (the selection, without asking), "dumpPhotos <path>", "show updates", "updatesEnabled <on|off>", "updatesCheck", "updatesInstall <app name>", "updatesUpgrade <cask>", "dumpUpdates <path>", "show transcribe", "transcribeAdd <path>", "transcribeFormat <srt|txt>", "transcribeLanguage <bcp47>", "transcribeInstall", "dumpTranscribe <path>", "show translate", "translateAdd <path>", "translateTo <language>", "dumpTranslate <path>", "show searchable", "searchableAdd <path>", "dumpSearchable <path>", "show cutOut", "cutOutAdd <path>", "dumpCutOut <path>", "trashBackup <device name>", "dumpBackups <path>", "show junk", "dumpJunk <path>", "removeJunk", "show large", "largeScope <home|disk>", "stopLarge", "dumpLarge <path>", "show duplicates", "duplicatesHome <path>", "duplicatesScope <home|disk>", "dumpDuplicates <path>", "show maintenance", "maintenanceRun <task,task>", "dumpMaintenance <path>", "eraseLatest", "clearSearch", "show smartCare", "smartCareScan", "dumpSmartCare <path>",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path|disk>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>", "show backups", "show photos", "photosAllow", "photosTab <videos|screenshots|duplicates|similar>", "photosSelect <file name>", "photosSelectAll", "photosDeselect", "photosConfirmDelete" (shows the confirmation), "photosDelete" (the selection, without asking), "dumpPhotos <path>", "show updates", "updatesEnabled <on|off>", "updatesCheck", "updatesInstall <app name>", "updatesUpgrade <cask>", "dumpUpdates <path>", "show transcribe", "transcribeAdd <path>", "transcribeFormat <srt|txt>", "transcribeLanguage <bcp47>", "transcribeInstall", "dumpTranscribe <path>", "show translate", "translateAdd <path>", "translateTo <language>", "dumpTranslate <path>", "show searchable", "searchableAdd <path>", "dumpSearchable <path>", "show cutOut", "cutOutAdd <path>", "dumpCutOut <path>", "trashBackup <device name>", "dumpBackups <path>", "show junk", "dumpJunk <path>", "removeJunk", "show large", "largeScope <home|disk>", "stopLarge", "dumpLarge <path>", "show duplicates", "duplicatesHome <path>", "duplicatesScope <home|disk>", "dumpDuplicates <path>", "show maintenance", "maintenanceRun <task,task>", "dumpMaintenance <path>", "eraseLatest", "clearSearch", "show smartCare", "smartCareScan", "dumpSmartCare <path>", "malwareMode <quick|full|custom>", "scanMalwareMode", "quarantineMalware <index>", "quarantineSuspicious <index>", "showQuarantine", "hideQuarantine", "restoreQuarantined <index>", "deleteQuarantined <index>", "dumpQuarantine <path>", "processFilter <all|mine|flagged>", "quitProcess <pid>", "dumpProcesses <path>", "watch <on|off>", "reviewWatched", "dumpWatch <path>" (waits 3 s for the folder watch to settle), "dumpIntelligence <app> <path>", "networkWatch <on|off>", "networkSample", "dumpTraffic <path>", "dumpTalks <app> <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen), "windowWidth <points>", "reveal <setting ID>" (Show in List),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -117,6 +117,8 @@ enum DebugCommands {
                 model.selection = .suspicious
             } else if parts[1] == "malware" {
                 model.selection = .malwareScan
+            } else if parts[1] == "processes" {
+                model.selection = .processes
             } else if parts[1] == "verify" {
                 model.selection = .verify
             } else if parts[1] == "diskMap" {
@@ -373,13 +375,72 @@ enum DebugCommands {
             try? (lines + ["missedStartup: \(suspicious.missedStartupItems)"]).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("scanMalware", 2):
             malware.scan([URL(fileURLWithPath: parts[1])])
+        case ("quarantineMalware", 2):
+            await malware.waitUntilDone()
+            if let index = Int(parts[1]), malware.findings.indices.contains(index) {
+                let finding = malware.findings[index]
+                if await tools.quarantine.quarantine(finding.url, reason: "XProtect: " + finding.matches.map(\.title).joined(separator: ", ")),
+                   let item = tools.quarantine.item(for: finding.url) {
+                    malware.forget(inside: item)
+                }
+            }
+        case ("quarantineSuspicious", 2):
+            if !suspicious.hasScanned { await suspicious.scan() }
+            if let index = Int(parts[1]), suspicious.findings.indices.contains(index),
+               let url = suspicious.findings[index].program ?? suspicious.findings[index].url {
+                if await tools.quarantine.quarantine(url, reason: suspicious.findings[index].rules.map(\.title).joined(separator: ", ")),
+                   let item = tools.quarantine.item(for: url) {
+                    suspicious.forget(inside: item)
+                }
+            }
+        case ("showQuarantine", 1):
+            tools.quarantine.isShowingList = true
+        case ("hideQuarantine", 1):
+            tools.quarantine.isShowingList = false
+        case ("restoreQuarantined", 2):
+            if let index = Int(parts[1]), tools.quarantine.items.indices.contains(index) { await tools.quarantine.restore(tools.quarantine.items[index]) }
+        case ("deleteQuarantined", 2):
+            if let index = Int(parts[1]), tools.quarantine.items.indices.contains(index) { tools.quarantine.delete(tools.quarantine.items[index]) }
+        case ("dumpQuarantine", 2):
+            let lines = tools.quarantine.items.map { "\($0.name) | \($0.original) | \($0.reason) | jobs=\($0.jobs.count) admin=\($0.byAdmin) dry=\($0.isDryRun)" }
+            try? (lines + ["error: \(tools.quarantine.errorMessage ?? "-")"]).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("processFilter", 2):
+            if let filter = ProcessesModel.Filter(rawValue: parts[1]) { tools.processes.filter = filter }
+        case ("quitProcess", 2):
+            if let pid = pid_t(parts[1]), let process = tools.processes.processes.first(where: { $0.pid == pid }) {
+                tools.processes.quit(process, force: false)
+            }
+        case ("dumpProcesses", 2):
+            await tools.processes.sample()
+            let model = tools.processes
+            let top = model.processes.sorted { $0.cpuKey > $1.cpuKey }.prefix(5).map { "\($0.name) cpu=\($0.cpu ?? -1) mem=\($0.memory ?? 0)" }
+            let flagged = model.processes.filter { !$0.rules.isEmpty }.map { "\($0.name) | \($0.rules.map(\.rawValue).joined(separator: ","))" }
+            let net = model.processes.filter { $0.receiving != nil }.count
+            let lines = ["count=\(model.processes.count) mine=\(model.processes.filter(\.isMine).count) withNetwork=\(net) shown=\(model.shown.count)"] + top + ["flagged:"] + flagged
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("watch", 2):
+            tools.watch.isOn = parts[1] == "on"
+        case ("reviewWatched", 1):
+            malware.scan(tools.watch.takeFound())
+        case ("dumpWatch", 2):
+            try? await Task.sleep(for: .seconds(3))
+            await tools.watch.waitUntilIdle()
+            let watch = tools.watch
+            let lines = ["on=\(watch.isOn) jobs=\(watch.alertsNewJobs) checked=\(watch.checkedCount)",
+                         "watched=" + (watch.watched.checked + watch.watched.launch).map(\.path).joined(separator: ",")]
+                + watch.found.map { "\($0.id) | \($0.matches.map(\.rule).joined(separator: ","))" }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("malwareMode", 2):
+            if let mode = MalwareScanMode(rawValue: parts[1]) { malware.mode = mode }
+        case ("scanMalwareMode", 1):
+            malware.scan(malware.mode)
         case ("stopMalware", 1):
             malware.stop()
         case ("dumpMalware", 2):
             await malware.waitUntilDone()
-            let lines = malware.findings.map { "\($0.url.path) | \($0.matches.map(\.rule).joined(separator: ","))" }
+            let lines = malware.findings.map { "\($0.id) | \($0.matches.map(\.rule).joined(separator: ","))" }
             let tally = malware.tally
-            try? (lines + ["phase: \(malware.phase) rules: \(malware.ruleCount ?? -1) total: \(tally.total) scanned: \(tally.scanned) tooBig: \(tally.tooBig) unreadable: \(tally.unreadable) timedOut: \(tally.timedOut)"])
+            try? (lines + ["phase: \(malware.phase) rules: \(malware.ruleCount ?? -1) total: \(tally.total) scanned: \(tally.scanned) tooBig: \(tally.tooBig) unreadable: \(tally.unreadable) timedOut: \(tally.timedOut) notPrograms: \(tally.notPrograms) inCloud: \(tally.inCloud) archives: \(tally.archives) inside: \(tally.insideArchives) archivesSkipped: \(tally.archivesSkipped) mode: \(malware.scannedMode?.rawValue ?? "-")"])
                 .joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("vtCheck", 2):
             await virusTotal.checkFile(URL(fileURLWithPath: parts[1]))
@@ -407,7 +468,7 @@ enum DebugCommands {
             await malware.waitUntilDone()
             if let index = Int(parts[1]), malware.findings.indices.contains(index) {
                 let finding = malware.findings[index]
-                explain.explain("malware:" + finding.url.path, prompt: FindingExplainer.prompt(for: finding))
+                explain.explain("malware:" + finding.id, prompt: FindingExplainer.prompt(for: finding))
             }
         case ("dumpExplain", 2):
             await explain.waitUntilDone()
@@ -613,6 +674,31 @@ enum DebugCommands {
             try? "taken=\(lockDown.shortcutTaken)".write(toFile: NSTemporaryDirectory() + "SammyShortcut.txt", atomically: true, encoding: .utf8)
         case ("lockDownApp", 2):
             lockDown.add(parts[1])
+        case ("networkWatch", 2):
+            tools.networkWatch.isOn = parts[1] == "on"
+        case ("networkSample", 1):
+            await tools.networkWatch.load()
+            await tools.networkWatch.sample()
+        case ("dumpTraffic", 2):
+            let network = tools.networkWatch
+            var totals: [String: UInt64] = [:]
+            for record in network.records { totals[record.program, default: 0] += record.received + record.sent }
+            let lines = ["on=\(network.isOn) days=\(network.historyDays) apps=\(network.appCount) servers=\(network.serverCount) bytes=\(network.totalBytes) records=\(network.records.count)"]
+                + totals.sorted { $0.value > $1.value }.prefix(30).map { "\($0.key) \($0.value)" }
+            try? lines.joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
+        case ("dumpTalks", 3):
+            let app = URL(fileURLWithPath: parts[1])
+            let report = await AppIntelligenceCache.report(for: app)
+            let talks = await tools.networkWatch.talks(for: app, codeHosts: report.allHosts)
+            let lines = talks.map { "\($0.isTracking ? "*" : "")\($0.name) sent=\($0.sent) received=\($0.received)" }
+            try? lines.joined(separator: "\n").write(toFile: parts[2], atomically: true, encoding: .utf8)
+        case ("dumpIntelligence", 3):
+            let start = ContinuousClock.now
+            let report = await AppIntelligenceCache.report(for: URL(fileURLWithPath: parts[1]))
+            let lines = ["took=\(ContinuousClock.now - start)", "summary=\(AppIntelligence.summary(report))", "kits=\(report.kits)",
+                         "capabilities=\(report.capabilities)", "entitlements=\(report.entitlements)", "asks=\(report.asks.map(\.permission))",
+                         "frameworks=\(report.frameworks)", "hosts=\(report.hosts.map { $0.isTracking ? "*" + $0.name : $0.name })"]
+            try? lines.joined(separator: "\n").write(toFile: parts[2], atomically: true, encoding: .utf8)
         case ("dumpListening", 2):
             await listening.read()
             let lines = ["failed=\(listening.failed)"] + listening.apps.map { "\($0.name) reachable=\($0.isReachable) signed=\($0.signer.isSigned) apple=\($0.signer.isApple) ports=\($0.sockets.map(\.port))" }

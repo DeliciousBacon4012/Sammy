@@ -8,12 +8,32 @@ final class CleanUpTools {
     let duplicates: DuplicatesModel
     let maintenance: MaintenanceModel
     let smartCare: SmartCareModel
+    let quarantine: QuarantineModel
+    let watch: FolderWatchModel
+    let processes: ProcessesModel
+    let networkWatch: NetworkWatchModel
 
-    init(apps: AppsModel, orphans: OrphansModel, suspicious: SuspiciousModel, isDryRun: Bool) {
+    init(apps: AppsModel, orphans: OrphansModel, suspicious: SuspiciousModel, malware: MalwareScanModel, isDryRun: Bool) {
         junk = SystemJunkModel(apps: apps)
         large = LargeFilesModel(apps: apps)
         duplicates = DuplicatesModel(apps: apps)
         maintenance = MaintenanceModel(admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)
-        smartCare = SmartCareModel(junk: junk, suspicious: suspicious, orphans: orphans, large: large, duplicates: duplicates, maintenance: maintenance)
+        quarantine = QuarantineModel(folder: isDryRun ? Quarantine.dryRunFolder : Quarantine.folder,
+                                     admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)
+        processes = ProcessesModel(isDryRun: isDryRun)
+        networkWatch = NetworkWatchModel(file: isDryRun ? NetworkWatchModel.dryRunFile : NetworkWatchModel.liveFile)
+        watch = FolderWatchModel(
+            notifier: isDryRun ? DryRunNotifier() as any ProtectionNotifying : LiveNotifier(),
+            rules: { [weak malware] in
+                guard let malware else { throw CancellationError() }
+                return try await malware.compiledRules()
+            },
+            // A new launch job shows in Suspicious Items at once, if it's been scanned.
+            afterNewJob: { [weak suspicious] in
+                guard let suspicious, suspicious.hasScanned, !suspicious.isScanning else { return }
+                Task { await suspicious.scan() }
+            }
+        )
+        smartCare = SmartCareModel(junk: junk, suspicious: suspicious, orphans: orphans, large: large, duplicates: duplicates, maintenance: maintenance, malware: malware)
     }
 }
