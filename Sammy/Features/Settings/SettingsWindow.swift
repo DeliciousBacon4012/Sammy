@@ -72,7 +72,7 @@ struct SettingsWindow: View {
             case .scrub: ScrubView(model: scrub)
             case .blur: ScrubView(model: blur)
             case .suspicious: SuspiciousView(model: suspicious, virusTotal: virusTotal, explain: explain, quarantine: tools.quarantine)
-            case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal, explain: explain, quarantine: tools.quarantine)
+            case .malwareScan: MalwareScanView(model: malware, virusTotal: virusTotal, explain: explain, quarantine: tools.quarantine, watch: tools.watch)
             case .verify: VerifyView(model: verify, virusTotal: virusTotal)
             case .systemJunk: SystemJunkView(model: tools.junk)
             case .largeFiles: LargeFilesView(model: tools.large)

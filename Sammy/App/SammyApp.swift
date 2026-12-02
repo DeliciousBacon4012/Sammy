@@ -315,6 +315,7 @@ struct SammyApp: App {
                     traces.startSchedule()
                     network.startSchedule()
                     media.startWatching()
+                    tools.watch.start()
                     lockDown.registerShortcut()
                     await watchMenuBarIconForDrops()
                 }
@@ -347,7 +348,7 @@ struct SammyApp: App {
         }
 
         Settings {
-            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, updater: updater)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, watch: tools.watch, updater: updater)
         }
 
         Window("Welcome to Sammy", id: WindowID.welcome) {

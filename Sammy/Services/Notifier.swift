@@ -55,3 +55,51 @@ extension DryRunNotifier: MediaNotifying {
         Log.app.info("Dry run: would notify \(title, privacy: .public): \(body, privacy: .public)")
     }
 }
+
+/// Tells the user that a new file matched malware rules, or that something new will start
+/// itself at login.
+protocol ProtectionNotifying: Sendable {
+    func malwareFound(in name: String, rule: String) async
+    func newLaunchJob(_ label: String, program: String) async
+}
+
+extension LiveNotifier: ProtectionNotifying {
+    nonisolated static let malwareCategory = "malware"
+    nonisolated static let launchJobCategory = "launchJob"
+
+    func malwareFound(in name: String, rule: String) async {
+        await post(
+            title: String(localized: "\(name) matches malware"),
+            body: String(localized: "It matches XProtect's rule for \(rule). Review it in Sammy's Malware Scan to quarantine it."),
+            category: Self.malwareCategory, id: "malware.\(name)"
+        )
+    }
+
+    func newLaunchJob(_ label: String, program: String) async {
+        await post(
+            title: String(localized: "Something new starts at login"),
+            body: String(localized: "\(label) was added. It runs \(program). Review it in Sammy's Suspicious Items."),
+            category: Self.launchJobCategory, id: "launchJob.\(label)"
+        )
+    }
+
+    private func post(title: String, body: String, category: String, id: String) async {
+        let center = UNUserNotificationCenter.current()
+        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.categoryIdentifier = category
+        try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+}
+
+extension DryRunNotifier: ProtectionNotifying {
+    func malwareFound(in name: String, rule: String) async {
+        Log.app.info("Dry run: would notify that \(name, privacy: .public) matches \(rule, privacy: .public)")
+    }
+
+    func newLaunchJob(_ label: String, program: String) async {
+        Log.app.info("Dry run: would notify that \(label, privacy: .public) starts \(program, privacy: .public) at login")
+    }
+}

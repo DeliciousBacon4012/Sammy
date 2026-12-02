@@ -89,28 +89,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return event.paramDescriptor(forKeyword: AEKeyword(0x7768_793F)) != nil
     }
 
-    /// Clicking a leftovers notification opens Orphaned Files; a camera or microphone one opens
-    /// Camera & Microphone.
+    /// Clicking a notification opens its page: leftovers open Orphaned Files, the camera or
+    /// microphone opens Camera & Microphone, malware opens Malware Scan, and a new launch job
+    /// opens Suspicious Items.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let isMedia = response.notification.request.content.categoryIdentifier == LiveNotifier.mediaCategory
+        let category = response.notification.request.content.categoryIdentifier
         await MainActor.run {
-            if isMedia {
-                settings?.selection = .media
-                showMainWindow()
-            } else {
-                showOrphans()
+            switch category {
+            case LiveNotifier.mediaCategory: settings?.selection = .media
+            case LiveNotifier.malwareCategory: settings?.selection = .malwareScan
+            case LiveNotifier.launchJobCategory: settings?.selection = .suspicious
+            default: settings?.selection = .orphans
             }
+            showMainWindow()
         }
     }
 
     /// Shown even while Sammy is in front.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
-    }
-
-    private func showOrphans() {
-        settings?.selection = .orphans
-        showMainWindow()
     }
 
     private func showMainWindow() {
