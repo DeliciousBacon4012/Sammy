@@ -56,6 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         false
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        work?.tools.networkWatch.saveBeforeQuitting()
+    }
+
     /// ⌘Q quits at once, unless something would be lost: work that's halfway, or changes still
     /// waiting for the password or a restart. Then it asks. Logging out, restarting, and shutting
     /// down never wait for an answer.

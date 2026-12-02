@@ -16,6 +16,8 @@ nonisolated enum AppIntelligence {
         var capabilities: [String] = []
         /// Sites named in its code, analytics and ad servers first.
         var hosts: [Host] = []
+        /// Every host named in its code, in full, for naming the servers it talks to.
+        var allHosts: [String] = []
         var isSandboxed = false
 
         var isEmpty: Bool { entitlements.isEmpty && asks.isEmpty && kits.isEmpty && capabilities.isEmpty && hosts.isEmpty }
@@ -36,6 +38,26 @@ nonisolated enum AppIntelligence {
     static let maxBytes = 256 << 20
     /// More sites than this in one program means a browser engine's list, not the app's own.
     static let maxSitesPerFile = 150
+    /// Reads at most this much of an Electron app's JavaScript.
+    static let maxScriptBytes = 128 << 20
+
+    /// Hosts in the order worth looking up: analytics and ad servers, then the developer's own
+    /// (a word of the bundle ID in the name), then the rest; at most 400.
+    static func likelyFirst(_ hosts: Set<String>, bundleID: String?) -> [String] {
+        let common: Set<String> = ["com", "org", "net", "app", "apps", "mac", "macos", "desktop", "client", "helper", "github", "io"]
+        let words = (bundleID ?? "").lowercased().split(separator: ".").map(String.init).filter { $0.count >= 4 && !common.contains($0) }
+        func rank(_ host: String) -> Int {
+            isTracking(host) ? 0 : words.contains { host.contains($0) } ? 1 : 2
+        }
+        // Production before staging and test servers, which often share its address.
+        let testing = /(^|[.-])(staging|stage|dev|test|qa|beta|preview|sandbox)([.-]|$)/
+        func isTesting(_ host: String) -> Bool { host.contains(testing) }
+        return Array(hosts.sorted { first, second in
+            if rank(first) != rank(second) { return rank(first) < rank(second) }
+            if isTesting(first) != isTesting(second) { return !isTesting(first) }
+            return first.count != second.count ? first.count < second.count : first < second
+        }.prefix(400))
+    }
 
     static func read(_ app: URL) -> Report {
         var report = Report()
@@ -70,10 +92,23 @@ nonisolated enum AppIntelligence {
                 if named.count <= maxSitesPerFile { hosts.formUnion(named) }
             }
         }
+        // An Electron app's own code is JavaScript, in app.asar. Its sites name the servers the
+        // app talks to, but a big one also lists every package's home page, so only a short
+        // list is shown.
+        var scriptHosts = Set<String>()
+        if let data = try? Data(contentsOf: app.appendingPathComponent("Contents/Resources/app.asar"), options: .alwaysMapped) {
+            data.withUnsafeBytes { buffer in
+                let part = UnsafeRawBufferPointer(rebasing: buffer.prefix(maxScriptBytes))
+                kits.formUnion(markers(kitMarkers, in: part))
+                webHosts(in: part, into: &scriptHosts)
+            }
+        }
+        if scriptHosts.count <= maxSitesPerFile { hosts.formUnion(scriptHosts) }
         report.frameworks = frameworks.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         report.kits = kits.sorted()
         report.capabilities = Capability.allCases.map(\.title).filter(capabilities.contains)
         report.hosts = group(hosts)
+        report.allHosts = likelyFirst(hosts.union(scriptHosts), bundleID: info["CFBundleIdentifier"] as? String)
         return report
     }
 
@@ -186,6 +221,10 @@ nonisolated enum AppIntelligence {
         ("BugsnagConfiguration", "Bugsnag"), ("GAITracker", "Google Analytics"), ("NewRelicAgent", "New Relic"),
         ("EmbraceIO", "Embrace"), ("CountlyConfig", "Countly"), ("StatsigClient", "Statsig"),
         ("GADMobileAds", "Google Mobile Ads"), ("ALSdk", "AppLovin"), ("UnityAds", "Unity Ads"),
+        // The JavaScript kits Electron apps use.
+        ("@sentry/", "Sentry"), ("mixpanel-browser", "Mixpanel"), ("@amplitude/", "Amplitude"), ("@segment/analytics", "Segment"),
+        ("posthog-js", "PostHog"), ("@datadog/browser", "Datadog"), ("@bugsnag/", "Bugsnag"), ("@statsig/", "Statsig"),
+        ("launchdarkly-js", "LaunchDarkly"), ("@fullstory/", "FullStory"), ("@hotjar/", "Hotjar"),
     ]
 
     enum Capability: CaseIterable {
@@ -298,23 +337,29 @@ nonisolated enum AppIntelligence {
     ]
 
     static func isTracking(_ host: String) -> Bool {
-        trackingDomains.contains { host == $0 || host.hasSuffix("." + $0) }
+        // A link to a kit's documentation or home page isn't a server it reports to.
+        if let first = host.split(separator: ".").first, ["docs", "www", "help", "support", "blog", "status", "dashboard"].contains(first) { return false }
+        return trackingDomains.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     /// One entry per site, tracking servers named in full and listed first, at most 40.
     static func group(_ hosts: Set<String>) -> [Host] {
         var sites: [String: Bool] = [:]
         for host in hosts {
-            let labels = host.split(separator: ".")
-            // "example.co.uk" keeps three labels.
-            let keep = labels.count >= 3 && labels[labels.count - 1].count == 2 && labels[labels.count - 2].count <= 3 ? 3 : 2
             let tracking = isTracking(host)
-            let name = tracking ? host : labels.suffix(keep).joined(separator: ".")
+            let name = tracking ? host : site(of: host)
             sites[name] = (sites[name] ?? false) || tracking
         }
         return Array(sites.map { Host(name: $0.key, isTracking: $0.value) }
             .sorted { $0.isTracking != $1.isTracking ? $0.isTracking : $0.name < $1.name }
             .prefix(40))
+    }
+
+    /// The site a host belongs to: its last two labels, or three for names like "example.co.uk".
+    static func site(of host: String) -> String {
+        let labels = host.split(separator: ".")
+        let keep = labels.count >= 3 && labels[labels.count - 1].count == 2 && labels[labels.count - 2].count <= 3 ? 3 : 2
+        return labels.suffix(keep).joined(separator: ".")
     }
 
     /// One to three sentences with the most telling things.
@@ -331,7 +376,9 @@ nonisolated enum AppIntelligence {
         }
         let tracking = report.hosts.filter(\.isTracking).count
         if tracking > 0 {
-            sentences.append(String(localized: "It names \(tracking) analytics or ad servers."))
+            sentences.append(tracking == 1
+                ? String(localized: "It names an analytics or ad server.")
+                : String(localized: "It names \(tracking) analytics or ad servers."))
         }
         if sentences.isEmpty {
             sentences.append(report.isSandboxed

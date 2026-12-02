@@ -5,7 +5,9 @@ import SwiftUI
 /// sheet from Processes and Listening.
 struct AppIntelligenceSection: View {
     let app: URL
+    @Environment(NetworkWatchModel.self) private var network: NetworkWatchModel?
     @State private var report: AppIntelligence.Report?
+    @State private var talks: [NetworkWatchModel.Talk]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Design.spacingM) {
@@ -36,6 +38,9 @@ struct AppIntelligenceSection: View {
                             ForEach(tracking, id: \.self) { Badge($0.name, color: .orange) }
                         }
                     }
+                }
+                if let network {
+                    talkedTo(network)
                 }
                 if !report.capabilities.isEmpty {
                     part("Its Code Can") {
@@ -86,27 +91,100 @@ struct AppIntelligenceSection: View {
                     }
                     .font(.callout)
                 }
-                Text("Read from the app's own files, so it shows what the app could do, not what it does. Sammy can see which servers an app talks to and how much, but not what it sends.")
+                Text("Everything but Talked To is read from the app's own files, so it shows what the app could do, not what it does. Talked To comes from Network Watch, which sees which servers an app talks to and how much, but not what it sends.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .animation(.response, value: report)
-        .task(id: app) {
+        .animation(.response, value: talks)
+        .task(id: TaskKey(app: app, isWatching: network?.isOn == true)) {
             report = nil
-            report = await AppIntelligenceCache.report(for: app)
+            talks = nil
+            let report = await AppIntelligenceCache.report(for: app)
+            self.report = report
+            if let network, network.isOn {
+                await network.load()
+                talks = await network.talks(for: app, codeHosts: report.allHosts)
+            }
+        }
+    }
+
+    private struct TaskKey: Equatable {
+        var app: URL
+        var isWatching: Bool
+    }
+
+    /// The servers it talked to, from Network Watch.
+    @ViewBuilder
+    private func talkedTo(_ network: NetworkWatchModel) -> some View {
+        let title = network.historyDays == 1 ? String(localized: "Talked To Today") : String(localized: "Talked To in the Last \(network.historyDays) Days")
+        part(Text(title)) {
+            if !network.isOn {
+                Text("Turn on Network Watch in Settings to see which servers apps talk to.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let talks, talks.isEmpty {
+                Text("Nothing yet. Sammy notes each app's internet connections while it's open.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let talks {
+                let tracking = talks.filter(\.isTracking)
+                if !tracking.isEmpty {
+                    let sent = tracking.reduce(UInt64(0)) { $0 + $1.sent }
+                    Text("It sent \(Int64(clamping: sent).formatted(.byteCount(style: .file))) to analytics or ad servers.")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(talks.prefix(8)) { TalkRow(talk: $0) }
+                if talks.count > 8 {
+                    DisclosureGroup("\(talks.count - 8) More") {
+                        ForEach(talks.dropFirst(8)) { TalkRow(talk: $0) }
+                    }
+                }
+            }
         }
     }
 
     private func part(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
+        part(Text(title), content: content)
+    }
+
+    private func part(_ title: Text, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Design.spacingXS) {
-            Text(title)
+            title
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             content()
                 .font(.callout)
         }
+    }
+}
+
+/// One server an app talked to, and how much went each way.
+private struct TalkRow: View {
+    let talk: NetworkWatchModel.Talk
+
+    var body: some View {
+        HStack(spacing: Design.spacingS) {
+            Label(talk.name, systemImage: talk.isTracking ? "chart.bar.xaxis" : "server.rack")
+                .foregroundStyle(talk.isTracking ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: Design.spacingS)
+            Text(Int64(clamping: talk.total).formatted(.byteCount(style: .file)))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .help(help)
+    }
+
+    private var help: String {
+        let sent = Int64(clamping: talk.sent).formatted(.byteCount(style: .file))
+        let received = Int64(clamping: talk.received).formatted(.byteCount(style: .file))
+        return String(localized: "Sent \(sent), received \(received). Last seen \(talk.lastSeen.formatted(.relative(presentation: .named))).")
     }
 }
 

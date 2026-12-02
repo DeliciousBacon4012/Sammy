@@ -303,6 +303,7 @@ struct SammyApp: App {
         Window("Sammy", id: "main") {
             SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools, work: work)
                 .capsuleControls()
+                .environment(tools.networkWatch)
                 .frame(minWidth: 860, minHeight: 560)
                 // Translate's session lives here, not on its page, so clicking another section
                 // doesn't stop a batch. macOS asks here before downloading a language.
@@ -318,6 +319,7 @@ struct SammyApp: App {
                     network.startSchedule()
                     media.startWatching()
                     tools.watch.start()
+                    tools.networkWatch.start()
                     lockDown.registerShortcut()
                     await watchMenuBarIconForDrops()
                 }
@@ -350,7 +352,7 @@ struct SammyApp: App {
         }
 
         Settings {
-            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, watch: tools.watch, updater: updater)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, watch: tools.watch, network: tools.networkWatch, updater: updater)
         }
 
         Window("Welcome to Sammy", id: WindowID.welcome) {

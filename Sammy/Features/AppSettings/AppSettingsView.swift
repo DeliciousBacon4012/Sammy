@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Settings window's tabs. Each tool adds its tab once it's built.
 enum SettingsTab: String {
-    case general, menuBar, cleanUp, security, updates
+    case general, menuBar, cleanUp, security, networkWatch, updates
 }
 
 /// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
@@ -12,6 +12,7 @@ struct AppSettingsView: View {
     let loginItem: LoginItem
     let virusTotal: VirusTotalModel
     let watch: FolderWatchModel
+    let network: NetworkWatchModel
     let updater: Updater
     @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
 
@@ -28,6 +29,9 @@ struct AppSettingsView: View {
             }
             Tab("Security", systemImage: "checkmark.shield", value: .security) {
                 SecurityTab(virusTotal: virusTotal, watch: watch)
+            }
+            Tab("Network Watch", systemImage: "antenna.radiowaves.left.and.right", value: .networkWatch) {
+                NetworkWatchTab(network: network)
             }
             Tab("Updates", systemImage: "arrow.down.circle", value: .updates) {
                 UpdatesTab(updater: updater)

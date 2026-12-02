@@ -34,7 +34,12 @@ final class AppIntelligenceTests: XCTestCase {
         let summary = AppIntelligence.summary(report)
         XCTAssertTrue(summary.contains("serial number"), summary)
         XCTAssertTrue(summary.contains("Mixpanel and Sentry"), summary)
-        XCTAssertTrue(summary.contains("1 analytics"), summary)
+        XCTAssertTrue(summary.contains("an analytics or ad server"), summary)
+        XCTAssertFalse(AppIntelligence.isTracking("docs.sentry.io"))
+        XCTAssertTrue(AppIntelligence.isTracking("o1.ingest.sentry.io"))
+        XCTAssertEqual(AppIntelligence.likelyFirst(["api-staging.anthropic.com", "api.anthropic.com", "github.com", "api.mixpanel.com"],
+                                                   bundleID: "com.anthropic.claudefordesktop"),
+                       ["api.mixpanel.com", "api.anthropic.com", "api-staging.anthropic.com", "github.com"])
     }
 
     func testPlainEntitlementsInWords() {
