@@ -77,6 +77,7 @@ struct ICloudServicesView: View {
             Section {
                 LabeledContent {
                     Button("Open iCloud Settings") { NSWorkspace.shared.open(ICloudService.settings) }
+                        .buttonStyle(.glass)
                 } label: {
                     Text("Turn services on or off")
                     Text("macOS doesn't let apps see which are on, so Sammy shows what each sends and opens the page where you choose.")

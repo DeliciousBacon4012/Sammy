@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A word or two in a soft capsule, for a state like "Pending", "Allowed", or "−85%". Every badge
-/// in Sammy is this one: with a color it stands out in that color, without one it's a quiet tag.
+/// A word or two on a Liquid Glass capsule, for a state like "Pending", "Allowed", or "−85%". Every
+/// badge in Sammy is this one: with a color the glass is tinted that color, without one it's a
+/// quiet, clear tag.
 struct Badge: View {
     private let text: Text
     private let color: Color?
@@ -28,6 +29,6 @@ struct Badge: View {
             .foregroundStyle(color.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(color.map { AnyShapeStyle($0.opacity(0.14)) } ?? AnyShapeStyle(.quaternary), in: .capsule)
+            .glassEffect(color.map { .regular.tint($0.opacity(0.22)) } ?? .regular, in: .capsule)
     }
 }

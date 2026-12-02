@@ -103,9 +103,11 @@ struct RemovedList: View {
                             }
                         }
                             .disabled(model.isRemoving)
+                            .buttonStyle(.glass)
                         Button("Erase…", role: .destructive) { erasing = removal }
                             .disabled(model.isRemoving)
                             .help("Delete these from the Trash now, for good")
+                            .buttonStyle(.glass)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -298,6 +300,7 @@ struct FullDiskAccessNote: View {
                     NSWorkspace.shared.open(url)
                 }
             }
+                .buttonStyle(.glass)
         }
     }
 }

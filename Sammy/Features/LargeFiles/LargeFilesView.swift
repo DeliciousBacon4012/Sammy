@@ -238,6 +238,7 @@ struct WalkProgressView: View {
             if let stop {
                 Button("Stop", action: stop)
                     .keyboardShortcut(".", modifiers: .command)
+                    .buttonStyle(.glass)
             }
         }
         .padding()

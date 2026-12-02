@@ -51,6 +51,7 @@ struct MenuBarPanel: View {
             .controlSize(.large)
             .disabled(lockDown.isRunning || lockDown.steps.isEmpty)
             .help("Run Lock Down's steps now")
+                .buttonStyle(.glass)
             Divider()
             footer
         }
@@ -84,6 +85,7 @@ struct MenuBarPanel: View {
             }
             .disabled(model.isReading)
             .help("Read every setting again")
+                .buttonStyle(.glass)
         }
         .accessibilityElement(children: .contain)
     }
@@ -106,14 +108,17 @@ struct MenuBarPanel: View {
     private var footer: some View {
         HStack(spacing: Design.spacingS) {
             Button("Open Sammy") { openSammy() }
+                .buttonStyle(.glass)
             Spacer()
             Button("Settings…") {
                 NSApp.activate()
                 openSettings()
             }
             .keyboardShortcut(",")
+                .buttonStyle(.glass)
             Button("Quit") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
+                .buttonStyle(.glass)
         }
     }
 
@@ -190,6 +195,7 @@ private struct PasswordCard: View {
         ) {
             Button("Discard") { model.discardPending() }
                 .disabled(model.isApplyingAdmin)
+                .buttonStyle(.glass)
             Button {
                 Task { await model.applyPending(undoManager: nil) }
             } label: {
@@ -199,7 +205,7 @@ private struct PasswordCard: View {
                     Text("Apply…")
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .disabled(model.isApplyingAdmin)
         }
     }
@@ -220,7 +226,9 @@ private struct RestartCard: View {
         ) {
             Button("Discard") { model.discardRestartQueue() }
                 .disabled(model.isApplyingAdmin)
+                .buttonStyle(.glass)
             Button("Review…", action: review)
+                .buttonStyle(.glass)
         }
     }
 }
@@ -240,7 +248,9 @@ private struct DepartureCard: View {
             symbol: "trash"
         ) {
             Button("Not Now", action: putOff)
+                .buttonStyle(.glass)
             Button("Review…", action: review)
+                .buttonStyle(.glass)
         }
     }
 }
@@ -256,6 +266,7 @@ private struct LastChangeCard: View {
             symbol: "clock.arrow.circlepath"
         ) {
             Button("Undo") { Task { await model.undo(entry) } }
+                .buttonStyle(.glass)
         }
     }
 }
@@ -278,6 +289,7 @@ private struct SuggestionsCard: View {
                 symbol: "checklist"
             ) {
                 Button("Show", action: show)
+                    .buttonStyle(.glass)
             }
         }
     }

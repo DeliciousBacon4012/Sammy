@@ -87,7 +87,7 @@ private struct StatusDetail: View {
                         }
                         close()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                 }
                 .padding(.top, Design.spacingXS)
             }

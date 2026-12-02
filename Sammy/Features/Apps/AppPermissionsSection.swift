@@ -46,6 +46,7 @@ struct AppPermissionsSection: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Allow Full Disk Access…") { open(Permission.fullDiskAccess.settingsURL) }
+                .buttonStyle(.glass)
         } else if grants.isEmpty {
             Text("\(appName) hasn't asked for a privacy permission.")
                 .font(.caption)

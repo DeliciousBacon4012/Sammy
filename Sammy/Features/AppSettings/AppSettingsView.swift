@@ -57,6 +57,7 @@ private struct GeneralTab: View {
                 }
                 if loginItem.needsApproval {
                     Button("Open Login Items Settings…") { loginItem.openLoginItemsSettings() }
+                        .buttonStyle(.glass)
                 }
                 LabeledContent {
                     ShowWelcomeButton(title: "Show Welcome Again")
@@ -175,6 +176,7 @@ private struct CleanUpTab: View {
                 LabeledContent {
                     Button("Forget…") { confirmsForget = true }
                         .disabled(apps.removals.isEmpty)
+                        .buttonStyle(.glass)
                 } label: {
                     Text("Put Back list")
                     Text(apps.removals.isEmpty
@@ -209,6 +211,7 @@ private struct SecurityTab: View {
                                 .foregroundStyle(.secondary)
                                 .fixedSize()
                             Button("Remove") { virusTotal.removeKey() }
+                                .buttonStyle(.glass)
                         }
                     }
                 } else {
@@ -219,6 +222,7 @@ private struct SecurityTab: View {
                                 .onSubmit(save)
                             Button("Save", action: save)
                                 .disabled(key.isEmpty)
+                                .buttonStyle(.glass)
                         }
                     }
                 }
@@ -280,6 +284,7 @@ private struct UpdatesTab: View {
                 LabeledContent {
                     Button("Check Now") { updater.checkNow() }
                         .disabled(!updater.isAvailable || !updater.canCheck)
+                        .buttonStyle(.glass)
                 } label: {
                     Text("Sammy \(version)")
                     Text(lastChecked)

@@ -32,6 +32,7 @@ struct MediaAlertsView: View {
                         if let url = SettingsPane.notifications.url { NSWorkspace.shared.open(url) }
                     }
                     .help("Where macOS lets Sammy show alerts")
+                        .buttonStyle(.glass)
                 }
             }
             Section("Since Sammy Opened") {

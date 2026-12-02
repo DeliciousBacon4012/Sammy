@@ -37,11 +37,13 @@ struct BatchReviewSheet: View {
                     Spacer(minLength: Design.spacingS)
                     Button("Cancel", role: .cancel) { model.review = nil }
                         .keyboardShortcut(.cancelAction)
+                        .buttonStyle(.glass)
                     Button(review.chosen.count == 1 ? String(localized: "Apply 1 Change") : String(localized: "Apply \(review.chosen.count) Changes")) {
                         Task { await model.applyReview(undoManager: undoManager) }
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(review.chosen.isEmpty)
+                        .buttonStyle(.glass)
                 }
                 .padding(Design.spacingL)
             }

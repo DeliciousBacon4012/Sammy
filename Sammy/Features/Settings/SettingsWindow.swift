@@ -622,6 +622,7 @@ private struct HistoryList: View {
                         Spacer()
                         if model.canUndo(entry) {
                             Button("Undo") { Task { await model.undo(entry) } }
+                                .buttonStyle(.glass)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -630,6 +631,7 @@ private struct HistoryList: View {
                 HStack {
                     Spacer()
                     Button("Undo All…") { confirmsUndoAll = true }
+                        .buttonStyle(.glass)
                         .confirmationDialog("Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
                             Button("Undo All") { Task { await model.undoAll() } }
                         } message: {

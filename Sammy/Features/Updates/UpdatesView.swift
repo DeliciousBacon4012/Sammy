@@ -17,6 +17,7 @@ struct UpdatesView: View {
                     LabeledContent {
                         Button("Check Now") { model.check() }
                             .disabled(model.isChecking)
+                            .buttonStyle(.glass)
                     } label: {
                         if model.isChecking {
                             HStack(spacing: Design.spacingS) {
@@ -201,6 +202,7 @@ private struct CaskRow: View {
                 Button("Update", action: upgrade)
                     .controlSize(.small)
                     .help("Homebrew downloads it, Sammy checks it's signed by the same developer and notarized, then Homebrew installs it.")
+                    .buttonStyle(.glass)
             }
         }
     }
@@ -239,6 +241,7 @@ private struct SparkleTrailing: View {
             Button("Quit and Update") { update(true) }
                 .controlSize(.small)
                 .help("The app is open. It's asked to quit, so it can ask to save, and opens again after.")
+                .buttonStyle(.glass)
         case .done(let version)?:
             StateCapsule(text: "Updated to \(version)")
         case .blocked(let problems)?:
@@ -251,6 +254,7 @@ private struct SparkleTrailing: View {
                 if case .available = status {
                     Button("Update") { update(false) }
                         .controlSize(.small)
+                        .buttonStyle(.glass)
                 }
             }
         }

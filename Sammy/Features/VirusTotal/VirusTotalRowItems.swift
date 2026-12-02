@@ -69,17 +69,21 @@ struct VirusTotalMenuItems: View {
         if model.hasKey {
             Button("Check with VirusTotal") { Task { await model.checkFile(file) } }
                 .disabled(model.checking.contains(key) || model.uploading.contains(key))
+                .buttonStyle(.glass)
             if case .found(let report)? = model.outcomes[key], let link = report.link {
                 Button("Open in VirusTotal") { NSWorkspace.shared.open(link) }
+                    .buttonStyle(.glass)
             }
             if model.outcomes[key] == .unknown {
                 Button("Upload to VirusTotal…", action: onUpload)
+                    .buttonStyle(.glass)
             }
         } else {
             Button("Add a VirusTotal Key…") {
                 settingsTab = .security
                 openSettings()
             }
+                .buttonStyle(.glass)
         }
     }
 }
