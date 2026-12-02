@@ -176,9 +176,7 @@ final class NetworkIdentityModel {
         let command = AdminCommand.macAddress(device: interface.device, address: address, isWiFi: interface.isWiFi, replaces: replacing)
         do {
             guard try await admin.run([[command]], prompt: prompt).first == true else {
-                errorMessage = interface.isWiFi
-                    ? String(localized: "macOS didn't keep the new Wi-Fi address. With Private Wi-Fi Address on, macOS picks its own address when Wi-Fi joins a network.")
-                    : String(localized: "macOS didn't keep the new address for \(interface.name).")
+                errorMessage = notKept(interface)
                 return
             }
         } catch {
@@ -195,10 +193,16 @@ final class NetworkIdentityModel {
         await read()
         // When macOS hides the address, the check in the administrator's step is the one that counts.
         if let now = interfaces.first(where: { $0.device == interface.device })?.current, !isKept(now) {
-            errorMessage = interface.isWiFi
-                ? String(localized: "macOS didn't keep the new Wi-Fi address. With Private Wi-Fi Address on, macOS picks its own address when Wi-Fi joins a network.")
-                : String(localized: "macOS didn't keep the new address for \(interface.name).")
+            errorMessage = notKept(interface)
         }
+    }
+
+    /// Why a change didn't count. On Wi-Fi, macOS may have put its own address back, or hidden
+    /// the address even from the administrator, so the change can't be confirmed.
+    private func notKept(_ interface: NetworkInterface) -> String {
+        interface.isWiFi
+            ? String(localized: "macOS didn't keep the new Wi-Fi address, or hid it so Sammy couldn't confirm it. On Apple silicon, Private Wi-Fi Address set to Rotating, in each network's Details in Wi-Fi settings, changes it reliably and without a password.")
+            : String(localized: "macOS didn't keep the new address for \(interface.name), or hid it so Sammy couldn't confirm it.")
     }
 
     /// The addresses Sammy set since the Mac started; a restart puts every address back.

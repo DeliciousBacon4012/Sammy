@@ -98,10 +98,12 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [Invocation(arguments: ["/bin/rm", "-rf", "--", path])]
         case .macAddress(let device, let address, let isWiFi, let replaces):
             let set = Invocation(arguments: [Tool.ifconfig.rawValue, device, "ether", address])
-            // What's in use now. An address hidden even from root can't be checked, so it passes.
+            // What's in use now, read as root. macOS's stand-in for a hidden address proves
+            // nothing, so it fails the check rather than passing as a change that stuck.
             let now = "a=$(\(Tool.ifconfig.rawValue) \(device) ether | /usr/bin/awk '/ether /{print $2}'); "
-            let check = Invocation(arguments: ["/bin/sh", "-c", replaces.map { now + "[ \"$a\" != \"\($0)\" ]" }
-                ?? now + "[ \"$a\" = \"\(address)\" ] || [ \"$a\" = \"\(NetworkInterfaces.hiddenAddress)\" ]"])
+            let hidden = "[ \"$a\" != \"\(NetworkInterfaces.hiddenAddress)\" ]"
+            let check = Invocation(arguments: ["/bin/sh", "-c", replaces.map { now + "[ \"$a\" != \"\($0)\" ] && " + hidden }
+                ?? now + "[ \"$a\" = \"\(address)\" ]"])
             guard isWiFi else { return [set, check] }
             let networksetup = Tool.networksetup.rawValue
             return [Invocation(arguments: [networksetup, "-setairportpower", device, "off"]),

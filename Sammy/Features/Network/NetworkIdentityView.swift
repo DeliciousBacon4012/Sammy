@@ -109,6 +109,9 @@ struct NetworkIdentityView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                if model.interfaces.contains(where: \.isWiFi) {
+                    PrivateWiFiSection()
+                }
                 ForEach(model.interfaces) { interface in
                     InterfaceSection(model: model, interface: interface) { restores in
                         asking = .address(interface, restores: restores)
@@ -126,17 +129,17 @@ struct NetworkIdentityView: View {
         return style + " " + String(localized: "A new address lasts until the Mac restarts.")
     }
 
-    /// When the schedule changes it and what that costs, then macOS's own way, which needs no password.
+    /// When the schedule changes it and what that costs. macOS's own way, which needs no
+    /// password, has its own section.
     private var scheduleNote: String {
-        let rotating = String(localized: "macOS can also change it without a password: in Wi-Fi settings, open a network's Details and set Private Wi-Fi Address to Rotating.")
         let when: String? = switch model.schedule {
-        case .never: nil
+        case .never: String(localized: "Each change asks for the password. Private Wi-Fi Address, below, changes it without one.")
         case .atLogin: String(localized: "While Sammy is open, Wi-Fi gets a new address once after each login, and macOS asks for the password.")
         default: model.nextScheduled.map {
             String(localized: "While Sammy is open, Wi-Fi gets a new address on schedule, and macOS asks for the password each time. Next one: \($0.formatted(date: Calendar.current.isDateInToday($0) ? .omitted : .abbreviated, time: .shortened)).")
         }
         }
-        return [when, rotating].compactMap(\.self).joined(separator: " ")
+        return when ?? ""
     }
 
     private var subtitle: String {
@@ -311,6 +314,50 @@ private struct NamesSection: View {
 }
 
 /// One port: the address it uses, where that comes from, what it came with, and the buttons.
+/// macOS's own choice of Wi-Fi address for each network, which needs no password and lasts,
+/// unlike an address set with ifconfig on Apple silicon.
+private struct PrivateWiFiSection: View {
+    var body: some View {
+        Section {
+            mode("Rotating", detail: "A new address every so often, on its own and without a password. The most private.",
+                 symbol: "arrow.triangle.2.circlepath", isBest: true)
+            mode("Fixed", detail: "One address for that network, different from every other network's.", symbol: "pin")
+            mode("Off", detail: "The hardware address, for networks that only let in devices they know.", symbol: "cpu")
+            LabeledContent("Choose for Each Network") {
+                Button("Wi-Fi Settings…") {
+                    if let url = SettingsPane.wifi.url { NSWorkspace.shared.open(url) }
+                }
+                .buttonStyle(.glass)
+            }
+        } header: {
+            Text("Private Wi-Fi Address")
+        } footer: {
+            Text("In Wi-Fi settings, click Details… next to a network and choose its Private Wi-Fi Address. On Apple silicon with recent macOS, an address set with a password above often doesn't last, because macOS puts its own back when Wi-Fi rejoins; Rotating is the reliable way. macOS keeps the choice for each network, and Sammy can't read or change it.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func mode(_ title: LocalizedStringKey, detail: LocalizedStringKey, symbol: String, isBest: Bool = false) -> some View {
+        LabeledContent {
+            if isBest { Badge("Most Reliable", color: .green) }
+        } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } icon: {
+                Image(systemName: symbol)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct InterfaceSection: View {
     let model: NetworkIdentityModel
     let interface: NetworkInterface
@@ -360,16 +407,9 @@ private struct InterfaceSection: View {
             }
         } footer: {
             if interface.isWiFi {
-                HStack(alignment: .firstTextBaseline, spacing: Design.spacingM) {
-                    Text("macOS can use a private address for each Wi-Fi network on its own. While Private Wi-Fi Address is on for a network, macOS may replace an address set here when Wi-Fi joins it.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button("Wi-Fi Settings…") {
-                        if let url = SettingsPane.wifi.url { NSWorkspace.shared.open(url) }
-                    }
-                        .buttonStyle(.glass)
-                }
+                Text("While Private Wi-Fi Address is on for a network, macOS may replace an address set here when Wi-Fi joins it.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
