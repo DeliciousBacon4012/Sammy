@@ -45,6 +45,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case systemextensionsctl = "/usr/bin/systemextensionsctl"
     /// Suspicious Items: only `dump-trust-settings`, which reads which certificates were trusted by hand.
     case security = "/usr/bin/security"
+    /// Processes: one sample of each process's bytes in and out (`-P -L 1 -x`), which needs no administrator.
+    case nettop = "/usr/bin/nettop"
     /// Lists local Time Machine snapshots (`listlocalsnapshots`, read-only).
     case tmutil = "/usr/bin/tmutil"
     /// Maintenance: Verify Startup Disk, read-only.

@@ -149,6 +149,7 @@ extension SettingsModel.SidebarItem {
         case .cutOut: String(localized: "Cut Out Subject")
         case .suspicious: String(localized: "Suspicious Items")
         case .malwareScan: String(localized: "Malware Scan")
+        case .processes: String(localized: "Processes")
         case .verify: String(localized: "Verify Download")
         case .systemJunk: String(localized: "System Junk")
         case .largeFiles: String(localized: "Large & Old Files")

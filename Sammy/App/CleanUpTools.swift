@@ -10,6 +10,7 @@ final class CleanUpTools {
     let smartCare: SmartCareModel
     let quarantine: QuarantineModel
     let watch: FolderWatchModel
+    let processes: ProcessesModel
 
     init(apps: AppsModel, orphans: OrphansModel, suspicious: SuspiciousModel, malware: MalwareScanModel, isDryRun: Bool) {
         junk = SystemJunkModel(apps: apps)
@@ -18,6 +19,7 @@ final class CleanUpTools {
         maintenance = MaintenanceModel(admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)
         quarantine = QuarantineModel(folder: isDryRun ? Quarantine.dryRunFolder : Quarantine.folder,
                                      admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)
+        processes = ProcessesModel(isDryRun: isDryRun)
         watch = FolderWatchModel(
             notifier: isDryRun ? DryRunNotifier() as any ProtectionNotifying : LiveNotifier(),
             rules: { [weak malware] in

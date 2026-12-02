@@ -3,6 +3,7 @@ import Foundation
 /// A fixed rule the suspicious finder checks. Each finding names the rules it broke, so the
 /// reason is always one of these and never a guess.
 nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Sendable {
+    case deletedProgram
     case notSigned
     case adHoc
     case signerMismatch
@@ -33,6 +34,7 @@ nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Send
 
     var title: String {
         switch self {
+        case .deletedProgram: String(localized: "Program deleted while running")
         case .notSigned: String(localized: "Not signed")
         case .adHoc: String(localized: "Signed ad hoc")
         case .signerMismatch: String(localized: "Signed by someone else")
@@ -61,6 +63,7 @@ nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Send
     /// Why the rule matters, in plain words.
     var detail: String {
         switch self {
+        case .deletedProgram: String(localized: "Its program file is gone, though it still runs. Malware sometimes deletes itself to hide; an app that just updated does too until it restarts.")
         case .notSigned: String(localized: "No developer vouches for it, so nothing says who made it or that it wasn't changed.")
         case .adHoc: String(localized: "Its signature names no developer, so anyone could have made it. Apps built on this Mac are signed this way too.")
         case .signerMismatch: String(localized: "It belongs to an app but was signed by a different developer than the app.")
@@ -89,7 +92,7 @@ nonisolated enum SuspicionRule: String, CaseIterable, Comparable, Hashable, Send
     /// Worth looking at now, rather than only worth knowing.
     var isSerious: Bool {
         switch self {
-        case .notSigned, .adHoc, .signerMismatch, .injectsCode, .runsDownload, .hiddenPlace, .loginHook, .trustedCertificate,
+        case .deletedProgram, .notSigned, .adHoc, .signerMismatch, .injectsCode, .runsDownload, .hiddenPlace, .loginHook, .trustedCertificate,
              .browserPolicy, .managed, .proxy, .hosts: true
         default: false
         }

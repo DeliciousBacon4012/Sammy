@@ -59,6 +59,7 @@ final class SettingsModel {
         case suspicious
         /// Files checked against Apple's XProtect rules.
         case malwareScan
+        case processes
         case verify
         /// Caches, logs, and used installers.
         case systemJunk
@@ -70,7 +71,7 @@ final class SettingsModel {
         case maintenance
 
         /// A tool rather than a list of settings.
-        var isTool: Bool { [.smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance].contains(self) }
+        var isTool: Bool { [.smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -788,7 +789,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance: []
+        case .smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in
