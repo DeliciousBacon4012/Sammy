@@ -401,6 +401,51 @@ final class AppsModel {
         }
     }
 
+    /// Deletes everything from one Move to Trash for good, so it can't be put back. Only paths
+    /// inside the Trash are touched; what's already gone from it is simply forgotten.
+    func erase(_ removal: Removal) async {
+        guard !isRemoving else { return }
+        isRemoving = true
+        let folder = services.trash.folder
+        var left: [Removal.Item] = []
+        let inTrash = removal.items.filter { Self.isInTrash($0.trashed, folder: folder) }
+        left += removal.items.filter { !Self.isInTrash($0.trashed, folder: folder) }
+        let present = inTrash.filter { FileManager.default.fileExists(atPath: $0.trashed) || services.isDryRun }
+        for item in present where !item.byAdmin {
+            do {
+                try await Self.erase(item, with: services.trash)
+            } catch {
+                left.append(item)
+            }
+        }
+        let byAdmin = present.filter(\.byAdmin)
+        if !byAdmin.isEmpty {
+            do {
+                let results = try await services.admin.run(byAdmin.map { [AdminCommand.eraseFromTrash(path: $0.trashed)] }, prompt: String(localized: "Sammy wants to erase \(removal.appName)'s files from the Trash."))
+                left += zip(byAdmin, results).filter { !$0.1 }.map(\.0)
+            } catch {
+                left += byAdmin
+            }
+        }
+        if let index = removals.firstIndex(where: { $0.id == removal.id }) {
+            if left.isEmpty { removals.remove(at: index) } else { removals[index].items = left }
+            await services.log.save(removals)
+        }
+        if !left.isEmpty {
+            errorMessage = String(localized: "\(left.count) items couldn't be erased. They're still in the Trash.")
+        }
+        isRemoving = false
+    }
+
+    /// Whether a path is inside the Trash folder, written out in full, with no way out of it.
+    nonisolated static func isInTrash(_ path: String, folder: URL) -> Bool {
+        let url = URL(fileURLWithPath: path)
+        guard path.hasPrefix("/"), !url.pathComponents.contains(".."), !url.pathComponents.contains(".") else { return false }
+        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path
+        let trash = folder.resolvingSymlinksInPath().path
+        return parent == trash || parent.hasPrefix(trash + "/")
+    }
+
     /// Only items under the searched folders, or an app bundle, ever go to the administrator.
     nonisolated static func isSafeToMove(_ item: Leftover, roots: [URL]) -> Bool {
         let path = item.url.path
@@ -436,6 +481,10 @@ final class AppsModel {
 
     @concurrent private static func trash(_ url: URL, with trash: any Trashing) async throws -> URL {
         try trash.trash(url)
+    }
+
+    @concurrent private static func erase(_ item: Removal.Item, with trash: any Trashing) async throws {
+        try trash.erase(URL(fileURLWithPath: item.trashed))
     }
 
     @concurrent private static func putBack(_ item: Removal.Item, with trash: any Trashing) async throws {

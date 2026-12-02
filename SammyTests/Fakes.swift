@@ -112,6 +112,10 @@ final class FakeTrash: Trashing, @unchecked Sendable {
     func putBack(_ trashed: URL, to original: URL) throws {
         try FileManager.default.moveItem(at: trashed, to: original)
     }
+
+    func erase(_ trashed: URL) throws {
+        try FileManager.default.removeItem(at: trashed)
+    }
 }
 
 final class FakeRunningApps: RunningApps, @unchecked Sendable {

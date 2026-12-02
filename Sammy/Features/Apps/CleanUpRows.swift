@@ -73,6 +73,7 @@ struct RemovedList: View {
     let model: AppsModel
     /// Runs after something comes back, so the screen showing it can look again.
     var afterPutBack: () -> Void = {}
+    @State private var erasing: Removal?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -102,13 +103,25 @@ struct RemovedList: View {
                             }
                         }
                             .disabled(model.isRemoving)
+                        Button("Erase…", role: .destructive) { erasing = removal }
+                            .disabled(model.isRemoving)
+                            .help("Delete these from the Trash now, for good")
                     }
                     .accessibilityElement(children: .combine)
                 }
                 .frame(minHeight: 120, maxHeight: 320)
             }
         }
-        .frame(width: 340)
+        .frame(width: 400)
+        .confirmationDialog(erasing.map { String(localized: "Erase \($0.appName) now?") } ?? "", isPresented: Binding(get: { erasing != nil }, set: { if !$0 { erasing = nil } }), presenting: erasing) { removal in
+            Button("Erase Now", role: .destructive) {
+                Task { await model.erase(removal) }
+            }
+            Button("Cancel", role: .cancel) {}
+                .keyboardShortcut(.cancelAction)
+        } message: { removal in
+            Text("\(removal.items.count) items are deleted from the Trash at once and can't be put back. A Mac's SSD can't overwrite deleted files for good the way old hard disks could; FileVault, which encrypts the whole disk, is what keeps them unreadable.")
+        }
         .capsuleControls()
     }
 }

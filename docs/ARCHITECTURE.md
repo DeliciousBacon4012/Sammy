@@ -89,6 +89,8 @@ Duplicates (`Features/Duplicates`) walks with Large & Old Files' plan minus ever
 
 Disk Map's `DiskScanner` keeps its own tree-building walk (a map needs every folder, which `VolumeWalker` doesn't report), now reading the top two levels in parallel, skipping folders by path, and adding to a shared `WalkProgress`. `DiskMapModel.mapWholeDisk` maps `VolumeWalker.startupData` and names it after the startup disk.
 
+Erase Now is `AppsModel.erase`: it deletes one `Removal` from the Trash through `Trashing.erase` (the dry run's Trash only logs), or `AdminCommand.eraseFromTrash` for items moved as root, after `AppsModel.isInTrash` checks each path is inside the Trash folder.
+
 Smart Care (`Features/SmartCare`) owns no scan of its own: `SmartCareModel` holds the System Junk, Suspicious Items, Orphaned Files, Large & Old Files, Duplicates, and Maintenance models, starts their finds together, and reads each card's result from them, so a page and its card always agree. `CleanUpTools` builds it; `SammyApp` opens on it.
 
 Maintenance (`Features/Maintenance`) runs `MaintenanceTask`s (Models/Maintenance): the four that need the administrator password go through `AdminCommand.maintenance` as one `AdminRunning` call, so one password covers them; Rebuild Launch Services and Verify Startup Disk run as the user through `CommandRunning`. `MaintenanceModel` keeps each task's outcome and its last-run date in the defaults; dry runs use `DryRunAdminRunner` and don't run the others.
