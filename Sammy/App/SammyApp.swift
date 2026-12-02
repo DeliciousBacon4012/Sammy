@@ -47,7 +47,7 @@ struct SammyApp: App {
     @State private var scrub = ScrubModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var blur = ScrubModel(mode: .blur, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var suspicious: SuspiciousModel
-    @State private var malware = malwareScan
+    @State private var malware: MalwareScanModel
     @State private var verify = VerifyModel()
     @State private var diskMap = DiskMapModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
     @State private var icloud = icloudDrive
@@ -258,7 +258,9 @@ struct SammyApp: App {
         let suspicious = SuspiciousModel(finder: Self.suspiciousFinder)
         _suspicious = State(initialValue: suspicious)
         _developer = State(initialValue: DeveloperFilesModel(apps: apps))
-        _tools = State(initialValue: CleanUpTools(apps: apps, orphans: orphans, suspicious: suspicious, isDryRun: Self.isDryRun))
+        let malware = Self.malwareScan
+        _malware = State(initialValue: malware)
+        _tools = State(initialValue: CleanUpTools(apps: apps, orphans: orphans, suspicious: suspicious, malware: malware, isDryRun: Self.isDryRun))
         _plugins = State(initialValue: PluginsModel(apps: apps))
         _packages = State(initialValue: PackagesModel(apps: apps))
         #if DEBUG

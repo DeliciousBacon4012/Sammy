@@ -9,11 +9,11 @@ final class CleanUpTools {
     let maintenance: MaintenanceModel
     let smartCare: SmartCareModel
 
-    init(apps: AppsModel, orphans: OrphansModel, suspicious: SuspiciousModel, isDryRun: Bool) {
+    init(apps: AppsModel, orphans: OrphansModel, suspicious: SuspiciousModel, malware: MalwareScanModel, isDryRun: Bool) {
         junk = SystemJunkModel(apps: apps)
         large = LargeFilesModel(apps: apps)
         duplicates = DuplicatesModel(apps: apps)
         maintenance = MaintenanceModel(admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)
-        smartCare = SmartCareModel(junk: junk, suspicious: suspicious, orphans: orphans, large: large, duplicates: duplicates, maintenance: maintenance)
+        smartCare = SmartCareModel(junk: junk, suspicious: suspicious, orphans: orphans, large: large, duplicates: duplicates, maintenance: maintenance, malware: malware)
     }
 }

@@ -62,6 +62,8 @@ final class SmartCareModel {
     let large: LargeFilesModel
     let duplicates: DuplicatesModel
     let maintenance: MaintenanceModel
+    /// Runs a Quick malware scan for Protection; nil leaves it out.
+    let malware: MalwareScanModel?
     private(set) var isScanning = false
     private(set) var hasScanned = false
     private(set) var isCleaning = false
@@ -70,13 +72,14 @@ final class SmartCareModel {
     /// A maintenance task not run for this long counts as due.
     static let maintenanceDue: TimeInterval = 30 * 86_400
 
-    init(junk: SystemJunkModel, suspicious: SuspiciousModel, orphans: OrphansModel, large: LargeFilesModel, duplicates: DuplicatesModel, maintenance: MaintenanceModel, now: @escaping () -> Date = { .now }) {
+    init(junk: SystemJunkModel, suspicious: SuspiciousModel, orphans: OrphansModel, large: LargeFilesModel, duplicates: DuplicatesModel, maintenance: MaintenanceModel, malware: MalwareScanModel? = nil, now: @escaping () -> Date = { .now }) {
         self.junk = junk
         self.suspicious = suspicious
         self.orphans = orphans
         self.large = large
         self.duplicates = duplicates
         self.maintenance = maintenance
+        self.malware = malware
         self.now = now
     }
 
@@ -90,11 +93,13 @@ final class SmartCareModel {
         if !large.isFinding { large.find() }
         if !duplicates.isFinding { duplicates.find() }
         let protection = Task { if !suspicious.isScanning { await suspicious.scan() } }
+        if let malware, malware.canScan, !malware.isScanning { malware.scan(.quick) }
         await junk.waitForFinding()
         await orphans.waitForFinding()
         await large.waitForFinding()
         await duplicates.waitForFinding()
         await protection.value
+        await malware?.waitUntilDone()
         isScanning = false
         hasScanned = true
     }
@@ -103,7 +108,7 @@ final class SmartCareModel {
     func isBusy(_ card: Card) -> Bool {
         switch card {
         case .cleanup: junk.isFinding
-        case .protection: suspicious.isScanning
+        case .protection: suspicious.isScanning || malware?.isScanning == true
         case .applications: orphans.isFinding
         case .performance: false
         case .largeFiles: large.isFinding
@@ -122,13 +127,19 @@ final class SmartCareModel {
                 detail: String(localized: "\(junk.chosen.count) of \(junk.items.count) caches, logs, and installers ticked."),
                 size: size, needsLook: size > 0)
         case .protection:
-            guard suspicious.hasScanned else { return nil }
+            guard suspicious.hasScanned, malware?.isScanning != true else { return nil }
             let serious = suspicious.seriousCount
             let count = suspicious.findings.count
-            return Result(
-                headline: serious > 0 ? String(localized: "\(serious) serious") : count > 0 ? String(localized: "\(count) to look at") : String(localized: "Nothing suspicious"),
-                detail: count > 0 ? String(localized: "Things that start themselves or break a security rule. Check each before removing it.") : String(localized: "No startup items or settings break the security rules."),
-                needsLook: count > 0)
+            let matches = malwareMatches
+            var detail = count > 0 ? String(localized: "Things that start themselves or break a security rule. Check each before removing it.") : String(localized: "No startup items or settings break the security rules.")
+            if let malware, malware.phase == .done, malware.scannedMode != nil {
+                detail += " " + (matches > 0
+                    ? String(localized: "\(matches) files match XProtect's malware rules.")
+                    : String(localized: "None of \(malware.tally.scanned.formatted()) programs match XProtect's malware rules."))
+            }
+            let headline = matches > 0 ? (matches == 1 ? String(localized: "1 malware match") : String(localized: "\(matches) malware matches"))
+                : serious > 0 ? String(localized: "\(serious) serious") : count > 0 ? String(localized: "\(count) to look at") : String(localized: "Nothing suspicious")
+            return Result(headline: headline, detail: detail, needsLook: count > 0 || matches > 0)
         case .applications:
             guard orphans.hasFound else { return nil }
             let size = orphans.totalSize ?? 0
@@ -157,6 +168,17 @@ final class SmartCareModel {
                 detail: duplicates.groups.isEmpty ? String(localized: "No files with the same contents.") : String(localized: "\(duplicates.groups.count) files have copies. One of each is kept."),
                 size: size, needsLook: !duplicates.groups.isEmpty)
         }
+    }
+
+    /// Files the last Quick or Full malware scan matched.
+    private var malwareMatches: Int {
+        guard let malware, malware.scannedMode == .quick || malware.scannedMode == .full else { return 0 }
+        return malware.findings.count
+    }
+
+    /// The page Review opens: Malware Scan when Protection found malware.
+    func page(_ card: Card) -> SettingsModel.SidebarItem {
+        card == .protection && malwareMatches > 0 ? .malwareScan : card.page
     }
 
     /// Maintenance tasks never run, or not for a month.
