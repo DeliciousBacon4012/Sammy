@@ -11,7 +11,7 @@ import SwiftUI
 /// "addressStyle <sameMaker|random>", "dumpNetwork <path>",
 /// "genericName [name]", "restoreName", "addFile <path>" (a video or an image), "compressAll", "stopCompress", "clearCompressed",
 /// "videoOption <codec|quality|size|rate|audio|type> <value>", "imageOption <format|quality|side|location|camera> <value>",
-/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path|disk>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>", "show backups", "show photos", "photosAllow", "photosTab <videos|screenshots|duplicates|similar>", "photosSelect <file name>", "photosSelectAll", "photosDeselect", "photosConfirmDelete" (shows the confirmation), "photosDelete" (the selection, without asking), "dumpPhotos <path>", "show updates", "updatesEnabled <on|off>", "updatesCheck", "updatesInstall <app name>", "updatesUpgrade <cask>", "dumpUpdates <path>", "show transcribe", "transcribeAdd <path>", "transcribeFormat <srt|txt>", "transcribeLanguage <bcp47>", "transcribeInstall", "dumpTranscribe <path>", "show translate", "translateAdd <path>", "translateTo <language>", "dumpTranslate <path>", "show searchable", "searchableAdd <path>", "dumpSearchable <path>", "show cutOut", "cutOutAdd <path>", "dumpCutOut <path>", "trashBackup <device name>", "dumpBackups <path>", "show junk", "dumpJunk <path>", "removeJunk", "show large", "largeScope <home|disk>", "stopLarge", "dumpLarge <path>", "show duplicates", "duplicatesHome <path>", "duplicatesScope <home|disk>", "dumpDuplicates <path>", "show maintenance", "maintenanceRun <task,task>", "dumpMaintenance <path>", "eraseLatest", "clearSearch", "show smartCare", "smartCareScan", "dumpSmartCare <path>", "malwareMode <quick|full|custom>", "scanMalwareMode",
+/// "pdfOption quality <smaller|balanced|best>", "gifOption <side|rate> <value>" ("videoOption codec gif" makes GIFs), "replaceOriginals <on|off>", "wipeTraces", "traceSchedule <never|daily|weekly>", "traceIncluded <trace> <on|off>", "dumpTraces <path>", "mediaPretend <on|off> [path]" (what the watcher reads next: the camera, and one program using a microphone), "mediaAlerts <on|off> <on|off>", "dumpMedia <path>", "dumpListening <path>", "lockDownNow", "lockDownStep <step> <on|off>", "lockDownApp <bundle ID>", "lockDownShortcut <choice>" (writes taken=… to $TMPDIR/SammyShortcut.txt), "dumpWiFi <path>", "selectWiFi <index>", "forgetWiFi" (the selection), "dumpStartup <path>", "startupSwitch <identifier> <on|off>", "dumpPermissions <path>", "resetPermission <service> <client>", "blurAdd <path>", "dumpBlur <path>", "scrubAdd <path>", "scrubReplace <on|off>", "dumpScrub <path>", "compressTab <video|image|pdf>", "dumpCompress <path>", "show verify", "verifyFile <path>", "verifyPaste <text>", "dumpVerify <path>", "explainSuspicious <index>", "explainMalware <index>", "dumpExplain <path>", "show diskMap", "mapFolder <path|disk>", "openMap <name>", "dumpDiskMap <path>", "systemData <on|off>", "dumpSystemData <path>", "show icloud", "readICloud", "icloudRemoveDownload <name>", "icloudDownload <name>", "icloudTrash <name>", "icloudDuplicates", "dumpICloud <path>", "show backups", "show photos", "photosAllow", "photosTab <videos|screenshots|duplicates|similar>", "photosSelect <file name>", "photosSelectAll", "photosDeselect", "photosConfirmDelete" (shows the confirmation), "photosDelete" (the selection, without asking), "dumpPhotos <path>", "show updates", "updatesEnabled <on|off>", "updatesCheck", "updatesInstall <app name>", "updatesUpgrade <cask>", "dumpUpdates <path>", "show transcribe", "transcribeAdd <path>", "transcribeFormat <srt|txt>", "transcribeLanguage <bcp47>", "transcribeInstall", "dumpTranscribe <path>", "show translate", "translateAdd <path>", "translateTo <language>", "dumpTranslate <path>", "show searchable", "searchableAdd <path>", "dumpSearchable <path>", "show cutOut", "cutOutAdd <path>", "dumpCutOut <path>", "trashBackup <device name>", "dumpBackups <path>", "show junk", "dumpJunk <path>", "removeJunk", "show large", "largeScope <home|disk>", "stopLarge", "dumpLarge <path>", "show duplicates", "duplicatesHome <path>", "duplicatesScope <home|disk>", "dumpDuplicates <path>", "show maintenance", "maintenanceRun <task,task>", "dumpMaintenance <path>", "eraseLatest", "clearSearch", "show smartCare", "smartCareScan", "dumpSmartCare <path>", "malwareMode <quick|full|custom>", "scanMalwareMode", "quarantineMalware <index>", "quarantineSuspicious <index>", "showQuarantine", "hideQuarantine", "restoreQuarantined <index>", "deleteQuarantined <index>", "dumpQuarantine <path>",
 /// "settingsTab <general|cleanUp>", "settingsBesideMain" (moves the Settings window onto the main window's screen), "windowWidth <points>", "reveal <setting ID>" (Show in List),
 /// "snapshot <main|settings|menuBar> <path>" (draws a window, or the menu bar panel off screen, into a PNG, with no
 /// screen recording needed), "statusItem <path>" (draws Sammy's menu bar icon and notes how it's drawn and who takes drops on it),
@@ -373,6 +373,35 @@ enum DebugCommands {
             try? (lines + ["missedStartup: \(suspicious.missedStartupItems)"]).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("scanMalware", 2):
             malware.scan([URL(fileURLWithPath: parts[1])])
+        case ("quarantineMalware", 2):
+            await malware.waitUntilDone()
+            if let index = Int(parts[1]), malware.findings.indices.contains(index) {
+                let finding = malware.findings[index]
+                if await tools.quarantine.quarantine(finding.url, reason: "XProtect: " + finding.matches.map(\.title).joined(separator: ", ")),
+                   let item = tools.quarantine.item(for: finding.url) {
+                    malware.forget(inside: item)
+                }
+            }
+        case ("quarantineSuspicious", 2):
+            if !suspicious.hasScanned { await suspicious.scan() }
+            if let index = Int(parts[1]), suspicious.findings.indices.contains(index),
+               let url = suspicious.findings[index].program ?? suspicious.findings[index].url {
+                if await tools.quarantine.quarantine(url, reason: suspicious.findings[index].rules.map(\.title).joined(separator: ", ")),
+                   let item = tools.quarantine.item(for: url) {
+                    suspicious.forget(inside: item)
+                }
+            }
+        case ("showQuarantine", 1):
+            tools.quarantine.isShowingList = true
+        case ("hideQuarantine", 1):
+            tools.quarantine.isShowingList = false
+        case ("restoreQuarantined", 2):
+            if let index = Int(parts[1]), tools.quarantine.items.indices.contains(index) { await tools.quarantine.restore(tools.quarantine.items[index]) }
+        case ("deleteQuarantined", 2):
+            if let index = Int(parts[1]), tools.quarantine.items.indices.contains(index) { tools.quarantine.delete(tools.quarantine.items[index]) }
+        case ("dumpQuarantine", 2):
+            let lines = tools.quarantine.items.map { "\($0.name) | \($0.original) | \($0.reason) | jobs=\($0.jobs.count) admin=\($0.byAdmin) dry=\($0.isDryRun)" }
+            try? (lines + ["error: \(tools.quarantine.errorMessage ?? "-")"]).joined(separator: "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
         case ("malwareMode", 2):
             if let mode = MalwareScanMode(rawValue: parts[1]) { malware.mode = mode }
         case ("scanMalwareMode", 1):

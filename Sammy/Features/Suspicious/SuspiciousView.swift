@@ -7,7 +7,9 @@ struct SuspiciousView: View {
     @Bindable var model: SuspiciousModel
     let virusTotal: VirusTotalModel
     let explain: ExplainModel
+    let quarantine: QuarantineModel
     @State private var sending: URL?
+    @State private var quarantining: QuarantineTarget?
     @Namespace private var glass
 
     var body: some View {
@@ -19,6 +21,9 @@ struct SuspiciousView: View {
             .animation(.response, value: model.findings)
             .navigationSubtitle(subtitle)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    QuarantineToolbarButton(model: quarantine)
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         Task { await model.scan() }
@@ -32,6 +37,7 @@ struct SuspiciousView: View {
             }
             .startOnce(unless: model.hasScanned) { await model.scan() }
             .virusTotalUploadDialog($sending, model: virusTotal)
+            .quarantineDialog($quarantining, model: quarantine) { model.forget(inside: $0.item) }
     }
 
     @ViewBuilder
@@ -52,7 +58,13 @@ struct SuspiciousView: View {
                 ForEach(model.sections, id: \.source) { section in
                     Section {
                         ForEach(section.findings) { finding in
-                            SuspiciousRow(finding: finding, virusTotal: virusTotal, explain: explain) { sending = $0 }
+                            SuspiciousRow(finding: finding, virusTotal: virusTotal, explain: explain, quarantineItem: quarantineURL(for: finding).flatMap(quarantine.item(for:))) {
+                                sending = $0
+                            } onQuarantine: {
+                                guard let url = quarantineURL(for: finding) else { return }
+                                quarantining = QuarantineTarget(url: url, item: quarantine.item(for: url) ?? url,
+                                                                reason: finding.rules.map(\.title).joined(separator: ", "), finding: finding.id)
+                            }
                         }
                     } header: {
                         Text(Self.title(section.source))
@@ -93,6 +105,15 @@ struct SuspiciousView: View {
         return count + " · " + (serious == 1 ? String(localized: "1 worth a look") : String(localized: "\(serious) worth a look"))
     }
 
+    /// What quarantining a finding moves: a startup item's program or plist, or an app. Settings,
+    /// profiles, and extensions are changed elsewhere.
+    private func quarantineURL(for finding: SuspiciousFinding) -> URL? {
+        guard finding.source == .startupItem || finding.source == .app else { return nil }
+        let url = finding.program ?? finding.url
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+
     private var subtitle: String {
         guard model.hasScanned, let last = model.lastScanned else { return String(localized: "Checking…") }
         return String(localized: "Checked \(last.formatted(date: .omitted, time: .shortened))")
@@ -105,8 +126,11 @@ struct SuspiciousRow: View {
     let finding: SuspiciousFinding
     let virusTotal: VirusTotalModel
     let explain: ExplainModel
+    /// What Quarantine… would move, when it can.
+    let quarantineItem: URL?
     /// Asks to send this file to VirusTotal.
     let onUpload: (URL) -> Void
+    let onQuarantine: () -> Void
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Design.spacingS) {
@@ -164,6 +188,10 @@ struct SuspiciousRow: View {
             if let settings {
                 Divider()
                 Button(settings.title) { NSWorkspace.shared.open(settings.url) }
+            }
+            if let quarantineItem {
+                Divider()
+                Button(String(localized: "Quarantine \(quarantineItem.lastPathComponent)…"), action: onQuarantine)
             }
         }
     }

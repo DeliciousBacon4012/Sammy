@@ -29,6 +29,17 @@ final class SuspiciousModel {
 
     var seriousCount: Int { findings.filter(\.isSerious).count }
 
+    /// Forgets findings whose program or file was quarantined.
+    func forget(inside item: URL) {
+        let path = Quarantine.listed(item.path)
+        findings.removeAll { finding in
+            [finding.program, finding.url].contains { url in
+                guard let url = url.map({ Quarantine.listed($0.path) }) else { return false }
+                return url == path || url.hasPrefix(path + "/")
+            }
+        }
+    }
+
     /// Checks everything again; the parts run side by side.
     func scan() async {
         guard !isScanning else { return }

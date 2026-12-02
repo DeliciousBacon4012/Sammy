@@ -34,6 +34,9 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     case moveToTrash(path: String, destination: String, user: Int)
     /// Moves a file back from the Trash and gives it its old owner.
     case putBack(path: String, destination: String, owner: Int, group: Int)
+    /// Moves something the user can't move into Sammy's quarantine folder, handing it to them.
+    /// Never overwrites what's already there.
+    case quarantine(path: String, destination: String, user: Int)
     /// Deletes something Sammy moved to the Trash as root, for good. Only paths inside the
     /// Trash get here; `AppsModel.isInTrash` checks.
     case eraseFromTrash(path: String)
@@ -83,6 +86,10 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
             return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
                     Invocation(arguments: ["/bin/mv", "-n", path, destination]),
                     Invocation(arguments: ["/usr/sbin/chown", "-R", String(user), destination], mayFail: true)]
+        case .quarantine(let path, let destination, let user):
+            return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
+                    Invocation(arguments: ["/bin/mv", "-n", path, destination]),
+                    Invocation(arguments: ["/usr/sbin/chown", "-R", String(user), destination], mayFail: true)]
         case .putBack(let path, let destination, let owner, let group):
             return [Invocation(arguments: ["/bin/test", "!", "-e", destination]),
                     Invocation(arguments: ["/bin/mv", "-n", path, destination]),
@@ -115,7 +122,7 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
     /// The program and its arguments for each step.
     var arguments: [[String]] {
         switch self {
-        case .sharingService, .disableAutoLogin, .moveToTrash, .putBack, .eraseFromTrash, .macAddress, .launchDaemon, .forgetWiFi:
+        case .sharingService, .disableAutoLogin, .moveToTrash, .quarantine, .putBack, .eraseFromTrash, .macAddress, .launchDaemon, .forgetWiFi:
             return invocations.map(\.arguments)
         case .maintenance(let task):
             return task.arguments
