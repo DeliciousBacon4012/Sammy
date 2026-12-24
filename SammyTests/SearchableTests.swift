@@ -70,6 +70,51 @@ final class SearchableTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: base.appendingPathComponent("Blank (Searchable).pdf").path))
     }
 
+    /// Links and the table of contents work in the copy as they did in the scan.
+    @MainActor
+    func testLinksAndContentsAreKept() async throws {
+        let vision = VisionTestLock()
+        defer { vision.release() }
+        let scan = base.appendingPathComponent("Scan.pdf")
+        try Self.scan(saying: "INVOICE TOTAL", to: scan)
+        // Two scanned pages with a table of contents and a link from the first to the second. PDFKit
+        // writes out only those that were already in the file, so Core Graphics makes them.
+        let picture = try XCTUnwrap(PDFDocument(url: scan)?.page(at: 0))
+        let book = base.appendingPathComponent("Book.pdf")
+        var box = picture.bounds(for: .mediaBox)
+        let context = try XCTUnwrap(CGContext(book as CFURL, mediaBox: &box, nil))
+        CGPDFContextSetOutline(context, [kCGPDFOutlineChildren: [[kCGPDFOutlineTitle: "Chapter Two", kCGPDFOutlineDestination: 2] as [CFString: Any]]] as CFDictionary)
+        for index in 0..<2 {
+            context.beginPDFPage(nil)
+            picture.draw(with: .mediaBox, to: context)
+            if index == 0 { context.setDestination("next" as CFString, for: CGRect(x: 40, y: 100, width: 120, height: 20)) }
+            if index == 1 { context.addDestination("next" as CFString, at: CGPoint(x: 0, y: box.height)) }
+            context.endPDFPage()
+        }
+        context.closePDF()
+        let document = try XCTUnwrap(PDFDocument(url: book))
+        let page = try XCTUnwrap(document.page(at: 0))
+        let web = PDFAnnotation(bounds: CGRect(x: 40, y: 60, width: 120, height: 20), forType: .link, withProperties: nil)
+        web.url = URL(string: "https://example.com/terms")
+        page.addAnnotation(web)
+        let linked = base.appendingPathComponent("Linked.pdf"), copy = base.appendingPathComponent("Copy.pdf")
+        XCTAssertTrue(document.write(to: linked))
+
+        XCTAssertEqual(try SearchablePDF.make(linked, to: copy), 2)
+        let result = try XCTUnwrap(PDFDocument(url: copy))
+        let links = try XCTUnwrap(result.page(at: 0)).annotations.filter { $0.type == "Link" }
+        let address = try XCTUnwrap(links.first { ($0.url ?? ($0.action as? PDFActionURL)?.url) != nil })
+        XCTAssertEqual(address.url ?? (address.action as? PDFActionURL)?.url, web.url)
+        XCTAssertEqual(address.bounds.midX, web.bounds.midX, accuracy: 2)
+        XCTAssertEqual(address.bounds.midY, web.bounds.midY, accuracy: 2)
+        let jump = try XCTUnwrap(links.first { $0.destination?.page != nil })
+        XCTAssertEqual(jump.destination?.page.map(result.index(for:)), 1)
+        XCTAssertEqual(jump.bounds.midY, 110, accuracy: 2)
+        let entry = try XCTUnwrap(result.outlineRoot?.child(at: 0))
+        XCTAssertEqual(entry.label, "Chapter Two")
+        XCTAssertEqual(entry.destination?.page.map(result.index(for:)), 1)
+    }
+
     /// A one-page PDF that's only a picture of big black text, like a scan.
     private static func scan(saying text: String, to url: URL) throws {
         let context = try XCTUnwrap(CGContext(data: nil, width: 1240, height: 1754, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

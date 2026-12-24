@@ -52,6 +52,19 @@ final class UpdateVerifierTests: XCTestCase {
         older.version = "90"
         older.bundleID = "com.example.Other"
         XCTAssertEqual(UpdateVerifier.problems(new: older, installed: installed), [.differentApp, .notNewer])
+
+        var unnumbered = good
+        unnumbered.version = nil
+        XCTAssertEqual(UpdateVerifier.problems(new: unnumbered, installed: installed), [.unknownVersion])
+    }
+
+    func testADownloadIsNamedByWhatOpensIt() throws {
+        let plain = try XCTUnwrap(URL(string: "https://example.com/App-2.zip"))
+        let query = try XCTUnwrap(URL(string: "https://example.com/download?id=5"))
+        XCTAssertEqual(LiveUpdateDownloader.fileName(for: plain, suggested: "Other.dmg"), "App-2.zip")
+        XCTAssertEqual(LiveUpdateDownloader.fileName(for: query, suggested: "App-2.dmg"), "App-2.dmg")
+        XCTAssertEqual(LiveUpdateDownloader.fileName(for: query, suggested: "../../App-2.dmg"), "App-2.dmg")
+        XCTAssertEqual(LiveUpdateDownloader.fileName(for: query, suggested: nil), "download")
     }
 
     private func makeApp(_ name: String, in folder: URL) throws -> URL {

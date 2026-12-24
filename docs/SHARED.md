@@ -43,7 +43,7 @@ scripts          app.sh (this app's values), check.sh, release.sh, shared.sh
 2. `scripts/shared.sh copy <other app's folder>…` puts it in the others.
 3. Run `scripts/check.sh` in each. It fails if a shared file was changed without step 1.
 
-`scripts/shared.sh compare <folder>…` lists anything that has drifted. An app can leave out a shared file it doesn't use: Sammy has no `PictureShapes`; Manny has no `Updater`, `UpdatesSettingsView`, or `ChecklistRow`.
+`scripts/shared.sh compare <folder>…` lists anything that has drifted. An app can leave out a shared file it doesn't use: Sammy has no `PictureShapes`; Manny has no `Updater`, `UpdatesSettingsView`, `ChecklistRow`, or `UnreadableFile` (its `JSONFileWriter` does that job).
 
 ## Releasing
 

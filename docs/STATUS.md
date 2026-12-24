@@ -15,7 +15,7 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - The worst bugs were shown by failing tests before they were fixed. Translate, Transcribe, the command runner, Blur, and dropping an app on Applications were fixed from reading the code. Lock Down now locks the screen first; its real steps weren't run.
 - Smart Care leads with malware, and says "All clear" only when no card needs a look.
-- Open: `UpdateVerifier` passes an update whose version is missing; an archive whose mount timed out isn't unmounted; saved lists that can't be read start empty and the next save replaces them; undoing an administrator change whose key is already gone fails.
+- An update with no version is refused; a disk image whose mount timed out is unmounted; saved lists that can't be read are kept beside the new ones, renamed; undoing an administrator change whose setting is already gone works. Searchable PDFs keep their links and table of contents. Tests cover these, except the mount that times out.
 
 ## Built
 

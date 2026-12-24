@@ -116,6 +116,9 @@ nonisolated enum AdminCommand: Hashable, Sendable, Codable {
                     // Long enough for Wi-Fi to join, when macOS may put its private address back.
                     Invocation(arguments: ["/bin/sleep", "3"]),
                     check]
+        // Deleting what's already gone fails, and gone is what was asked for.
+        case .systemDefault(_, _, nil), .startupMute(false):
+            return arguments.map { Invocation(arguments: $0, mayFail: true) }
         default:
             return arguments.map { Invocation(arguments: $0) }
         }

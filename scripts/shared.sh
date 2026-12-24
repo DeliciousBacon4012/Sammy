@@ -41,7 +41,7 @@ case ${1:-} in
         else print "$name: $file is different"; fi
       done
       print "$name: $same shared files already the same"
-      [[ $1 == copy ]] && $other/scripts/shared.sh update
+      if [[ $1 == copy ]]; then $other/scripts/shared.sh update; fi
     done ;;
   *) sed -n '2,11s/^# \{0,1\}//p' scripts/shared.sh; exit 1 ;;
 esac

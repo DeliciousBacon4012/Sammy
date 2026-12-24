@@ -246,8 +246,14 @@ final class QuarantineModel {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: manifest), let saved = try? JSONDecoder().decode([QuarantinedItem].self, from: data) else { return }
-        items = saved
+        guard FileManager.default.fileExists(atPath: manifest.path) else { return }
+        do {
+            items = try JSONDecoder().decode([QuarantinedItem].self, from: Data(contentsOf: manifest))
+        } catch {
+            // It says where each item came from, so it's kept to repair by hand.
+            UnreadableFile.setAside(manifest)
+            Log.apply.error("Couldn't read the quarantine list: \(error.logCode, privacy: .public)")
+        }
     }
 
     private func save() {

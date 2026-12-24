@@ -32,6 +32,7 @@ nonisolated enum UpdateProblem: Equatable, Sendable {
     case differentDeveloper
     case differentApp
     case notNewer
+    case unknownVersion
 
     var message: String {
         switch self {
@@ -42,6 +43,7 @@ nonisolated enum UpdateProblem: Equatable, Sendable {
         case .differentDeveloper: String(localized: "The new version is signed by a different developer than the one installed.")
         case .differentApp: String(localized: "The download holds a different app.")
         case .notNewer: String(localized: "The download isn't newer than the installed version.")
+        case .unknownVersion: String(localized: "The versions can't be compared, so the download may not be newer.")
         }
     }
 }
@@ -55,7 +57,11 @@ nonisolated enum UpdateVerifier {
         if !new.isNotarized { problems.append(.notNotarized) }
         if new.teamID == nil || new.teamID != installed.teamID { problems.append(.differentDeveloper) }
         if new.bundleID == nil || new.bundleID != installed.bundleID { problems.append(.differentApp) }
-        if let version = new.version, let current = installed.version, !Version.isNewer(version, than: current) { problems.append(.notNewer) }
+        if let version = new.version, let current = installed.version {
+            if !Version.isNewer(version, than: current) { problems.append(.notNewer) }
+        } else {
+            problems.append(.unknownVersion)
+        }
         return problems
     }
 
@@ -91,7 +97,11 @@ nonisolated enum UpdateVerifier {
             return findApp(in: folder, named: appName)
         case "dmg":
             let mount = folder.appendingPathComponent("Volume")
-            guard let output = await commands.run(.hdiutil, ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path, download.path]), output.status == 0 else { return nil }
+            guard let output = await commands.run(.hdiutil, ["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount.path, download.path]), output.status == 0 else {
+                // Stopped by its time limit, it may have opened the image anyway.
+                _ = await commands.run(.hdiutil, ["detach", mount.path, "-force"])
+                return nil
+            }
             var copy: URL?
             if let found = findApp(in: mount, named: appName) {
                 let target = folder.appendingPathComponent(found.lastPathComponent)

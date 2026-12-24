@@ -15,10 +15,11 @@ nonisolated struct HistoryFile: Sendable {
 
     @concurrent
     func load() async -> [HistoryEntry] {
-        guard let url, let data = try? Data(contentsOf: url) else { return [] }
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return [] }
         do {
-            return try JSONDecoder().decode([HistoryEntry].self, from: data)
+            return try JSONDecoder().decode([HistoryEntry].self, from: Data(contentsOf: url))
         } catch {
+            UnreadableFile.setAside(url)
             Log.apply.error("Couldn't read the history: \(error.logCode, privacy: .public)")
             return []
         }

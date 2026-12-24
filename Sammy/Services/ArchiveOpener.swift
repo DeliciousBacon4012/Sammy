@@ -59,9 +59,10 @@ nonisolated enum ArchiveOpener {
         case .diskImage:
             if let answer = run("/usr/bin/hdiutil", ["isencrypted", url.path]), answer.contains("encrypted: YES") { throw .encrypted }
             let mount = scratch.appendingPathComponent("Volume", isDirectory: true)
+            // Set first: an attach stopped by its time limit may have opened the image anyway.
+            defer { _ = run("/usr/bin/hdiutil", ["detach", "-force", mount.path]) }
             guard run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-noautofsck", "-noverify",
                                            "-mountpoint", mount.path, url.path]) != nil else { throw .couldNotOpen }
-            defer { _ = run("/usr/bin/hdiutil", ["detach", "-force", mount.path]) }
             return look(mount)
         }
     }
@@ -99,6 +100,11 @@ nonisolated enum ArchiveOpener {
         }
         if finished.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
+            // Gone before anything is put away, so it can't open an image after that.
+            if finished.wait(timeout: .now() + 5) == .timedOut {
+                kill(process.processIdentifier, SIGKILL)
+                finished.wait()
+            }
             return nil
         }
         guard process.terminationStatus == 0, let data = try? Data(contentsOf: log) else { return nil }

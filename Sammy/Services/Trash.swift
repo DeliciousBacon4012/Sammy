@@ -118,8 +118,14 @@ nonisolated struct RemovalLog: Sendable {
 
     @concurrent
     func load() async -> [Removal] {
-        guard let url, let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([Removal].self, from: data)) ?? []
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { return [] }
+        do {
+            return try JSONDecoder().decode([Removal].self, from: Data(contentsOf: url))
+        } catch {
+            UnreadableFile.setAside(url)
+            Log.apply.error("Couldn't read the removals: \(error.logCode, privacy: .public)")
+            return []
+        }
     }
 
     @concurrent
