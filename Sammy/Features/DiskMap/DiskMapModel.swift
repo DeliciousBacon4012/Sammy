@@ -181,7 +181,7 @@ final class DiskMapModel {
             guard !flag.isSet else { return }
             tally = progress.tally
             maps.removeAll { $0.root.url == url }
-            maps.insert(DiskMap(root: item, leftOutGuarded: !skipped.guarded.isEmpty, used: used), at: 0)
+            maps.insert(DiskMap(root: item, leftOutGuarded: skipped.guarded.contains { $0.hasPrefix(url.path + "/") }, used: used), at: 0)
             maps = Array(maps.prefix(Self.limit))
             measuring = nil
             keepPathOnTheMap()

@@ -72,15 +72,18 @@ struct DuplicatesView: View {
                 Color.clear
             }
         } else if model.groups.isEmpty {
-            ContentUnavailableView {
-                Label(model.wasStopped ? "Stopped" : "No Duplicates", systemImage: model.wasStopped ? "stop.circle" : "checkmark.circle")
-                    .bounceOnAppear()
-            } description: {
-                Text(model.wasStopped
-                    ? "The comparison didn't finish, so nothing is listed."
-                    : "No two files of 1 MB or more have the same bytes.")
-            } actions: {
+            ScanResultPage(
+                title: model.wasStopped ? "Stopped" : "No Duplicates",
+                systemImage: model.wasStopped ? "stop.circle" : "checkmark.circle",
+                tint: model.wasStopped ? .secondary : .green,
+                caption: model.wasStopped
+                    ? String(localized: "The comparison didn't finish, so nothing is listed.")
+                    : String(localized: "No two files of 1 MB or more have the same bytes."),
+                note: model.apps.hasFullDiskAccess ? nil : FullDiskAccess.notSearched
+            ) {
                 Button("Look Again") { model.find() }
+                    .buttonStyle(.glass)
+                    .disabled(model.isFinding)
             }
         } else {
             list

@@ -68,18 +68,21 @@ struct LargeFilesView: View {
                 Color.clear
             }
         } else if model.sections.isEmpty {
-            ContentUnavailableView {
-                Label(model.showsOnlyOld ? "No Old Files" : "No Large Files", systemImage: "checkmark.circle")
-                    .bounceOnAppear()
-            } description: {
-                Text(model.showsOnlyOld
-                    ? "No file \(sizeText) or bigger has gone unopened for \(ageText)."
-                    : "No file is \(sizeText) or bigger.")
-            } actions: {
+            ScanResultPage(
+                title: model.showsOnlyOld ? "No Old Files" : "No Large Files",
+                systemImage: "checkmark.circle",
+                caption: model.showsOnlyOld
+                    ? String(localized: "No file \(sizeText) or bigger has gone unopened for \(ageText).")
+                    : String(localized: "No file is \(sizeText) or bigger."),
+                note: model.apps.hasFullDiskAccess ? nil : FullDiskAccess.notSearched
+            ) {
                 if model.showsOnlyOld {
                     Button("Show All Files") { model.showsOnlyOld = false }
+                        .buttonStyle(.glass)
                 } else {
                     Button("Look Again") { model.find() }
+                        .buttonStyle(.glass)
+                        .disabled(model.isFinding)
                 }
             }
         } else {

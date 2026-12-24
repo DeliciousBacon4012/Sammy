@@ -409,6 +409,9 @@ nonisolated enum FullDiskAccess {
         FileHandle(forReadingAtPath: "/Library/Application Support/com.apple.TCC/TCC.db") != nil
     }
 
+    /// Under a result that says nothing was found, when these folders weren't looked in.
+    static let notSearched = String(localized: "Desktop, Documents, and Downloads weren't searched, since Sammy doesn't have Full Disk Access.")
+
     /// Folders in a home that macOS guards. Without Full Disk Access, reading one either stops
     /// to ask for permission (Desktop, Documents, Downloads, other apps' data) or fails.
     static func guardedFolders(home: URL) -> [URL] {
