@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A native segmented picker beside its label, as Billy has it. SwiftUI gives it macOS's own
+/// A native segmented picker beside its label. SwiftUI gives it macOS's own
 /// Liquid Glass look, hit testing, keyboard navigation, and accessibility; nothing is drawn
 /// over it.
 struct LabeledSegmentedPicker<Value: Hashable, Item: View>: View {
@@ -44,7 +44,9 @@ struct LabeledSegmentedPicker<Value: Hashable, Item: View>: View {
 
     private var picker: some View {
         Picker(title, selection: $selection) {
-            ForEach(options, id: \.self) { option in
+            // Only what a choice needs. macOS keeps this block after the window closes, so if it
+            // held the row, it would keep whatever the selection belongs to in memory too.
+            ForEach(options, id: \.self) { [name, item] option in
                 item(option)
                     .tag(option)
                     .help(name(option))

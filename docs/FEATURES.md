@@ -75,17 +75,18 @@
 - [ ] F13. Small extras: save just a video's audio, read QR codes and barcodes in pictures
 
 **Then**
-- [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
+- [~] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
 - [~] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
-- [~] Save my setup as a profile and load it on a fresh Mac (with Profiles below)
+- [~] Set Up This Mac: save my setup to a file and load it on a fresh Mac, from its own page and from Welcome
 - [ ] Release Sammy 1.1
 
 **Suggested by Claude (delete a line to drop it)**
-- [ ] Encrypted DNS: install a DNS-over-HTTPS profile (Quad9, Mullvad, or Cloudflare) through System Settings' own profile window
-- [ ] Clipboard guard: clear anything copied from a password manager after a minute (with E1)
+- [~] Encrypted DNS: install a DNS-over-HTTPS profile (Quad9 or Cloudflare; Mullvad shut its servers down in November 2026) through System Settings' own profile window
+- [~] Clipboard guard: clear anything copied from a password manager after a minute (with E1)
 - [ ] Watch a folder: compress anything new that lands in it, like Compresto's watch folders (with F4)
 - [ ] Trim a video before compressing it (with F1)
-- [ ] More traces for E1: shell history (~/.zsh_history), Quick Look's thumbnail cache, apps' saved windows, and crash reports
+- [~] More traces for E1: shell history (~/.zsh_history), Quick Look's thumbnail cache, and crash reports
+- [ ] Apps' saved windows as a trace (with E1)
 - [ ] Time zone spoofer: pick the time zone websites and apps see, and put the real one back
 - [ ] Quiet DHCP: stop telling every network this Mac's name, and use a random DHCP client ID
 - [ ] Hidden networks warning (with E6): a saved hidden network makes the Mac call out its name everywhere it goes

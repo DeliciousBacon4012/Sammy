@@ -101,11 +101,15 @@ nonisolated struct SettingsReader: Sendable {
     }
 
     func reading(of setting: Setting) async -> Reading {
+        // Admin settings are read through macOS's tools; only changing them takes the access.
+        if setting.needs.contains(.fullDiskAccess), !setting.needsAdmin, !hasFullDiskAccess {
+            return .unknown(.needsFullDiskAccess)
+        }
+        if let app = setting.relaunches.first(where: { $0.bundleIdentifier.map(preferences.hasHome) == false }) {
+            return .unknown(.neverOpened(app))
+        }
         switch setting.storage {
         case .preference(let key):
-            if setting.needs.contains(.fullDiskAccess), !hasFullDiskAccess {
-                return .unknown(.needsFullDiskAccess)
-            }
             if let stored = preferences.value(for: key) {
                 return Self.reading(Self.shown(stored, for: setting), for: setting)
             }
@@ -183,7 +187,6 @@ nonisolated struct SettingsReader: Sendable {
         case .handoff:
             return toggle(host("com.apple.coreservices.useractivityd", "ActivityAdvertisingAllowed"), for: setting)
         case .safariDevelopMenu:
-            guard hasFullDiskAccess else { return .unknown(.needsFullDiskAccess) }
             return toggle(user("com.apple.Safari", "IncludeDevelopMenu"), for: setting)
         case .textEditUTF8:
             let keys = ["PlainTextEncoding", "PlainTextEncodingForWrite"]
@@ -405,6 +408,9 @@ nonisolated enum FullDiskAccess {
     static var isGranted: Bool {
         FileHandle(forReadingAtPath: "/Library/Application Support/com.apple.TCC/TCC.db") != nil
     }
+
+    /// Under a result that says nothing was found, when these folders weren't looked in.
+    static let notSearched = String(localized: "Desktop, Documents, and Downloads weren't searched, since Sammy doesn't have Full Disk Access.")
 
     /// Folders in a home that macOS guards. Without Full Disk Access, reading one either stops
     /// to ask for permission (Desktop, Documents, Downloads, other apps' data) or fails.

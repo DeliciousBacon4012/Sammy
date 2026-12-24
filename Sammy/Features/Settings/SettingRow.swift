@@ -14,6 +14,8 @@ struct SettingRow: View {
     let queued: SettingsModel.PendingChange?
     /// macOS changed it back right after Sammy set it.
     let notKept: Bool
+    /// Something changed it after Sammy set it, found when Sammy opened.
+    let changedSince: Bool
     /// Changes the setting: a value in the control's stored form, or nil for an action.
     let change: (Value?) -> Void
     @Environment(\.rowDisplay) private var display
@@ -31,8 +33,11 @@ struct SettingRow: View {
                         StateBadge(title: "Waits for Restart", color: .purple)
                             .help("Applies right before the Mac restarts. Use Restart and Apply at the bottom.")
                     } else if pending != nil {
-                        StateBadge(title: "Pending", color: .blue)
+                        StateBadge(title: "Not Applied Yet", color: .blue)
                             .help("Waits for an administrator password. Apply it from the bar at the bottom.")
+                    } else if changedSince {
+                        StateBadge(title: "Changed Since", color: .orange)
+                            .help("macOS, an update, or System Settings changed this after Sammy set it. Apply Again, at the top, sets it back.")
                     } else if isChanged {
                         Circle()
                             .fill(.tint)
@@ -63,7 +68,8 @@ struct SettingRow: View {
             .accessibilityValue(
                 notKept ? Text("Not kept: macOS changed it back")
                     : queued != nil ? Text("Waiting for a restart")
-                    : pending != nil ? Text("Pending, waiting for an administrator password")
+                    : pending != nil ? Text("Not applied yet, waiting for an administrator password")
+                    : changedSince ? Text("Changed since Sammy set it")
                     : isChanged ? Text("Changed from the macOS default") : Text("")
             )
 
@@ -121,7 +127,7 @@ private struct RecommendationLine: View {
     }
 }
 
-/// A short state beside the title: Pending or Waits for Restart.
+/// A short state beside the title, like Not Applied Yet.
 private struct StateBadge: View {
     let title: LocalizedStringKey
     let color: Color
@@ -280,6 +286,7 @@ private struct SettingControl: View {
     private func unknownText(_ reason: Unreadable) -> String {
         switch reason {
         case .needsFullDiskAccess: String(localized: "Needs Full Disk Access")
+        case .neverOpened(let app): String(localized: "Open \(app.rawValue) Once First")
         case .unavailable: String(localized: "Not on This Mac")
         case .failed: String(localized: "Couldn't Read")
         }

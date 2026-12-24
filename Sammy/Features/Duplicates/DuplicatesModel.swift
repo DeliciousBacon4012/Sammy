@@ -17,76 +17,157 @@ final class DuplicatesModel {
         }
     }
 
+    /// What a search of one scope found. Kept between launches, and until a newer one is done.
+    nonisolated struct Found: Codable, Sendable {
+        let scope: LargeFiles.Scope
+        var groups: [DuplicateGroup]
+        var date = Date.now
+        /// The search was stopped before it finished, so nothing is listed.
+        let wasStopped: Bool
+    }
+
+    /// A search going on.
+    private struct Run {
+        let flag: StopFlag
+        var tally = WalkProgress.Tally()
+        var compared = (done: 0, of: 0)
+        var task: Task<Void, Never>?
+    }
+
     var scope = LargeFiles.Scope.home
     var keepRule = KeepRule.oldest {
-        didSet { if keepRule != oldValue { tickAllButKept() } }
+        didSet {
+            guard keepRule != oldValue else { return }
+            for scope in results.keys { tickAllButKept(in: scope) }
+        }
     }
-    private(set) var groups: [DuplicateGroup] = []
-    private(set) var isFinding = false
-    private(set) var hasFound = false
-    private(set) var wasStopped = false
+    private var results: [LargeFiles.Scope: Found] = [:]
+    private var runs: [LargeFiles.Scope: Run] = [:]
+    private var ticked: [LargeFiles.Scope: Set<URL>] = [:]
+
+    /// What the scope shown has.
+    var found: Found? { results[scope] }
+    private(set) var groups: [DuplicateGroup] {
+        get { found?.groups ?? [] }
+        set { results[scope]?.groups = newValue }
+    }
+    var hasFound: Bool { found != nil }
+    var wasStopped: Bool { found?.wasStopped ?? false }
+    /// The scope shown is being searched. The other one may be too.
+    var isFinding: Bool { runs[scope] != nil }
     /// How far the walk has got, then how many files are compared.
-    private(set) var tally = WalkProgress.Tally()
-    private(set) var compared = (done: 0, of: 0)
-    var chosen: Set<URL> = []
+    var tally: WalkProgress.Tally { runs[scope]?.tally ?? last.tally }
+    var compared: (done: Int, of: Int) { runs[scope]?.compared ?? last.compared }
+    private var last = (tally: WalkProgress.Tally(), compared: (done: 0, of: 0))
+    var chosen: Set<URL> {
+        get { ticked[scope] ?? [] }
+        set { ticked[scope] = newValue }
+    }
 
     let apps: AppsModel
     /// The home folder searched. Debug commands point it at sample files.
     @ObservationIgnored var home: URL
-    @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private var flag: StopFlag?
+    @ObservationIgnored private let saver: ListSaver<Found>
+    @ObservationIgnored private var hasLoaded = false
 
-    init(apps: AppsModel, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    init(apps: AppsModel, home: URL = FileManager.default.homeDirectoryForCurrentUser, saved: SavedList<Found> = SavedList(url: nil)) {
         self.apps = apps
         self.home = home
+        saver = ListSaver(saved)
     }
 
-    /// Searches again from the start, stopping a search already going.
+    /// Brings back what the last launch found, then searches for the first time if there's
+    /// nothing to show.
+    func load() async {
+        await loadSaved()
+        findIfNeeded()
+    }
+
+    /// Any call after the first changes nothing.
+    private func loadSaved() async {
+        let saved = await Self.stillThere(saver.list)
+        guard !hasLoaded else { return }
+        hasLoaded = true
+        for found in saved where results[found.scope] == nil {
+            results[found.scope] = found
+            tickAllButKept(in: found.scope)
+        }
+    }
+
+    /// The saved lists, without copies that are gone or changed.
+    @concurrent
+    private static func stillThere(_ saved: SavedList<Found>) async -> [Found] {
+        await saved.load().map { found in
+            var found = found
+            found.groups = found.groups.compactMap { group in
+                var group = group
+                group.files.removeAll { !isUnchanged($0, length: group.length) }
+                return group.files.count > 1 ? group : nil
+            }
+            return found
+        }
+    }
+
+    /// Searches the scope shown only if it hasn't been.
+    func findIfNeeded() {
+        if !hasFound, !isFinding { find() }
+    }
+
+    /// Searches the scope shown from the start, stopping a search of it already going. The last
+    /// list stays until the new one is done.
     func find() {
-        flag?.set()
-        task?.cancel()
+        let scope = scope
+        runs[scope]?.flag.set()
         let flag = StopFlag()
-        self.flag = flag
         let progress = DuplicateProgress()
-        isFinding = true
-        wasStopped = false
-        tally = WalkProgress.Tally()
-        compared = (0, 0)
-        let (scope, readsProtected) = (scope, apps.hasFullDiskAccess)
-        task = Task {
+        runs[scope] = Run(flag: flag)
+        let readsProtected = apps.hasFullDiskAccess
+        runs[scope]?.task = Task {
             let watch = Task {
                 while !Task.isCancelled {
-                    tally = progress.walk.tally
-                    compared = progress.compared
+                    if runs[scope]?.flag === flag {
+                        runs[scope]?.tally = progress.walk.tally
+                        runs[scope]?.compared = progress.compared
+                    }
                     try? await Task.sleep(for: .milliseconds(250))
                 }
             }
-            let found = await Duplicates.find(scope, home: home, readsProtected: readsProtected, progress: progress, stop: flag)
+            let groups = await Duplicates.find(scope, home: home, readsProtected: readsProtected, progress: progress, stop: flag)
             watch.cancel()
-            guard self.flag === flag else { return }
-            tally = progress.walk.tally
-            compared = progress.compared
-            groups = found.compactMap { group in
+            await loadSaved()
+            // A newer search took over.
+            guard runs[scope]?.flag === flag else { return }
+            runs[scope] = nil
+            last = (progress.walk.tally, progress.compared)
+            guard !flag.isSet || results[scope] == nil else { return }
+            let shown = groups.compactMap { group in
                 var group = group
                 group.files.removeAll { apps.isHiddenInDryRun($0.url) }
                 return group.files.count > 1 ? group : nil
             }
-            sortGroups()
-            tickAllButKept()
-            wasStopped = flag.isSet
-            isFinding = false
-            hasFound = true
-            self.flag = nil
+            results[scope] = Found(scope: scope, groups: shown.sorted { freed(by: $0) > freed(by: $1) }, wasStopped: flag.isSet)
+            tickAllButKept(in: scope)
+            save()
         }
     }
 
-    /// Stops the search. Nothing is listed, since the comparison didn't finish.
+    /// Stops the search. A list from before stays; without one nothing is listed, since the
+    /// comparison didn't finish.
     func stop() {
-        flag?.set()
+        runs[scope]?.flag.set()
     }
 
     func waitForFinding() async {
-        await task?.value
+        await runs[scope]?.task?.value
+    }
+
+    /// Keeps whole lists for the next launch.
+    private func save() {
+        saver.save(results.values.filter { !$0.wasStopped })
+    }
+
+    func finishSaving() async {
+        await saver.finish()
     }
 
     /// The copy the rule keeps.
@@ -111,24 +192,31 @@ final class DuplicatesModel {
     }
 
     /// Ticks every copy but the kept one in each group.
-    func tickAllButKept() {
-        chosen = Set(groups.flatMap { group in
+    private func tickAllButKept(in scope: LargeFiles.Scope) {
+        ticked[scope] = Set((results[scope]?.groups ?? []).flatMap { group in
             let kept = kept(in: group)?.url
             return group.files.map(\.url).filter { $0 != kept }
         })
     }
 
-    /// Moves the ticked copies to the Trash as one removal for Put Back. In a group with every
-    /// copy ticked, the kept one stays.
+    /// Moves the ticked copies to the Trash as one removal for Put Back. One copy always stays:
+    /// in a group with every copy ticked, or whose other copies went away since the search, it's
+    /// the kept one or else the first. Copies changed since the search aren't copies anymore, so
+    /// they stay too and leave the list.
     func remove() async {
         var moving: [DuplicateFile] = []
-        for group in groups {
+        for index in groups.indices {
+            let length = groups[index].length
+            groups[index].files.removeAll { !Self.isUnchanged($0, length: length) }
+            let group = groups[index]
             var ticked = group.files.filter { chosen.contains($0.url) }
             if ticked.count == group.files.count, let kept = kept(in: group) {
                 ticked.removeAll { $0.url == kept.url }
             }
             moving += ticked
         }
+        groups.removeAll { $0.files.count < 2 }
+        chosen.formIntersection(groups.flatMap(\.files).map(\.url))
         guard !moving.isEmpty else { return }
         await apps.moveToTrash(
             moving.map { Leftover(url: $0.url, kind: .file, needsAdmin: false) },
@@ -142,9 +230,14 @@ final class DuplicatesModel {
             return group.files.count > 1 ? group : nil
         }
         chosen.subtract(gone)
+        save()
     }
 
-    private func sortGroups() {
-        groups.sort { freed(by: $0) > freed(by: $1) }
+    /// Whether a copy is still there with the size and date it had when it was compared.
+    nonisolated private static func isUnchanged(_ file: DuplicateFile, length: Int64) -> Bool {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.url.path),
+              (attributes[.size] as? NSNumber)?.int64Value == length else { return false }
+        guard let then = file.modified, let now = attributes[.modificationDate] as? Date else { return true }
+        return abs(now.timeIntervalSince(then)) < 1
     }
 }

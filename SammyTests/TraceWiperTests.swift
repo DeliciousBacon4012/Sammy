@@ -82,6 +82,52 @@ final class TraceWiperTests: XCTestCase {
         XCTAssertFalse(Trace.recentItems.isWipeable)
     }
 
+    /// Commands, previews, and crash reports go; everything beside them stays. A dry run keeps all.
+    func testClearsHistoryPreviewsAndCrashReports() async throws {
+        func write(_ path: String, _ text: String) throws {
+            let url = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: folder.appendingPathComponent(path).path) }
+        try write(".zsh_history", "ls\nssh secret\n")
+        try write(".zsh_sessions/A.history", "ls\n")
+        try write(".zsh_sessions/B.historynew", "ls\n")
+        try write(".zsh_sessions/A.session", "state")
+        try write("Library/Logs/DiagnosticReports/App.ips", "crash")
+        try write("Library/Logs/DiagnosticReports/Retired/Old.ips", "crash")
+        try write("Library/Logs/Other.log", "log")
+        let all: Set<Trace> = [.terminalHistory, .previews, .crashReports]
+        let commands = FakeCommands()
+        commands.set(.qlmanage, ["-r", "cache"], "")
+        var wiper = TraceWiper(preferences: FakePreferences(), relauncher: FakeRelauncher(), downloadLog: folder.appendingPathComponent("none"), home: folder, commands: commands, isDryRun: true)
+        _ = await wiper.wipe(all)
+        XCTAssertTrue(commands.runs.isEmpty)
+        let commandCount = await wiper.count(.terminalHistory)
+        let reports = await wiper.count(.crashReports)
+        XCTAssertEqual(commandCount, 2)
+        XCTAssertEqual(reports, 2)
+
+        wiper.isDryRun = false
+        let failed = await wiper.wipe(all)
+        XCTAssertTrue(failed.isEmpty)
+        XCTAssertEqual(commands.runs, [["-r", "cache"]])
+        let commandsLeft = await wiper.count(.terminalHistory)
+        let reportsLeft = await wiper.count(.crashReports)
+        XCTAssertEqual(commandsLeft, 0)
+        XCTAssertEqual(reportsLeft, 0)
+        XCTAssertTrue(exists(".zsh_history"), "Emptied, not deleted")
+        XCTAssertFalse(exists(".zsh_sessions/A.history"))
+        XCTAssertFalse(exists(".zsh_sessions/B.historynew"))
+        XCTAssertTrue(exists(".zsh_sessions/A.session"))
+        XCTAssertTrue(exists("Library/Logs/Other.log"))
+
+        commands.set(.qlmanage, ["-r", "cache"], status: 1, "")
+        let refused = await wiper.wipe([.previews])
+        XCTAssertEqual(refused, [.previews])
+        XCTAssertFalse(Trace.terminalHistory.isIncludedAtFirst)
+    }
+
     // MARK: - Helpers
 
     /// A download log shaped like Launch Services' own, with one entry per URL.

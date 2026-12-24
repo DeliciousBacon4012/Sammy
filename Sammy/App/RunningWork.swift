@@ -34,13 +34,6 @@ struct RunningWork {
     let verify: VerifyModel
     let tools: CleanUpTools
 
-    /// Pages with something going on now.
-    var busyPages: Set<SettingsModel.SidebarItem> {
-        var pages: Set<SettingsModel.SidebarItem> = []
-        for (page, isBusy) in states where isBusy { pages.insert(page) }
-        return pages
-    }
-
     func isBusy(_ page: SettingsModel.SidebarItem) -> Bool {
         states.contains { $0.page == page && $0.isBusy }
     }
@@ -72,10 +65,8 @@ struct RunningWork {
         return names
     }
 
-    /// Changes kept only while Sammy runs, which quitting drops.
-    var droppedByQuitting: Int {
-        settings.pendingAdmin.count + settings.restartQueue.count
-    }
+    /// Changes the Mac doesn't have yet. They're kept for next time.
+    var unapplied: Int { settings.unappliedCount }
 
     private var states: [(page: SettingsModel.SidebarItem, isBusy: Bool)] {
         [
@@ -156,6 +147,7 @@ extension SettingsModel.SidebarItem {
         case .duplicates: String(localized: "Duplicates")
         case .maintenance: String(localized: "Maintenance")
         case .smartCare: String(localized: "Smart Care")
+        case .setUp: String(localized: "Set Up This Mac")
         }
     }
 }

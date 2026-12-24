@@ -7,6 +7,25 @@
     <link>https://github.com/DeliciousBacon4012/Sammy</link>
     <language>en</language>
     <item>
+      <title>Sammy 1.5.0</title>
+      <pubDate>Thu, 24 Dec 2026 16:23:36 -0500</pubDate>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+        <ul>
+          <li>Set Up This Mac saves every setting to one file and puts them all back after a wipe, with one password.</li>
+          <li>Changes waiting for a password or a restart are kept when you quit or restart. Sammy then checks that every setting stuck and offers Apply Again for any that didn't.</li>
+          <li>Ask Sammy: type what you want in the search field, on Macs with Apple Intelligence. You review the changes before anything happens.</li>
+          <li>Scans keep their results when you switch tabs or quit, list files faster, and have a new Disk Map and result screens.</li>
+          <li>Encrypted DNS with Quad9 or Cloudflare.</li>
+          <li>Wipe Traces also covers Terminal history, file previews, and crash reports, off until you choose them.</li>
+          <li>Duplicates never trashes the last good copy, and Smart Care says All Clear only when nothing needs a look.</li>
+        </ul>
+      ]]></description>
+      <enclosure url="https://github.com/DeliciousBacon4012/Sammy/releases/download/v1.5.0/Sammy-1.5.0.dmg" type="application/octet-stream" sparkle:edSignature="gsfbWct3ZPyDRodbinBqUjHAvdWmxPFQ1ICXhvB2pu4ir8R0OJN6FMRqckcdJ6frPQad1a+Ukadh6MKwFx5UCg==" length="10859897" />
+    </item>
+    <item>
       <title>Sammy 1.4.0</title>
       <pubDate>Wed, 02 Dec 2026 09:23:11 -0500</pubDate>
       <sparkle:version>6</sparkle:version>

@@ -15,17 +15,8 @@ struct AppsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .dropDestination(for: URL.self) { urls, _ in
                 model.open(urls)
-            } isTargeted: { targeted in
-                withAnimation(.response) { isDropTargeted = targeted }
-            }
-            .overlay {
-                if isDropTargeted {
-                    RoundedRectangle(cornerRadius: Design.radiusM)
-                        .strokeBorder(.tint, lineWidth: 3)
-                        .padding(Design.spacingS)
-                        .allowsHitTesting(false)
-                }
-            }
+            } isTargeted: { isDropTargeted = $0 }
+            .dropHighlight(isDropTargeted)
             .inspector(isPresented: $showsInspector) {
                 AppInspector(model: model, permissions: permissions)
                     .inspectorColumnWidth(min: 280, ideal: 330, max: 420)
@@ -110,7 +101,7 @@ struct AppsView: View {
     }
 
     private var subtitle: String {
-        let count = String(localized: "\(model.listed.count) apps")
+        let count = model.listed.count == 1 ? String(localized: "1 app") : String(localized: "\(model.listed.count) apps")
         guard let total = model.totalSize else {
             return model.hasScanned ? String(localized: "\(count) · Measuring…") : count
         }

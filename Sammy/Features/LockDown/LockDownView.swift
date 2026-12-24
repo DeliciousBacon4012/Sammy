@@ -23,7 +23,7 @@ struct LockDownView: View {
             } header: {
                 Text("Steps")
             } footer: {
-                Text("They run in this order, so apps quit before their disks are ejected and the screen locks last. Lock Down is in the menu bar too.")
+                Text("They run in this order: the screen locks right away, and apps quit before their disks are ejected. Lock Down is in the menu bar too.")
                     .foregroundStyle(.secondary)
             }
             Section {

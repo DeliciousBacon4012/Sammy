@@ -7,7 +7,10 @@ import SwiftUI
 struct WelcomeView: View {
     let loginItem: LoginItem
     let isDryRun: Bool
+    /// Asks for a saved setup in the main window.
+    let setUpFromFile: () -> Void
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
     @State private var checklist: WelcomeChecklist?
 
     static let shownKey = "welcomeShown"
@@ -23,11 +26,19 @@ struct WelcomeView: View {
                 Spacer()
             }
             HStack {
+                Button("Set Up from a File…") {
+                    dismissWindow(id: WindowID.welcome)
+                    openWindow(id: "main")
+                    setUpFromFile()
+                }
+                .controlSize(.large)
+                .buttonStyle(.glass)
+                .help("Put back the settings you saved on another Mac, or before erasing this one")
                 Spacer()
                 Button("Done") { dismissWindow(id: WindowID.welcome) }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.glassProminent)
             }
             .padding(.horizontal, Design.spacingXL)
             .padding(.top, Design.spacingS)
@@ -71,14 +82,17 @@ struct WelcomeView: View {
                 }
             }
             .padding(.top, Design.spacingXS)
+            // Room for the glass's edge, which the list below would cover.
+            .padding(.bottom, Design.spacingS)
         }
     }
 
     private func feature(_ title: LocalizedStringKey, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
             .font(.callout.weight(.medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.horizontal, Design.spacingM)
+            // One height for all, whatever the symbol's own.
+            .frame(height: 30)
             .glassEffect(.regular, in: .capsule)
     }
 }
@@ -104,7 +118,7 @@ private struct FirstLaunchWelcome: ViewModifier {
     }
 }
 
-/// Help › Welcome to Sammy, and Settings › General › Show Welcome Again.
+/// Settings › General › Show Welcome Again.
 struct ShowWelcomeButton: View {
     var title: LocalizedStringKey = "Welcome to Sammy"
     @Environment(\.openWindow) private var openWindow
@@ -245,77 +259,5 @@ private struct WelcomeChecklistForm: View {
         ) {
             EmptyView()
         }
-    }
-}
-
-/// Where a row stands. Green means it's working, orange that Sammy can't do part of its job
-/// without it, and gray that it's up to you.
-private enum ChecklistState: Hashable {
-    case done, needed, optional
-
-    var symbol: String {
-        switch self {
-        case .done: "checkmark.circle.fill"
-        case .needed: "exclamationmark.circle.fill"
-        case .optional: "circle.dashed"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .done: .green
-        case .needed: .orange
-        case .optional: .secondary
-        }
-    }
-}
-
-/// One thing to allow: its symbol, name, and reason, its status on the trailing side, and
-/// whatever changes it underneath. The symbols move when the status changes.
-private struct ChecklistRow<Actions: View>: View {
-    let symbol: String
-    let title: LocalizedStringKey
-    let reason: LocalizedStringKey
-    let state: ChecklistState
-    let status: LocalizedStringKey
-    @ViewBuilder let actions: Actions
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Design.spacingM) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .symbolRenderingMode(.hierarchical)
-                .frame(width: 32, height: 28)
-                .symbolEffect(.bounce, value: state)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Design.spacingS) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(title)
-                            .font(.headline)
-                        Spacer(minLength: Design.spacingS)
-                        Label {
-                            Text(status)
-                        } icon: {
-                            Image(systemName: state.symbol)
-                                .foregroundStyle(state.color)
-                                .contentTransition(.symbolEffect(.replace))
-                        }
-                        .font(.callout)
-                    }
-                    Text(reason)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                actions
-            }
-        }
-        .padding(.vertical, Design.spacingXS)
-        .symbolEffectsRemoved(reduceMotion)
-        .animation(.response, value: state)
-        .accessibilityElement(children: .contain)
     }
 }

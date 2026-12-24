@@ -10,6 +10,8 @@ final class SettingsModel {
     enum SidebarItem: Hashable {
         /// One scan for everything Clean Up and Protection look at.
         case smartCare
+        /// Every setting in one file, for after a wipe.
+        case setUp
         case all
         /// A few categories together, like System Settings' groups of panes.
         case group(CategoryGroup)
@@ -71,7 +73,7 @@ final class SettingsModel {
         case maintenance
 
         /// A tool rather than a list of settings.
-        var isTool: Bool { [.smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance].contains(self) }
+        var isTool: Bool { [.smartCare, .setUp, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -100,9 +102,15 @@ final class SettingsModel {
     /// Regular apps that pick up a change only once they're reopened.
     private(set) var appsToReopen: [RelaunchedApp] = []
     /// Admin changes waiting for the administrator password, in the order they were made.
-    private(set) var pendingAdmin: [PendingChange] = []
+    private(set) var pendingAdmin: [PendingChange] = [] {
+        didSet { if pendingAdmin != oldValue { saveWaiting() } }
+    }
     /// Changes that can break things, waiting to be applied right before a restart.
-    private(set) var restartQueue: [PendingChange] = []
+    private(set) var restartQueue: [PendingChange] = [] {
+        didSet { if restartQueue != oldValue { saveWaiting() } }
+    }
+    /// Settings that aren't what Sammy set them to anymore, and the value to set again.
+    private(set) var changedSince: [ProposedChange] = []
     private(set) var isApplyingAdmin = false
     /// A batch of changes shown in a sheet before any of them is made.
     var review: BatchReview?
@@ -138,7 +146,8 @@ final class SettingsModel {
     @ObservationIgnored private let listed: [Setting]
     /// How long after a change to read it back, once the Dock or Finder has restarted.
     @ObservationIgnored var verifyDelay: Duration = .seconds(2)
-    @ObservationIgnored private var hasLoadedHistory = false
+    @ObservationIgnored private var hasLoadedLists = false
+    @ObservationIgnored private let waitingSaver: ListSaver<PendingChange>
     @ObservationIgnored private var pendingRelaunch: Set<RelaunchedApp> = []
     @ObservationIgnored private var relaunchTask: Task<Void, Never>?
 
@@ -146,10 +155,13 @@ final class SettingsModel {
         static let tags = "filter.tags"
         static let ratings = "filter.ratings"
         static let show = "filter.show"
+        /// Changes, by ID, the user chose not to apply again.
+        static let leftAsIs = "history.leftAsIs"
     }
 
     init(services: SammyServices, defaults: UserDefaults = .standard, catalog: [Setting] = Catalog.all) {
         self.services = services
+        waitingSaver = ListSaver(services.waiting)
         isDryRun = services.isDryRun
         self.defaults = defaults
         self.catalog = catalog
@@ -163,16 +175,117 @@ final class SettingsModel {
     func refresh() async {
         guard !isReading else { return }
         isReading = true
-        if !hasLoadedHistory {
-            hasLoadedHistory = true
+        var waiting: [PendingChange]?
+        if !hasLoadedLists {
+            hasLoadedLists = true
             history = await services.history.load()
+            waiting = await services.waiting.load()
         }
         if let check = services.checkFullDiskAccess { services.reader.hasFullDiskAccess = check() }
         let reader = services.reader
         async let status = reader.readSystemStatus()
         readings = await reader.readAll(catalog)
         systemStatus = await status
+        if let waiting {
+            bringBack(waiting)
+            findChangedSince()
+        }
+        dropWhatsDone()
         isReading = false
+    }
+
+    // MARK: After quitting or a restart
+
+    /// Holds the changes that were waiting when Sammy last quit or the Mac restarted.
+    private func bringBack(_ waiting: [PendingChange]) {
+        for change in waiting {
+            guard let setting = listed.first(where: { $0.id == change.settingID }) else { continue }
+            if setting.waitsForRestart {
+                Self.hold(setting, change.value, in: &restartQueue, current: readings[setting.id])
+            } else if SettingsApplier.support(for: setting) == .admin {
+                Self.hold(setting, change.value, in: &pendingAdmin, current: readings[setting.id])
+            }
+        }
+    }
+
+    /// Lists every setting that lost the value Sammy gave it: macOS, an update, or the user in
+    /// System Settings changed it. Looked for once each launch, so it catches what a restart
+    /// undid without questioning every change made elsewhere while Sammy is open.
+    private func findChangedSince() {
+        let leftAsIs = Set(defaults.stringArray(forKey: Keys.leftAsIs) ?? [])
+        changedSince = listed.compactMap { setting in
+            guard let entry = history.last(where: { $0.settingID == setting.id }), let value = entry.value,
+                  !leftAsIs.contains(entry.id.uuidString), pending(for: setting) == nil, queued(for: setting) == nil,
+                  let reading = readings[setting.id], Self.holds(reading, value) == false
+            else { return nil }
+            return ProposedChange(setting: setting, value: value)
+        }
+        if !changedSince.isEmpty {
+            Log.apply.info("Changed since Sammy set them: \(self.changedSince.map(\.id).joined(separator: ", "), privacy: .public)")
+        }
+    }
+
+    /// Whether a setting still has `value`, or nil when it can't be read.
+    private static func holds(_ reading: Reading, _ value: Value) -> Bool? {
+        switch reading {
+        case .value(let now, _): plain(now).matches(plain(value))
+        case .notSet: plain(value) == .string("")
+        case .action, .unknown: nil
+        }
+    }
+
+    /// Text as macOS keeps it: no spaces around it, and a path's ~ spelled out.
+    private static func plain(_ value: Value) -> Value {
+        guard case .string(let text) = value else { return value }
+        return .string(SettingsApplier.expanded(text, home: NSHomeDirectory()))
+    }
+
+    /// Lets go of anything the Mac already has, like a firewall turned on in System Settings.
+    private func dropWhatsDone() {
+        func isDone(_ change: PendingChange) -> Bool {
+            switch (readings[change.settingID], change.value) {
+            case (.value(let now, _), let value?): now.matches(value)
+            case (.action(let done), nil): done
+            default: false
+            }
+        }
+        pendingAdmin.removeAll(where: isDone)
+        restartQueue.removeAll(where: isDone)
+        changedSince.removeAll { change in readings[change.id].flatMap { Self.holds($0, change.value) } == true }
+    }
+
+    /// Opens the review sheet with everything that changed since Sammy set it, all ticked.
+    func reviewChangedSince() {
+        guard !changedSince.isEmpty else { return }
+        review = BatchReview(
+            title: String(localized: "Apply Again"),
+            message: String(localized: "macOS, an update, or System Settings changed these after Sammy set them. Untick any you want to keep as they are now."),
+            changes: changedSince,
+            chosen: Set(changedSince.map(\.id))
+        )
+    }
+
+    /// Leaves those settings as they are now, and doesn't bring them up again.
+    func leaveAsIs() {
+        let latest = changedSince.compactMap { change in history.last { $0.settingID == change.id }?.id.uuidString }
+        let known = Set(history.map(\.id.uuidString))
+        defaults.set((defaults.stringArray(forKey: Keys.leftAsIs) ?? []).filter(known.contains) + latest, forKey: Keys.leftAsIs)
+        changedSince = []
+    }
+
+    private func saveWaiting() {
+        waitingSaver.save(pendingAdmin + restartQueue)
+    }
+
+    /// Returns once every waiting change is on disk.
+    func finishSaving() async {
+        await waitingSaver.finish()
+    }
+
+    /// The setting was just set or put back, so nothing from before counts.
+    private func clearMarks(on setting: Setting) {
+        notKept.remove(setting.id)
+        changedSince.removeAll { $0.id == setting.id }
     }
 
     // MARK: Status bar
@@ -226,6 +339,7 @@ final class SettingsModel {
         guard SettingsApplier.support(for: setting) != .later else { return String(localized: "Sammy can't change this yet.") }
         switch readings[setting.id] {
         case nil: return String(localized: "Still reading this setting.")
+        case .unknown(.neverOpened(let app)): return String(localized: "Open \(app.rawValue) once first, so macOS makes the place its settings live.")
         case .unknown: return String(localized: "Sammy couldn't read this setting.")
         default: return nil
         }
@@ -263,7 +377,7 @@ final class SettingsModel {
         let entry = HistoryEntry(settingID: setting.id, value: value, summary: Self.summary(of: value, for: setting), restores: restores)
         history.append(entry)
         registerUndo(of: entry, setting: setting, undoManager: undoManager)
-        notKept.remove(setting.id)
+        clearMarks(on: setting)
         await reread(setting)
         scheduleRelaunch(setting.relaunches)
         if let value { scheduleCheck(setting, wrote: value) }
@@ -302,7 +416,7 @@ final class SettingsModel {
             }
             try await Task.detached { try applier.undo(entry.restores) }.value
             history.removeAll { $0.id == entry.id }
-            notKept.remove(setting.id)
+            clearMarks(on: setting)
             await services.history.save(history)
             // Redo applies the same change again, copying what it overwrites afresh.
             undoManager?.registerUndo(withTarget: self) { model in
@@ -328,7 +442,9 @@ final class SettingsModel {
 
         let admin = newestFirst.filter { !Self.adminCommands(in: $0).isEmpty }
         if !admin.isEmpty {
-            let prompt = String(localized: "Sammy needs an administrator password to undo \(admin.count) changes.")
+            let prompt = admin.count == 1
+                ? String(localized: "Sammy needs an administrator password to undo 1 change.")
+                : String(localized: "Sammy needs an administrator password to undo \(admin.count) changes.")
             do {
                 let results = try await services.admin.run(admin.map(Self.adminCommands), prompt: prompt)
                 for (entry, worked) in zip(admin, results) where worked { undone.insert(entry.id) }
@@ -349,6 +465,7 @@ final class SettingsModel {
             }
         }
         history.removeAll { undone.contains($0.id) }
+        changedSince = []
         await services.history.save(history)
         await refresh()
         scheduleRelaunch(relaunches)
@@ -363,11 +480,16 @@ final class SettingsModel {
     // MARK: Admin changes
 
     /// One admin change waiting for the password.
-    struct PendingChange: Hashable, Identifiable {
+    nonisolated struct PendingChange: Hashable, Identifiable, Codable, Sendable {
         let settingID: String
         /// In the control's stored form; nil for an action.
         let value: Value?
         var id: String { settingID }
+    }
+
+    /// The settings those changes are for, by name.
+    func titles(of changes: [PendingChange]) -> String {
+        changes.compactMap { setting($0.settingID)?.title }.formatted(.list(type: .and))
     }
 
     func pending(for setting: Setting) -> PendingChange? {
@@ -440,6 +562,7 @@ final class SettingsModel {
             }
         }
         await services.history.save(history)
+        await finishSaving()
 
         guard failed.isEmpty else {
             errorMessage = String(localized: "Couldn't change: \(failed.joined(separator: ", ")). Sammy didn't restart the Mac.")
@@ -496,6 +619,7 @@ final class SettingsModel {
             )
             history.append(entry)
             registerUndo(of: entry, setting: plan.setting, undoManager: undoManager)
+            clearMarks(on: plan.setting)
             // Shown at once; a dry run never changes the Mac, so reading it again would undo the view.
             readings[plan.setting.id] = plan.change.value.map { .value($0, isDefault: plan.setting.macDefault?.matches($0) ?? false) } ?? .action(done: true)
             if !isDryRun { await reread(plan.setting) }
@@ -616,6 +740,23 @@ final class SettingsModel {
         )
     }
 
+    /// The settings Ask Sammy may change, with what each is now. Risky ones are left to their own
+    /// rows, whose notes say what they cost.
+    var askable: [(setting: Setting, now: Value?)] {
+        listed.filter { $0.rating != .risky && !$0.isGuide && blocker(for: $0) == nil && pending(for: $0) == nil && queued(for: $0) == nil }
+            .map { ($0, readings[$0.id]?.value ?? $0.macDefault) }
+    }
+
+    /// Opens the review sheet with what Ask Sammy picked.
+    func reviewAnswer(_ changes: [ProposedChange], to request: String) {
+        review = BatchReview(
+            title: "“\(request)”",
+            message: String(localized: "Apple Intelligence picked these on this Mac. It can be wrong, so untick any you don't want. Each change can be undone from History."),
+            changes: changes,
+            chosen: Set(changes.map(\.id))
+        )
+    }
+
     /// Makes the ticked changes in the review sheet and closes it.
     func applyReview(undoManager: UndoManager?) async {
         guard let review else { return }
@@ -684,11 +825,18 @@ final class SettingsModel {
     }
 
     /// This Mac's setup as Sammy reads it now: every setting with a value other than macOS's
-    /// own. Guides and one-time actions aren't kept.
+    /// own. What you set but the Mac doesn't have, because it still waits or macOS undid it, is
+    /// kept as you set it. Guides and one-time actions aren't kept.
     func currentProfile() -> Profile {
         var settings: [String: Value] = [:]
         for setting in listed where !setting.isGuide {
             if case .value(let value, isDefault: false) = readings[setting.id] { settings[setting.id] = value }
+        }
+        let wanted = changedSince.map { ($0.id, $0.value) } + (pendingAdmin + restartQueue).compactMap { change in change.value.map { (change.settingID, $0) } }
+        for (id, value) in wanted {
+            guard let setting = setting(id), !setting.isGuide else { continue }
+            if case .action = setting.control { continue }
+            settings[id] = setting.macDefault?.matches(value) == true ? nil : value
         }
         let system = ProcessInfo.processInfo.operatingSystemVersion
         return Profile(settings: settings, saved: .now, macOS: "\(system.majorVersion).\(system.minorVersion)")
@@ -704,9 +852,9 @@ final class SettingsModel {
             if !hasRead { await refresh() }
             reviewProfile(profile, named: name)
         } catch Profile.Failure.newerVersion {
-            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "“\(name)” was saved by a newer version of Sammy. Update Sammy to apply it."))
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Setup"), message: String(localized: "“\(name)” was saved by a newer version of Sammy. Update Sammy to apply it."))
         } catch {
-            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "Sammy couldn't read “\(url.lastPathComponent)” as a profile."))
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Setup"), message: String(localized: "Sammy couldn't read “\(url.lastPathComponent)” as a saved setup."))
         }
     }
 
@@ -715,6 +863,7 @@ final class SettingsModel {
     func reviewProfile(_ profile: Profile, named name: String) {
         var changes: [ProposedChange] = []
         var matching = 0
+        var needAccess = 0
         var leftOut = profile.settings.keys.filter { id in !listed.contains { $0.id == id } }.count
         for setting in listed {
             guard let raw = profile.settings[setting.id] else { continue }
@@ -728,14 +877,17 @@ final class SettingsModel {
                 continue
             }
             guard !setting.isGuide, blocker(for: setting) == nil else {
-                leftOut += 1
+                if setting.needs.contains(.fullDiskAccess), !services.reader.hasFullDiskAccess { needAccess += 1 } else { leftOut += 1 }
                 continue
             }
             changes.append(ProposedChange(setting: setting, value: value))
         }
-        let left = leftOut == 0 ? "" : " " + (leftOut == 1
+        let access = needAccess == 0 ? "" : " " + (needAccess == 1
+            ? String(localized: "1 needs Full Disk Access. Allow it, then open the file again.")
+            : String(localized: "\(needAccess) need Full Disk Access. Allow it, then open the file again."))
+        let left = access + (leftOut == 0 ? "" : " " + (leftOut == 1
             ? String(localized: "1 can't be changed here or isn't in this version of Sammy, and is left out.")
-            : String(localized: "\(leftOut) can't be changed here or aren't in this version of Sammy, and are left out."))
+            : String(localized: "\(leftOut) can't be changed here or aren't in this version of Sammy, and are left out.")))
         guard !changes.isEmpty else {
             profileNotice = ProfileNotice(title: String(localized: "Nothing to Change"), message: String(localized: "This Mac already matches “\(name)”.") + left)
             return
@@ -750,8 +902,11 @@ final class SettingsModel {
 
     // MARK: For the menu bar
 
-    /// Changes waiting for a password or a restart.
-    var waitingCount: Int { pendingAdmin.count + restartQueue.count }
+    /// Changes that wait for a password or a restart, so the Mac doesn't have them yet.
+    var unappliedCount: Int { pendingAdmin.count + restartQueue.count }
+
+    /// Everything about settings that waits for the user.
+    var waitingCount: Int { unappliedCount + changedSince.count }
 
     /// The newest change that can still be undone.
     var latestUndoable: HistoryEntry? { history.last(where: canUndo) }
@@ -789,7 +944,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance: []
+        case .smartCare, .setUp, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

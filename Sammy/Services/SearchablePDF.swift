@@ -38,6 +38,7 @@ nonisolated enum SearchablePDF {
         guard scannedPages(in: document) > 0 else { throw Failure.alreadySearchable }
         var first = CGRect.zero
         guard let context = CGContext(destination as CFURL, mediaBox: &first, limits(of: document)) else { throw Failure.unwritable }
+        if let outline = outline(of: document) { CGPDFContextSetOutline(context, outline) }
         var read = 0
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index) else { continue }
@@ -52,6 +53,8 @@ nonisolated enum SearchablePDF {
                 for line in lines { drawInvisibly(line.text, in: line.box, size: box.size, context: context) }
                 read += 1
             }
+            context.addDestination(destinationName(index) as CFString, at: CGPoint(x: 0, y: box.height))
+            copyLinks(of: page, in: document, to: context)
             context.endPDFPage()
         }
         context.closePDF()
@@ -60,6 +63,45 @@ nonisolated enum SearchablePDF {
             throw Failure.noText
         }
         return read
+    }
+
+    private static func destinationName(_ page: Int) -> String { "page-\(page)" }
+
+    /// Links to the web and to other pages work in the copy too, over the same words. Drawing a
+    /// page copies only what it looks like.
+    private static func copyLinks(of page: PDFPage, in document: PDFDocument, to context: CGContext) {
+        let shown = page.transform(for: .cropBox)
+        for link in page.annotations where link.type == "Link" {
+            let area = link.bounds.applying(shown)
+            if let url = link.url ?? (link.action as? PDFActionURL)?.url {
+                context.setURL(url as CFURL, for: area)
+            } else if let target = (link.destination ?? (link.action as? PDFActionGoTo)?.destination)?.page {
+                let index = document.index(for: target)
+                if index != NSNotFound { context.setDestination(destinationName(index) as CFString, for: area) }
+            }
+        }
+    }
+
+    /// The table of contents, down through every level.
+    private static func outline(of document: PDFDocument) -> CFDictionary? {
+        guard let root = document.outlineRoot, root.numberOfChildren > 0 else { return nil }
+        func describe(_ item: PDFOutline) -> [CFString: Any] {
+            var entry: [CFString: Any] = [kCGPDFOutlineTitle: item.label ?? ""]
+            if let url = (item.action as? PDFActionURL)?.url {
+                entry[kCGPDFOutlineDestination] = url
+            } else if let target = (item.destination ?? (item.action as? PDFActionGoTo)?.destination)?.page {
+                let index = document.index(for: target)
+                // Core Graphics counts pages from 1.
+                if index != NSNotFound { entry[kCGPDFOutlineDestination] = index + 1 }
+            }
+            let children = (0..<item.numberOfChildren).compactMap { item.child(at: $0) }.map { describe($0) }
+            if !children.isEmpty { entry[kCGPDFOutlineChildren] = children }
+            return entry
+        }
+        // Core Graphics leaves the whole list out when the root itself has a title.
+        var contents = describe(root)
+        contents[kCGPDFOutlineTitle] = nil
+        return contents as CFDictionary
     }
 
     /// The original's limits on printing and copying, under an owner password nobody knows, as

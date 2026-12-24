@@ -6,6 +6,8 @@ nonisolated protocol PreferencesReading: Sendable {
     func value(for key: PreferenceKey) -> Value?
     /// How many items an array setting holds, like the Dock's apps.
     func count(for key: PreferenceKey) -> Int?
+    /// Whether there's a place to keep the domain's settings yet.
+    func hasHome(for domain: String) -> Bool
 }
 
 /// Reads and changes preferences, and takes exact copies for undo.
@@ -36,6 +38,11 @@ nonisolated enum ApplyError: LocalizedError, Equatable {
 /// macOS's preferences, through CFPreferences, plus the system files under /Library/Preferences,
 /// which any user can read but only an admin can change.
 nonisolated struct SystemPreferences: PreferencesStore {
+    func hasHome(for domain: String) -> Bool {
+        guard Self.containerApps.contains(domain) else { return true }
+        return FileManager.default.fileExists(atPath: URL(fileURLWithPath: Self.fileDomain(for: domain)).deletingLastPathComponent().path)
+    }
+
     func value(for key: PreferenceKey) -> Value? {
         propertyList(for: key).flatMap(Value.init(propertyList:))
     }
@@ -88,7 +95,7 @@ nonisolated struct SystemPreferences: PreferencesStore {
     /// Sandboxed apps read their preferences from their container. The plain domain would reach
     /// ~/Library/Preferences, a file they no longer read, so these go to the container's file,
     /// which takes Full Disk Access.
-    static let containerApps: Set<String> = ["com.apple.Safari"]
+    static let containerApps: Set<String> = ["com.apple.Safari", "com.apple.TextEdit"]
 
     static func fileDomain(for domain: String, home: String = NSHomeDirectory()) -> String {
         guard containerApps.contains(domain) else { return domain }
@@ -103,6 +110,8 @@ nonisolated final class DryRunPreferences: PreferencesStore, @unchecked Sendable
     private let lock = NSLock()
     /// A key written in this run: its value, or nil when it was removed.
     private var overlay: [PreferenceKey: StoredValue?] = [:]
+
+    func hasHome(for domain: String) -> Bool { base.hasHome(for: domain) }
 
     func value(for key: PreferenceKey) -> Value? {
         guard let written = written(key) else { return base.value(for: key) }

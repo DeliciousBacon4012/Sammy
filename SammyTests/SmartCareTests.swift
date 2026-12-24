@@ -50,6 +50,19 @@ final class SmartCareTests: XCTestCase {
         XCTAssertEqual(care.page(.protection), .suspicious, "No malware scan ran")
     }
 
+    /// Nothing to free isn't the same as nothing to look at: upkeep is due and never takes space,
+    /// and neither does malware.
+    func testItNeverSaysAllClearWhileACardNeedsALook() async throws {
+        let care = model()
+        await care.scan()
+        // Protection reads the Mac the test runs on, so how many need a look isn't fixed.
+        XCTAssertEqual(care.result(.performance)?.needsLook, true)
+        XCTAssertEqual(care.verdict, "\(care.lookCount) to look at")
+        XCTAssertEqual(SmartCareModel.verdict(malware: nil, size: 0, lookCount: 0), "All clear")
+        XCTAssertEqual(SmartCareModel.verdict(malware: "1 malware match", size: 5_000_000, lookCount: 2), "1 malware match",
+                       "Malware comes before space to free")
+    }
+
     func testCleanupRunsOnlyTheTickedJunk() async throws {
         let cache = home.appendingPathComponent("Library/Caches/com.example.Editor")
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)

@@ -109,6 +109,7 @@ final class TranslateModel {
             running = Task {
                 await run(using: fake)
                 running = nil
+                translate()
             }
             return
         }
@@ -133,6 +134,8 @@ final class TranslateModel {
             if let current = jobs.firstIndex(where: { $0.id == job.id }) { jobs[current].state = state }
         }
         isWorking = false
+        // Files added while the last one finished after Stop.
+        if stopping, configuration != nil { translate() }
     }
 
     /// Files not started yet are dropped from the list; the one being translated finishes.

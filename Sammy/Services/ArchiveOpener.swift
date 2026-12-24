@@ -35,14 +35,29 @@ nonisolated enum ArchiveOpener {
         }
     }
 
+    /// Where archives are opened. Each gets its own folder, named after the running copy of Sammy.
+    static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SammyArchives", isDirectory: true)
+
+    /// Closes disk images and removes unpacked copies left by a Sammy that quit or crashed in the
+    /// middle of a scan. What a running copy has open stays, and so does an image that won't close.
+    static func putAwayLeftovers(in folder: URL = folder) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
+            if let owner = name.split(separator: "-").first.flatMap({ pid_t($0) }), kill(owner, 0) == 0 { continue }
+            let left = folder.appendingPathComponent(name, isDirectory: true)
+            let mount = left.appendingPathComponent("Volume", isDirectory: true).path
+            if let volume = FolderListing.volume(of: mount), volume != FolderListing.volume(of: folder.path) {
+                guard run("/usr/bin/hdiutil", ["detach", "-force", mount]) != nil else { continue }
+            }
+            try? FileManager.default.removeItem(at: left)
+        }
+    }
+
     /// Opens the archive, hands `look` the folder its contents are in, and always puts it away
     /// after. A flat package file opens; a package that's already a folder is walked as it is.
     static func open<T>(_ url: URL, kind: Kind, look: (URL) -> T) throws(Failure) -> T {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         guard size <= maxSize else { throw .tooBig }
-        let scratch = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SammyArchives", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let scratch = folder.appendingPathComponent("\(getpid())-\(UUID().uuidString)", isDirectory: true)
         guard (try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)) != nil else { throw .couldNotOpen }
         defer { try? FileManager.default.removeItem(at: scratch) }
         switch kind {
@@ -59,9 +74,10 @@ nonisolated enum ArchiveOpener {
         case .diskImage:
             if let answer = run("/usr/bin/hdiutil", ["isencrypted", url.path]), answer.contains("encrypted: YES") { throw .encrypted }
             let mount = scratch.appendingPathComponent("Volume", isDirectory: true)
+            // Set first: an attach stopped by its time limit may have opened the image anyway.
+            defer { _ = run("/usr/bin/hdiutil", ["detach", "-force", mount.path]) }
             guard run("/usr/bin/hdiutil", ["attach", "-readonly", "-nobrowse", "-noautoopen", "-noautofsck", "-noverify",
                                            "-mountpoint", mount.path, url.path]) != nil else { throw .couldNotOpen }
-            defer { _ = run("/usr/bin/hdiutil", ["detach", "-force", mount.path]) }
             return look(mount)
         }
     }
@@ -99,6 +115,11 @@ nonisolated enum ArchiveOpener {
         }
         if finished.wait(timeout: .now() + timeout) == .timedOut {
             process.terminate()
+            // Gone before anything is put away, so it can't open an image after that.
+            if finished.wait(timeout: .now() + 5) == .timedOut {
+                kill(process.processIdentifier, SIGKILL)
+                finished.wait()
+            }
             return nil
         }
         guard process.terminationStatus == 0, let data = try? Data(contentsOf: log) else { return nil }

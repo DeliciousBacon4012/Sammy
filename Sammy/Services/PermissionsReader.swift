@@ -29,14 +29,14 @@ nonisolated struct PermissionsReader: Sendable {
         var database: OpaquePointer?
         defer { sqlite3_close(database) }
         guard sqlite3_open_v2(url.path, &database, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let database else {
-            Log.settings.info("Can't read \(url.path, privacy: .public)")
+            Log.settings.info("Can't read \(url.lastPathComponent, privacy: .public)")
             return nil
         }
         sqlite3_busy_timeout(database, 2_000)
         var statement: OpaquePointer?
         let sql = "SELECT service, client, client_type, auth_value, last_modified, indirect_object_identifier FROM access"
         guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
-            Log.settings.error("The permission database isn't laid out as expected: \(url.path, privacy: .public)")
+            Log.settings.error("The permission database isn't laid out as expected: \(url.lastPathComponent, privacy: .public)")
             return nil
         }
         defer { sqlite3_finalize(statement) }

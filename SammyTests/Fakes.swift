@@ -9,6 +9,10 @@ final class FakePreferences: PreferencesStore, @unchecked Sendable {
     /// Writes to these keys seem to work but don't stick, like a key macOS no longer reads.
     var ignoredKeys: Set<PreferenceKey> = []
 
+    /// Apps never opened on this Mac, by domain.
+    var neverOpened: Set<String> = []
+
+    func hasHome(for domain: String) -> Bool { !neverOpened.contains(domain) }
     func value(for key: PreferenceKey) -> Value? { storage[key]?.value }
     func count(for key: PreferenceKey) -> Int? { (storage[key]?.propertyList as? [Any])?.count }
     func stored(for key: PreferenceKey) -> StoredValue? { storage[key] }

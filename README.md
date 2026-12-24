@@ -7,11 +7,13 @@ The Mac settings worth changing, in one list, plus tools to clean up, protect yo
 - **177 settings** in 18 categories, each with a plain-English note, a Recommended, Optional, or Risky rating, and tags like Privacy, Opsec, Speed, and Hidden (Terminal-only).
 - **Live values:** every row shows what your Mac is set to now, Sammy's recommendation beside it with Use to apply it, and marks what you've changed from macOS's default.
 - **Use Recommended:** review every Recommended setting your Mac doesn't follow yet, tick the ones you want, and apply them in one step.
-- **Profiles:** File › Save Profile… keeps your setup as a file. File › Apply Profile… shows what it would change on another Mac before anything changes.
+- **Ask Sammy:** type something like "make the Dock faster" in the search field, and Apple Intelligence picks the settings on your Mac for you to review.
+- **Set Up This Mac:** saves every setting to one file, then puts them all back after a wipe or on another Mac. It shows what would change first and asks for your password once.
 - **Status bar:** FileVault, System Integrity Protection, Gatekeeper, the firewall, Full Disk Access, and your account type at a glance, each with what it means and where to change it.
 - **Search and a Filter menu** by tag, rating, and state.
 - **Changes apply at once,** with undo (⌘Z, or History, even after quitting). The Dock, Finder, and menu bar restart for you when needed.
-- **Admin changes** (firewall, the Mac's name, Guest user, automatic updates, removing Apple apps) wait as Pending, then apply after one administrator password. From a Standard account, type an admin's name and password.
+- **Checked after a restart:** Sammy looks again at everything it set, and offers to apply what macOS put back.
+- **Admin changes** (firewall, the Mac's name, Guest user, automatic updates, removing Apple apps) wait as Not Applied Yet, then apply after one administrator password. Quitting or restarting doesn't lose them. From a Standard account, type an admin's name and password.
 - **Changes that can break things** (Gatekeeper, DNS, Bonjour) wait for a restart, then Restart and Apply changes them and restarts the Mac.
 
 ## Tools

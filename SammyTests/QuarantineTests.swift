@@ -129,6 +129,93 @@ final class QuarantineTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: daemon.path))
     }
 
+    /// A canceled password after the launch agent already moved puts the agent back, and starts
+    /// it again, rather than deleting it with the empty box.
+    func testACanceledPasswordPutsMovedLaunchAgentsBack() async throws {
+        let (app, program) = try makeApp("Mixed")
+        let agent = agents.appendingPathComponent("com.example.mixed.plist")
+        try (["Label": "com.example.mixed", "Program": program.path] as NSDictionary).write(to: agent)
+        let admin = FakeAdminRunner()
+        admin.answer = .canceled
+        let commands = FakeCommands()
+        let quarantine = model(admin: admin, commands: commands) { $0.pathExtension != "app" }
+
+        let worked = await quarantine.quarantine(app, reason: "Not signed")
+        XCTAssertFalse(worked)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: app.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: agent.path), "The agent is the user's file, and comes back")
+        XCTAssertEqual(commands.runs.last, ["bootstrap", "gui/\(getuid())", agent.path])
+        XCTAssertTrue(quarantine.items.isEmpty)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.path).filter { !$0.hasSuffix(".json") }, [], "No empty box stays")
+    }
+
+    /// An app that moved while its daemon's password was canceled is in quarantine, and said to be.
+    func testAnAppWithoutItsDaemonIsStillQuarantined() async throws {
+        let (app, program) = try makeApp("Half")
+        let daemon = daemons.appendingPathComponent("com.example.half.plist")
+        try (["Label": "com.example.half", "Program": program.path] as NSDictionary).write(to: daemon)
+        let admin = FakeAdminRunner()
+        admin.answer = .canceled
+        let quarantine = model(admin: admin) { !$0.path.contains("System-wide") }
+
+        let worked = await quarantine.quarantine(app, reason: "Not signed")
+        XCTAssertTrue(worked)
+        XCTAssertEqual(quarantine.items.count, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: app.path))
+        let message = try XCTUnwrap(quarantine.errorMessage)
+        XCTAssertFalse(message.contains("wasn't quarantined"), message)
+    }
+
+    /// A canceled password while putting back leaves everything in quarantine, so trying again works.
+    func testPuttingBackCanBeTriedAgainAfterACanceledPassword() async throws {
+        let (app, program) = try makeApp("Again")
+        let daemon = daemons.appendingPathComponent("com.example.again.plist")
+        try (["Label": "com.example.again", "Program": program.path] as NSDictionary).write(to: daemon)
+        let admin = FakeAdminRunner()
+        admin.onRun = { steps in
+            for step in steps.flatMap(\.self) {
+                switch step {
+                case .quarantine(let from, let to, _), .putBack(let from, let to, _, _): try? FileManager.default.moveItem(atPath: from, toPath: to)
+                default: break
+                }
+            }
+        }
+        let quarantine = model(admin: admin) { !$0.path.contains("System-wide") }
+        await quarantine.quarantine(app, reason: "Not signed")
+        let item = try XCTUnwrap(quarantine.items.first)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: daemon.path))
+
+        let working = admin.onRun
+        admin.answer = .canceled
+        admin.onRun = { _ in }
+        await quarantine.restore(item)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: app.path), "Still in quarantine, as the message says")
+        XCTAssertEqual(quarantine.items, [item])
+
+        admin.answer = .worked
+        admin.onRun = working
+        quarantine.errorMessage = nil
+        await quarantine.restore(item)
+        XCTAssertNil(quarantine.errorMessage)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: program.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: daemon.path))
+        XCTAssertTrue(quarantine.items.isEmpty)
+    }
+
+    /// A job that runs a script inside the item through /bin/sh starts it too.
+    func testFindsJobsThatRunItThroughAShell() throws {
+        let (app, _) = try makeApp("Scripted")
+        let script = app.appendingPathComponent("Contents/Resources/run.sh")
+        let agent = agents.appendingPathComponent("com.example.scripted.plist")
+        try (["Label": "com.example.scripted", "ProgramArguments": ["/bin/sh", script.path]] as NSDictionary).write(to: agent)
+        try (["Label": "com.example.other", "ProgramArguments": ["/bin/sh", "-c", "true"]] as NSDictionary).write(to: agents.appendingPathComponent("com.example.other.plist"))
+        XCTAssertEqual(Quarantine.jobs(starting: app, in: [agents]).map(\.label), ["com.example.scripted"])
+        XCTAssertEqual(MalwarePlaces.launchPrograms(in: [agents]).map(\.path), [], "The script isn't there yet")
+        try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh".utf8).write(to: script)
+        XCTAssertEqual(MalwarePlaces.launchPrograms(in: [agents]).map(\.path), [script.path], "A scan checks the script, not the shell")
+    }
+
     func testADryRunOnlyWritesItDown() async throws {
         let (app, program) = try makeApp("Kept")
         let quarantine = model(isDryRun: true)

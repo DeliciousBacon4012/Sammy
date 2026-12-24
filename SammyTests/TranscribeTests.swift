@@ -17,6 +17,20 @@ final class TranscribeTests: XCTestCase {
         try? FileManager.default.removeItem(at: base)
     }
 
+    /// A file added right after Stop, while the last one is still stopping, isn't left waiting.
+    @MainActor
+    func testAFileAddedWhileStoppingStillRuns() async throws {
+        let models = FakeSpeechModels(supported: [Locale(identifier: "en-US")], installed: [Locale(identifier: "en-US")])
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: base.appendingPathComponent("defaults").path))
+        let model = TranscribeModel(transcriber: FakeTranscriber(delay: .milliseconds(50)), models: models, defaults: defaults)
+        model.add([base.appendingPathComponent("one.m4a")])
+        while !model.isWorking { try await Task.sleep(for: .milliseconds(5)) }
+        model.stop()
+        model.add([base.appendingPathComponent("two.m4a")])
+        for _ in 0..<200 where model.jobs.last?.isFinished != true { try await Task.sleep(for: .milliseconds(20)) }
+        guard case .done = model.jobs.last?.state else { return XCTFail("\(String(describing: model.jobs.last?.state))") }
+    }
+
     func testCuesStayShortKeepEveryWordAndNeverCrossPhrases() {
         let cues = Subtitles.cues(FakeTranscriber.sample)
         XCTAssertEqual(cues.first?.lines, ["Welcome back to the show."])

@@ -15,7 +15,9 @@ struct LargeFilesView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .bottom, spacing: 0) {
-                if model.hasFound, !model.isFinding, !model.files.isEmpty {
+                if model.isFinding, model.hasFound {
+                    ScanningAgainBar(text: String(localized: "Looking again · \(model.tally.line)"), stop: model.stop)
+                } else if !model.files.isEmpty {
                     CleanUpBar(
                         summary: summary,
                         isBusy: model.apps.isRemoving,
@@ -45,34 +47,42 @@ struct LargeFilesView: View {
                 }
             }
             .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look again (⌘R)") { model.find() }
-            .task {
-                if !model.hasFound, !model.isFinding { model.find() }
-            }
-            .onChange(of: model.scope) { model.find() }
-            .onChange(of: smallest) { model.find() }
+            .task { await model.load() }
+            .onChange(of: model.scope) { model.findIfNeeded() }
+            .onChange(of: smallest) { model.findIfNeeded() }
     }
 
     @ViewBuilder
     private var content: some View {
-        if model.isFinding || !model.hasFound {
-            WalkProgressView(
-                title: model.scope == .home ? "Looking through your home folder…" : "Looking through the whole disk…",
-                tally: model.tally,
-                stop: model.stop
-            )
+        if !model.hasFound {
+            // Blank for the moment it takes to read the last list.
+            if model.isFinding {
+                ScanProgressPage(
+                    title: model.scope == .home ? "Looking Through Your Home Folder…" : "Looking Through the Whole Disk…",
+                    systemImage: "doc.text.magnifyingglass",
+                    detail: model.tally.line,
+                    stop: model.stop
+                )
+            } else {
+                // Something has to be here, or the page's toolbar and task go with it.
+                Color.clear
+            }
         } else if model.sections.isEmpty {
-            ContentUnavailableView {
-                Label(model.showsOnlyOld ? "No Old Files" : "No Large Files", systemImage: "checkmark.circle")
-                    .bounceOnAppear()
-            } description: {
-                Text(model.showsOnlyOld
-                    ? "No file \(sizeText) or bigger has gone unopened for \(ageText)."
-                    : "No file is \(sizeText) or bigger.")
-            } actions: {
+            ScanResultPage(
+                title: model.showsOnlyOld ? "No Old Files" : "No Large Files",
+                systemImage: "checkmark.circle",
+                caption: model.showsOnlyOld
+                    ? String(localized: "No file \(sizeText) or bigger has gone unopened for \(ageText).")
+                    : String(localized: "No file is \(sizeText) or bigger."),
+                note: model.apps.hasFullDiskAccess ? nil : FullDiskAccess.notSearched
+            ) {
                 if model.showsOnlyOld {
                     Button("Show All Files") { model.showsOnlyOld = false }
+                        .buttonStyle(.glass)
                 } else {
                     Button("Look Again") { model.find() }
+                        .buttonStyle(.glass)
+                        .disabled(model.isFinding)
                 }
             }
         } else {
@@ -154,10 +164,10 @@ struct LargeFilesView: View {
     }
 
     private var subtitle: String {
-        guard model.hasFound, !model.isFinding else { return String(localized: "Looking…") }
+        guard let found = model.found else { return String(localized: "Looking…") }
         let count = model.files.count == 1 ? String(localized: "1 file") : String(localized: "\(model.files.count) files")
         let text = "\(count) · \(model.totalSize.formatted(.byteCount(style: .file)))"
-        return model.wasStopped ? String(localized: "\(text) · Stopped early") : text
+        return "\(text) · \(model.wasStopped ? String(localized: "Stopped early") : found.date.whenScanned)"
     }
 
     private var title: String {
@@ -217,30 +227,5 @@ private struct LargeFileRow: View {
             return String(localized: "\(folder) · Changed \(changed.formatted(date: .abbreviated, time: .omitted))")
         }
         return folder
-    }
-}
-
-/// A walk going on: what it's doing, how many files and how much it has seen, and Stop (⌘.)
-/// unless the page has its own.
-struct WalkProgressView: View {
-    let title: LocalizedStringKey
-    let tally: WalkProgress.Tally
-    var stop: (() -> Void)?
-
-    var body: some View {
-        VStack(spacing: Design.spacingM) {
-            ProgressView()
-            Text(title)
-                .font(.headline)
-            Text("\(tally.files.formatted()) files · \(tally.bytes.formatted(.byteCount(style: .file)))")
-                .rollingNumber(tally.files)
-                .foregroundStyle(.secondary)
-            if let stop {
-                Button("Stop", action: stop)
-                    .keyboardShortcut(".", modifiers: .command)
-                    .buttonStyle(.glass)
-            }
-        }
-        .padding()
     }
 }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Synchronization
 
@@ -74,9 +75,8 @@ nonisolated enum VolumeWalker {
             resolved.skipped = Set(options.skipped.map(realPath))
             return resolved
         }()
-        let queue = FolderQueue(roots.map { URL(fileURLWithPath: realPath($0.path), isDirectory: true) }.compactMap { root in
-            let volume = try? root.resourceValues(forKeys: [.volumeIdentifierKey]).volumeIdentifier
-            return volume.map { Folder(url: root, volume: VolumeID($0)) }
+        let queue = FolderQueue(roots.map { realPath($0.path) }.compactMap { root in
+            FolderListing.volume(of: root).map { Folder(path: root, volume: $0) }
         })
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<max(width, 1) {
@@ -129,59 +129,47 @@ nonisolated enum VolumeWalker {
 
     // MARK: Listing one folder
 
-    private static let keys: [URLResourceKey] = [
-        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey,
-        .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey,
-        .contentModificationDateKey, .volumeIdentifierKey,
-    ]
-    private static let keySet = Set(keys)
-
     private static func list(_ folder: Folder, options: Options) -> (folders: [Folder], files: [WalkedFile], tally: WalkProgress.Tally) {
         var tally = WalkProgress.Tally(folders: 1)
-        guard let entries = try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: keys, options: []) else {
+        guard let listed = FolderListing.read(folder.path, on: folder.volume) else {
             tally.unreadable = 1
             return ([], [], tally)
         }
+        // Another volume mounted inside, like a disk image, isn't part of this walk.
+        guard !listed.isElsewhere else { return ([], [], WalkProgress.Tally()) }
         var folders: [Folder] = []
         var files: [WalkedFile] = []
-        for entry in entries {
-            guard let values = try? entry.resourceValues(forKeys: keySet), values.isSymbolicLink != true else { continue }
-            if options.skipsHidden, values.isHidden == true || entry.lastPathComponent.hasPrefix(".") { continue }
-            if values.isDirectory == true {
-                guard !options.skipped.contains(entry.path) else { continue }
-                if !options.entersPackages, values.isPackage == true { continue }
-                // Another volume mounted inside, like a disk image, isn't part of this walk.
-                guard let volume = values.volumeIdentifier, VolumeID(volume) == folder.volume else { continue }
-                folders.append(Folder(url: entry, volume: folder.volume))
-            } else {
+        for entry in listed.entries {
+            if options.skipsHidden, entry.isHidden { continue }
+            let path = FolderListing.path(entry.name, in: folder.path)
+            switch entry.kind {
+            case .folder:
+                guard !options.skipped.contains(path), !entry.isInCloudOnly else { continue }
+                if !options.entersPackages, isPackage(path, named: entry.name) { continue }
+                folders.append(Folder(path: path, volume: folder.volume))
+            case .file:
+                tally.files += 1
+                tally.bytes += entry.size
+                guard max(entry.size, entry.length) >= options.smallest else { continue }
+                files.append(WalkedFile(url: URL(fileURLWithPath: path, isDirectory: false), size: entry.size, length: entry.length, modified: entry.modified))
+            case .link, .other:
                 // Named pipes, sockets, and devices aren't files: opening a pipe waits for a
                 // writer, and reading one takes data meant for another app.
-                guard values.isRegularFile == true else { continue }
-                let size = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
-                tally.files += 1
-                tally.bytes += size
-                let length = Int64(values.fileSize ?? 0)
-                guard max(size, length) >= options.smallest else { continue }
-                files.append(WalkedFile(url: entry, size: size, length: length, modified: values.contentModificationDate))
+                continue
             }
         }
         return (folders, files, tally)
     }
 
-    fileprivate struct Folder: Sendable {
-        let url: URL
-        let volume: VolumeID
+    /// Whether macOS shows a folder as one file, like an app. Only a folder with an ending can be.
+    private static func isPackage(_ path: String, named name: String) -> Bool {
+        guard name.dropFirst().contains(".") else { return false }
+        return (try? URL(fileURLWithPath: path, isDirectory: true).resourceValues(forKeys: [.isPackageKey]).isPackage) == true
     }
 
-    /// A volume identifier, which Foundation gives as an untyped object.
-    fileprivate struct VolumeID: Equatable, @unchecked Sendable {
-        let value: NSObject
-
-        init(_ value: any NSObjectProtocol & NSCopying) {
-            self.value = (value as? NSObject) ?? NSNull()
-        }
-
-        static func == (lhs: VolumeID, rhs: VolumeID) -> Bool { lhs.value.isEqual(rhs.value) }
+    fileprivate struct Folder: Sendable {
+        let path: String
+        let volume: dev_t
     }
 
     /// Folders waiting to be listed, shared by the walkers. A walker that finds it empty waits

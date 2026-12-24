@@ -55,7 +55,8 @@ nonisolated enum DetailBlurrer {
             composition = try await AVVideoComposition(applyingFiltersTo: asset) { parameters in
                 let frame = parameters.sourceImage
                 // The fast reader keeps up with thirty frames a second.
-                let found = (try? regions(using: VNImageRequestHandler(ciImage: frame), fast: true)) ?? []
+                // A frame that can't be read stops the video: passing it on would show what's in it.
+                let found = try regions(using: VNImageRequestHandler(ciImage: frame), fast: true)
                 return AVCIImageFilteringResult(resultImage: cover(found, in: frame))
             }
         } catch {
@@ -63,7 +64,7 @@ nonisolated enum DetailBlurrer {
         }
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else { throw Failure.unwritable }
         session.videoComposition = composition
-        session.metadata = items.filter { !MetadataScrubber.isPrivate($0.identifier?.rawValue ?? "") }
+        session.metadata = items.filter(MetadataScrubber.isKept)
         session.metadataItemFilter = .forSharing()
         let type: AVFileType = switch source.pathExtension.lowercased() {
         case "mp4": .mp4
@@ -93,9 +94,9 @@ nonisolated enum DetailBlurrer {
         for line in text.results ?? [] {
             guard let candidate = line.topCandidates(1).first else { continue }
             for match in matches(in: candidate.string) {
-                if let box = try? candidate.boundingBox(for: match.range)?.boundingBox {
-                    found.append(PrivateRegion(kind: match.kind, box: box))
-                }
+                // Without a place for just those words, the whole line is covered.
+                let words = try? candidate.boundingBox(for: match.range)?.boundingBox
+                found.append(PrivateRegion(kind: match.kind, box: words ?? line.boundingBox))
             }
         }
         return found

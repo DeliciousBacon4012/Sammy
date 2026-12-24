@@ -5,8 +5,8 @@ import XCTest
 @MainActor
 final class UpdaterTests: XCTestCase {
     func testTestsNeverCheckForUpdates() {
-        XCTAssertFalse(Updater(isDryRun: false).isAvailable)
-        XCTAssertFalse(Updater(isDryRun: true).isAvailable)
+        XCTAssertFalse(Updater().isAvailable)
+        XCTAssertFalse(Updater(isTestCopy: true).isAvailable)
     }
 
     func testTheFeedAndKeyAreInTheApp() throws {

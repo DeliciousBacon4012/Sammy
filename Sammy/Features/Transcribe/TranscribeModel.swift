@@ -165,6 +165,8 @@ final class TranscribeModel {
                 if let current = jobs.firstIndex(where: { $0.id == job.id }) { jobs[current].state = state }
             }
             running = nil
+            // Files added while the last one was stopping.
+            startIfNeeded()
         }
     }
 

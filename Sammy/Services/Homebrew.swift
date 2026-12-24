@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// A Homebrew cask with a newer version in Homebrew's list.
@@ -66,9 +67,16 @@ nonisolated extension Homebrew {
         return nil
     }
 
+    /// Homebrew replaces an app even while it's running, which can break it or lose work.
+    @Sendable static func isOpen(_ app: URL) -> Bool {
+        let path = app.resolvingSymlinksInPath().standardizedFileURL.path
+        return NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path == path }
+    }
+
     /// Downloads the cask's update into Homebrew's cache, checks the app in it against the
     /// installed one the same way as Sparkle updates, and only then lets Homebrew install it.
-    @concurrent static func upgrade(_ cask: CaskUpdate, tool: Tool, commands: any CommandRunning, applications: URL, unpack: any CommandRunning, facts: @Sendable (URL) -> UpdateFacts) async -> InstallOutcome {
+    @concurrent static func upgrade(_ cask: CaskUpdate, tool: Tool, commands: any CommandRunning, applications: URL, unpack: any CommandRunning, facts: @Sendable (URL) -> UpdateFacts,
+                                    isOpen: @Sendable (URL) -> Bool = Homebrew.isOpen) async -> InstallOutcome {
         guard let info = await commands.run(tool, ["info", "--cask", "--json=v2", cask.token]), let appName = appName(fromInfo: info.text) else {
             return .failed(String(localized: "Sammy can only check casks that install an app."))
         }
@@ -76,6 +84,8 @@ nonisolated extension Homebrew {
         guard FileManager.default.fileExists(atPath: installed.path) else {
             return .failed(String(localized: "Sammy couldn't find \(appName) in Applications."))
         }
+        let name = (appName as NSString).deletingPathExtension
+        guard !isOpen(installed) else { return .failed(String(localized: "\(name) is open. Quit it, then update it.")) }
         guard let fetch = await commands.run(tool, ["fetch", "--cask", cask.token]), fetch.status == 0 else {
             return .failed(String(localized: "Homebrew couldn't download the update."))
         }
@@ -89,6 +99,8 @@ nonisolated extension Homebrew {
         }
         let problems = UpdateVerifier.problems(new: facts(new), installed: facts(installed))
         guard problems.isEmpty else { return .blocked(problems) }
+        // The download can take a while, and it may have been opened meanwhile.
+        guard !isOpen(installed) else { return .failed(String(localized: "\(name) is open. Quit it, then update it.")) }
         guard let upgrade = await commands.run(tool, ["upgrade", "--cask", cask.token]), upgrade.status == 0 else {
             return .failed(String(localized: "Homebrew couldn't install the update."))
         }

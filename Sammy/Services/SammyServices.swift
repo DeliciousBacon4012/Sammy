@@ -6,6 +6,7 @@ nonisolated struct SammyServices: Sendable {
     var reader: SettingsReader
     var applier: SettingsApplier
     var history: HistoryFile
+    var waiting = WaitingFile(url: nil)
     var relauncher: any AppRelaunching
     var admin: any AdminRunning
     var restarter: any MacRestarting
@@ -26,7 +27,8 @@ nonisolated struct SammyServices: Sendable {
         return SammyServices(
             reader: SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: hasAccess()),
             applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
-            history: dryRun ? HistoryFile(url: nil) : .live(),
+            history: .kept("History", isDryRun: dryRun),
+            waiting: .kept("Waiting", isDryRun: dryRun),
             relauncher: SystemRelauncher(commands: commands, isDryRun: dryRun),
             admin: dryRun ? DryRunAdminRunner() : PasswordPromptRunner(),
             restarter: dryRun ? DryRunRestarter() : LoginWindowRestarter(),

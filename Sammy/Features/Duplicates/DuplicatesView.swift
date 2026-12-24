@@ -13,7 +13,9 @@ struct DuplicatesView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .bottom, spacing: 0) {
-                if model.hasFound, !model.isFinding, !model.groups.isEmpty {
+                if model.isFinding, model.hasFound {
+                    ScanningAgainBar(text: again, stop: model.stop)
+                } else if !model.groups.isEmpty {
                     CleanUpBar(
                         summary: summary,
                         isBusy: model.apps.isRemoving,
@@ -49,38 +51,39 @@ struct DuplicatesView: View {
                 }
             }
             .cleanUpToolbar(apps: model.apps, isFinding: model.isFinding, help: "Look again (⌘R)") { model.find() }
-            .task {
-                if !model.hasFound, !model.isFinding { model.find() }
-            }
-            .onChange(of: model.scope) { model.find() }
+            .task { await model.load() }
+            .onChange(of: model.scope) { model.findIfNeeded() }
     }
 
     @ViewBuilder
     private var content: some View {
-        if model.isFinding || !model.hasFound {
-            VStack(spacing: Design.spacingS) {
-                WalkProgressView(
-                    title: model.compared.of == 0
-                        ? (model.scope == .home ? "Looking through your home folder…" : "Looking through the whole disk…")
-                        : "Comparing files…",
-                    tally: model.tally,
+        if !model.hasFound {
+            // Blank for the moment it takes to read the last list.
+            if model.isFinding {
+                ScanProgressPage(
+                    title: isComparing ? "Comparing Files…" : model.scope == .home ? "Looking Through Your Home Folder…" : "Looking Through the Whole Disk…",
+                    systemImage: "doc.on.doc",
+                    fraction: isComparing ? Double(model.compared.done) / Double(model.compared.of) : nil,
+                    detail: isComparing ? comparedLine : model.tally.line,
                     stop: model.stop
                 )
-                if model.compared.of > 0 {
-                    ProgressView(value: Double(model.compared.done), total: Double(max(model.compared.of, 1)))
-                        .frame(width: 240)
-                }
+            } else {
+                // Something has to be here, or the page's toolbar and task go with it.
+                Color.clear
             }
         } else if model.groups.isEmpty {
-            ContentUnavailableView {
-                Label(model.wasStopped ? "Stopped" : "No Duplicates", systemImage: model.wasStopped ? "stop.circle" : "checkmark.circle")
-                    .bounceOnAppear()
-            } description: {
-                Text(model.wasStopped
-                    ? "The comparison didn't finish, so nothing is listed."
-                    : "No two files of 1 MB or more have the same bytes.")
-            } actions: {
+            ScanResultPage(
+                title: model.wasStopped ? "Stopped" : "No Duplicates",
+                systemImage: model.wasStopped ? "stop.circle" : "checkmark.circle",
+                tint: model.wasStopped ? .secondary : .green,
+                caption: model.wasStopped
+                    ? String(localized: "The comparison didn't finish, so nothing is listed.")
+                    : String(localized: "No two files of 1 MB or more have the same bytes."),
+                note: model.apps.hasFullDiskAccess ? nil : FullDiskAccess.notSearched
+            ) {
                 Button("Look Again") { model.find() }
+                    .buttonStyle(.glass)
+                    .disabled(model.isFinding)
             }
         } else {
             list
@@ -154,10 +157,20 @@ struct DuplicatesView: View {
             : String(localized: "\(model.chosen.count) copies · \(size)")
     }
 
+    private var isComparing: Bool { model.compared.of > 0 }
+
+    private var comparedLine: String {
+        String(localized: "\(model.compared.done.formatted()) of \(model.compared.of.formatted()) files")
+    }
+
+    private var again: String {
+        isComparing ? String(localized: "Comparing \(comparedLine)") : String(localized: "Looking again · \(model.tally.line)")
+    }
+
     private var subtitle: String {
-        guard model.hasFound, !model.isFinding else { return String(localized: "Looking…") }
+        guard let found = model.found else { return String(localized: "Looking…") }
         let count = model.groups.count == 1 ? String(localized: "1 file with copies") : String(localized: "\(model.groups.count) files with copies")
-        return "\(count) · \(model.totalFreed.formatted(.byteCount(style: .file)))"
+        return "\(count) · \(model.totalFreed.formatted(.byteCount(style: .file))) · \(found.date.whenScanned)"
     }
 
     private var title: String {

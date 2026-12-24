@@ -26,6 +26,7 @@ struct SettingsWindow: View {
     let virusTotal: VirusTotalModel
     let verify: VerifyModel
     let explain: ExplainModel
+    let ask: AskSammy
     let diskMap: DiskMapModel
     let icloud: ICloudDriveModel
     let backups: DeviceBackupsModel
@@ -79,8 +80,9 @@ struct SettingsWindow: View {
             case .largeFiles: LargeFilesView(model: tools.large)
             case .duplicates: DuplicatesView(model: tools.duplicates)
             case .maintenance: MaintenanceView(model: tools.maintenance)
+            case .setUp: SetUpView(model: model, hasFullDiskAccess: apps.hasFullDiskAccess)
             case .smartCare: SmartCareView(model: tools.smartCare) { model.selection = $0 }
-            case .all, .group, .category: SettingsDetail(model: model)
+            case .all, .group, .category: SettingsDetail(model: model, ask: ask)
             }
         }
         .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
@@ -89,24 +91,26 @@ struct SettingsWindow: View {
             Text(model.errorMessage ?? "")
         }
         .sheet(item: $model.review) { _ in BatchReviewSheet(model: model) }
-        // File › Save Profile… and Apply Profile…
-        .fileExporter(isPresented: $model.isSavingProfile, document: model.isSavingProfile ? ProfileDocument(profile: model.currentProfile()) : nil, contentType: .json, defaultFilename: String(localized: "Sammy Profile")) { result in
+        // Set Up This Mac's buttons, and the same two in the File menu.
+        .fileExporter(isPresented: $model.isSavingProfile, document: model.isSavingProfile ? ProfileDocument(profile: model.currentProfile()) : nil, contentType: .json, defaultFilename: String(localized: "Sammy Setup")) { result in
+            if case .success = result { UserDefaults.standard.set(Date.now.timeIntervalSinceReferenceDate, forKey: AppPreference.lastSavedSetup) }
             if case .failure(let error) = result {
-                model.profileNotice = SettingsModel.ProfileNotice(title: String(localized: "Couldn't Save the Profile"), message: error.localizedDescription)
+                model.profileNotice = SettingsModel.ProfileNotice(title: String(localized: "Couldn't Save the Setup"), message: error.localizedDescription)
             }
         }
         .fileImporter(isPresented: $model.isOpeningProfile, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result { Task { await model.openProfile(url) } }
         }
+        .fileDialogDefaultDirectory(SetUpView.suggestedFolder)
         .alert(model.profileNotice?.title ?? "", isPresented: Binding(get: { model.profileNotice != nil }, set: { if !$0 { model.profileNotice = nil } })) {
             Button("OK") { model.profileNotice = nil }
         } message: {
             Text(model.profileNotice?.message ?? "")
         }
-        .navigationTitle("Sammy")
+        .navigationTitle(model.selection.pageTitle)
         .task { await model.refresh() }
-        // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
-        .onChange(of: model.restartQueue.count, initial: true) { updateDockBadge() }
+        // The Dock icon counts what isn't applied yet, so it isn't forgotten.
+        .onChange(of: model.unappliedCount, initial: true) { updateDockBadge() }
         .onChange(of: showsDockBadge) { updateDockBadge() }
         // Settings may have changed in System Settings or Terminal while Sammy was in the
         // background, and apps may have been installed or removed.
@@ -120,7 +124,7 @@ struct SettingsWindow: View {
 
 extension SettingsWindow {
     private func updateDockBadge() {
-        let count = model.restartQueue.count
+        let count = model.unappliedCount
         NSApp.dockTile.badgeLabel = showsDockBadge && count > 0 ? count.formatted() : nil
     }
 }
@@ -128,12 +132,13 @@ extension SettingsWindow {
 /// The settings list, with its search, filters, and the bars for changes that wait.
 private struct SettingsDetail: View {
     @Bindable var model: SettingsModel
+    let ask: AskSammy
     @State private var showsHistory = false
 
     var body: some View {
         VStack(spacing: 0) {
             Banners(model: model)
-            SettingsList(model: model)
+            SettingsList(model: model, ask: ask)
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -152,8 +157,11 @@ private struct SettingsDetail: View {
         }
         .animation(.panel, value: model.appsToReopen)
         .animation(.panel, value: model.pendingAdmin)
+        .animation(.panel, value: model.changedSince)
         .animation(.panel, value: model.restartQueue)
-        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
+        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search or Ask")
+        // Return asks when no setting has the words.
+        .onSubmit(of: .search) { if model.shownCount == 0 { ask.ask(model.searchText, in: model) } }
         .navigationSubtitle(subtitle)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -192,7 +200,7 @@ private struct SettingsDetail: View {
         let total = model.listedCount
         let shown = model.shownCount
         let count = shown == total
-            ? String(localized: "\(total) settings")
+            ? (total == 1 ? String(localized: "1 setting") : String(localized: "\(total) settings"))
             : String(localized: "\(shown) of \(total) settings")
         return model.isDryRun ? String(localized: "Dry Run · \(count)") : count
     }
@@ -227,11 +235,13 @@ private struct Sidebar: View {
 
     var body: some View {
         List(selection: $model.selection) {
-            Label("Smart Care", systemImage: "sparkle.magnifyingglass")
+            Label(SettingsModel.SidebarItem.smartCare.pageTitle, systemImage: "sparkle.magnifyingglass")
                 .rowStatus(count: 0, isBusy: work.isBusy(.smartCare))
                 .tag(SettingsModel.SidebarItem.smartCare)
+            Label(SettingsModel.SidebarItem.setUp.pageTitle, systemImage: "laptopcomputer.and.arrow.down")
+                .tag(SettingsModel.SidebarItem.setUp)
             Section("Settings", isExpanded: $settingsOpen) {
-                Label("All Settings", systemImage: "switch.2")
+                Label(SettingsModel.SidebarItem.all.pageTitle, systemImage: "switch.2")
                     .badge(model.totalCount)
                     .tag(SettingsModel.SidebarItem.all)
                 ForEach(CategoryGroup.allCases) { group in
@@ -249,93 +259,93 @@ private struct Sidebar: View {
                 }
             }
             Section("Clean Up", isExpanded: $cleanUpOpen) {
-                Label("System Junk", systemImage: "bubbles.and.sparkles")
+                Label(SettingsModel.SidebarItem.systemJunk.pageTitle, systemImage: "bubbles.and.sparkles")
                     .rowStatus(count: tools.junk.hasFound ? tools.junk.items.count : 0, isBusy: work.isBusy(.systemJunk))
                     .tag(SettingsModel.SidebarItem.systemJunk)
-                Label("Large & Old Files", systemImage: "doc.badge.clock")
+                Label(SettingsModel.SidebarItem.largeFiles.pageTitle, systemImage: "doc.badge.clock")
                     .rowStatus(count: tools.large.hasFound ? tools.large.files.count : 0, isBusy: work.isBusy(.largeFiles))
                     .tag(SettingsModel.SidebarItem.largeFiles)
-                Label("Duplicates", systemImage: "doc.on.doc")
+                Label(SettingsModel.SidebarItem.duplicates.pageTitle, systemImage: "doc.on.doc")
                     .rowStatus(count: tools.duplicates.hasFound ? tools.duplicates.groups.count : 0, isBusy: work.isBusy(.duplicates))
                     .tag(SettingsModel.SidebarItem.duplicates)
-                Label("Maintenance", systemImage: "wrench.and.screwdriver")
+                Label(SettingsModel.SidebarItem.maintenance.pageTitle, systemImage: "wrench.and.screwdriver")
                     .rowStatus(count: 0, isBusy: work.isBusy(.maintenance))
                     .tag(SettingsModel.SidebarItem.maintenance)
-                Label("Applications", systemImage: "shippingbox")
+                Label(SettingsModel.SidebarItem.apps.pageTitle, systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)
-                Label("App Updates", systemImage: "arrow.down.app")
-                    .rowStatus(count: 0, isBusy: work.isBusy(.updates))
-                    .tag(SettingsModel.SidebarItem.updates)
                     // Dropping an app here opens it in Applications.
                     .dropDestination(for: URL.self) { urls, _ in
                         guard apps.open(urls) else { return false }
                         model.selection = .apps
                         return true
                     }
-                Label("Orphaned Files", systemImage: "questionmark.folder")
+                Label(SettingsModel.SidebarItem.updates.pageTitle, systemImage: "arrow.down.app")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.updates))
+                    .tag(SettingsModel.SidebarItem.updates)
+                Label(SettingsModel.SidebarItem.orphans.pageTitle, systemImage: "questionmark.folder")
                     .rowStatus(count: orphans.hasFound ? orphans.groups.count : 0, isBusy: work.isBusy(.orphans))
                     .tag(SettingsModel.SidebarItem.orphans)
-                Label("Developer Files", systemImage: "hammer")
+                Label(SettingsModel.SidebarItem.developer.pageTitle, systemImage: "hammer")
                     .rowStatus(count: developer.hasFound ? developer.items.count : 0, isBusy: work.isBusy(.developer))
                     .tag(SettingsModel.SidebarItem.developer)
-                Label("Plug-ins", systemImage: "puzzlepiece.extension")
+                Label(SettingsModel.SidebarItem.plugins.pageTitle, systemImage: "puzzlepiece.extension")
                     .rowStatus(count: plugins.hasFound ? plugins.items.count : 0, isBusy: work.isBusy(.plugins))
                     .tag(SettingsModel.SidebarItem.plugins)
-                Label("Disk Map", systemImage: "chart.pie")
+                Label(SettingsModel.SidebarItem.diskMap.pageTitle, systemImage: "chart.pie")
                     .rowStatus(count: 0, isBusy: work.isBusy(.diskMap))
                     .tag(SettingsModel.SidebarItem.diskMap)
-                Label("iCloud Drive", systemImage: "icloud")
+                Label(SettingsModel.SidebarItem.icloud.pageTitle, systemImage: "icloud")
                     .rowStatus(count: 0, isBusy: work.isBusy(.icloud))
                     .tag(SettingsModel.SidebarItem.icloud)
-                Label("Device Backups", systemImage: "iphone")
+                Label(SettingsModel.SidebarItem.backups.pageTitle, systemImage: "iphone")
                     .rowStatus(count: 0, isBusy: work.isBusy(.backups))
                     .tag(SettingsModel.SidebarItem.backups)
-                Label("Photos", systemImage: "photo.on.rectangle.angled")
+                Label(SettingsModel.SidebarItem.photos.pageTitle, systemImage: "photo.on.rectangle.angled")
                     .rowStatus(count: 0, isBusy: work.isBusy(.photos))
                     .tag(SettingsModel.SidebarItem.photos)
-                Label("Installer Packages", systemImage: "archivebox")
+                Label(SettingsModel.SidebarItem.packages.pageTitle, systemImage: "archivebox")
                     .rowStatus(count: packages.hasFound ? packages.packages.count : 0, isBusy: work.isBusy(.packages))
                     .tag(SettingsModel.SidebarItem.packages)
             }
             Section("Privacy", isExpanded: $privacyOpen) {
-                Label("Network Identity", systemImage: "network.badge.shield.half.filled")
+                Label(SettingsModel.SidebarItem.network.pageTitle, systemImage: "network.badge.shield.half.filled")
                     .rowStatus(count: 0, isBusy: work.isBusy(.network))
                     .tag(SettingsModel.SidebarItem.network)
-                Label("Wi-Fi Networks", systemImage: "wifi")
+                Label(SettingsModel.SidebarItem.wifiNetworks.pageTitle, systemImage: "wifi")
                     .rowStatus(count: 0, isBusy: work.isBusy(.wifiNetworks))
                     .tag(SettingsModel.SidebarItem.wifiNetworks)
-                Label("Camera & Microphone", systemImage: "web.camera")
+                Label(SettingsModel.SidebarItem.media.pageTitle, systemImage: "web.camera")
                     .rowStatus(count: 0, isBusy: work.isBusy(.media))
                     .tag(SettingsModel.SidebarItem.media)
-                Label("Listening Apps", systemImage: "antenna.radiowaves.left.and.right")
+                Label(SettingsModel.SidebarItem.listening.pageTitle, systemImage: "antenna.radiowaves.left.and.right")
                     .rowStatus(count: 0, isBusy: work.isBusy(.listening))
                     .tag(SettingsModel.SidebarItem.listening)
-                Label("Lock Down", systemImage: "lock.shield")
+                Label(SettingsModel.SidebarItem.lockDown.pageTitle, systemImage: "lock.shield")
                     .rowStatus(count: 0, isBusy: work.isBusy(.lockDown))
                     .tag(SettingsModel.SidebarItem.lockDown)
-                Label("Wipe Traces", systemImage: "eraser")
+                Label(SettingsModel.SidebarItem.traces.pageTitle, systemImage: "eraser")
                     .rowStatus(count: 0, isBusy: work.isBusy(.traces))
                     .tag(SettingsModel.SidebarItem.traces)
-                Label("Startup Items", systemImage: "power")
+                Label(SettingsModel.SidebarItem.startup.pageTitle, systemImage: "power")
                     .rowStatus(count: 0, isBusy: work.isBusy(.startup))
                     .tag(SettingsModel.SidebarItem.startup)
-                Label("App Permissions", systemImage: "hand.raised")
+                Label(SettingsModel.SidebarItem.permissions.pageTitle, systemImage: "hand.raised")
                     .rowStatus(count: 0, isBusy: work.isBusy(.permissions))
                     .tag(SettingsModel.SidebarItem.permissions)
             }
             Section("Security", isExpanded: $securityOpen) {
-                Label("Suspicious Items", systemImage: "exclamationmark.shield")
+                Label(SettingsModel.SidebarItem.suspicious.pageTitle, systemImage: "exclamationmark.shield")
                     .rowStatus(count: 0, isBusy: work.isBusy(.suspicious))
                     .tag(SettingsModel.SidebarItem.suspicious)
-                Label("Malware Scan", systemImage: "ladybug")
+                Label(SettingsModel.SidebarItem.malwareScan.pageTitle, systemImage: "ladybug")
                     .rowStatus(count: 0, isBusy: work.isBusy(.malwareScan))
                     .tag(SettingsModel.SidebarItem.malwareScan)
-                Label("Processes", systemImage: "cpu")
+                Label(SettingsModel.SidebarItem.processes.pageTitle, systemImage: "cpu")
                     .tag(SettingsModel.SidebarItem.processes)
             }
             Section("Files", isExpanded: $filesOpen) {
-                Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")
+                Label(SettingsModel.SidebarItem.compress.pageTitle, systemImage: "arrow.down.right.and.arrow.up.left")
                     .rowStatus(count: compress.jobs.count, isBusy: work.isBusy(.compress))
                     .tag(SettingsModel.SidebarItem.compress)
                     // Dropping videos here adds them to Compress.
@@ -344,7 +354,7 @@ private struct Sidebar: View {
                         model.selection = .compress
                         return true
                     }
-                Label("Remove Details", systemImage: "eye.slash")
+                Label(SettingsModel.SidebarItem.scrub.pageTitle, systemImage: "eye.slash")
                     .rowStatus(count: scrub.jobs.count, isBusy: work.isBusy(.scrub))
                     .tag(SettingsModel.SidebarItem.scrub)
                     // Dropping files here cleans them.
@@ -353,7 +363,7 @@ private struct Sidebar: View {
                         model.selection = .scrub
                         return true
                     }
-                Label("Blur Details", systemImage: "person.crop.square")
+                Label(SettingsModel.SidebarItem.blur.pageTitle, systemImage: "person.crop.square")
                     .rowStatus(count: blur.jobs.count, isBusy: work.isBusy(.blur))
                     .tag(SettingsModel.SidebarItem.blur)
                     // Dropping pictures and videos here blurs them.
@@ -362,7 +372,7 @@ private struct Sidebar: View {
                         model.selection = .blur
                         return true
                     }
-                Label("Transcribe", systemImage: "captions.bubble")
+                Label(SettingsModel.SidebarItem.transcribe.pageTitle, systemImage: "captions.bubble")
                     .rowStatus(count: transcribe.jobs.count, isBusy: work.isBusy(.transcribe))
                     .tag(SettingsModel.SidebarItem.transcribe)
                     // Dropping recordings and videos here transcribes them.
@@ -371,7 +381,7 @@ private struct Sidebar: View {
                         model.selection = .transcribe
                         return true
                     }
-                Label("Translate", systemImage: "translate")
+                Label(SettingsModel.SidebarItem.translate.pageTitle, systemImage: "translate")
                     .rowStatus(count: translate.jobs.count, isBusy: work.isBusy(.translate))
                     .tag(SettingsModel.SidebarItem.translate)
                     // Dropping subtitles and text files here translates them.
@@ -380,7 +390,7 @@ private struct Sidebar: View {
                         model.selection = .translate
                         return true
                     }
-                Label("Make Searchable", systemImage: "doc.text.magnifyingglass")
+                Label(SettingsModel.SidebarItem.searchable.pageTitle, systemImage: "doc.text.magnifyingglass")
                     .rowStatus(count: searchable.jobs.count, isBusy: work.isBusy(.searchable))
                     .tag(SettingsModel.SidebarItem.searchable)
                     // Dropping scanned PDFs here makes them searchable.
@@ -389,7 +399,7 @@ private struct Sidebar: View {
                         model.selection = .searchable
                         return true
                     }
-                Label("Cut Out Subject", systemImage: "person.and.background.dotted")
+                Label(SettingsModel.SidebarItem.cutOut.pageTitle, systemImage: "person.and.background.dotted")
                     .rowStatus(count: cutOut.jobs.count, isBusy: work.isBusy(.cutOut))
                     .tag(SettingsModel.SidebarItem.cutOut)
                     // Dropping photos here cuts out their subjects.
@@ -398,7 +408,7 @@ private struct Sidebar: View {
                         model.selection = .cutOut
                         return true
                     }
-                Label("Verify Download", systemImage: "checkmark.seal")
+                Label(SettingsModel.SidebarItem.verify.pageTitle, systemImage: "checkmark.seal")
                     .rowStatus(count: 0, isBusy: work.isBusy(.verify))
                     .tag(SettingsModel.SidebarItem.verify)
                     // Dropping a file here checks it.
@@ -432,6 +442,7 @@ private struct Sidebar: View {
 
 private struct SettingsList: View {
     let model: SettingsModel
+    let ask: AskSammy
     @Environment(\.undoManager) private var undoManager
     @AppStorage(AppPreference.showsRecommendations) private var showsRecommendations = true
     @AppStorage(AppPreference.showsNotes) private var showsNotes = true
@@ -440,7 +451,9 @@ private struct SettingsList: View {
     var body: some View {
         let categories = model.shownCategories
         if categories.isEmpty {
+            // Fills the page, so the bars stay at the top and bottom.
             emptyState
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             list(categories)
         }
@@ -448,6 +461,9 @@ private struct SettingsList: View {
 
     private func list(_ categories: [(category: Category, settings: [Setting])]) -> some View {
         List {
+            if ask.canAsk(model.searchText) {
+                AskSammyRow(ask: ask, model: model)
+            }
             ForEach(categories, id: \.category) { entry in
                 Section {
                     ForEach(entry.settings) { setting in
@@ -458,7 +474,8 @@ private struct SettingsList: View {
                             blocker: model.blocker(for: setting),
                             pending: model.pending(for: setting),
                             queued: model.queued(for: setting),
-                            notKept: model.notKept.contains(setting.id)
+                            notKept: model.notKept.contains(setting.id),
+                            changedSince: model.changedSince.contains { $0.id == setting.id }
                         ) { value in
                             Task { await model.change(setting, to: value, undoManager: undoManager) }
                         }
@@ -480,7 +497,11 @@ private struct SettingsList: View {
     @ViewBuilder
     private var emptyState: some View {
         if !model.searchText.isEmpty {
-            ContentUnavailableView.search(text: model.searchText)
+            if ask.canAsk(model.searchText) {
+                AskSammyPage(ask: ask, model: model)
+            } else {
+                ContentUnavailableView.search(text: model.searchText)
+            }
         } else {
             ContentUnavailableView {
                 Label("No Matching Settings", systemImage: "line.3.horizontal.decrease.circle")
@@ -562,7 +583,7 @@ private struct Banners: View {
             }
             if !model.needingFullDiskAccess.isEmpty, !model.hidesFullDiskAccessNote {
                 GlassNote(
-                    text: Text(model.needingFullDiskAccess.count == 1
+                    Text(model.needingFullDiskAccess.count == 1
                         ? "1 setting needs Full Disk Access."
                         : "\(model.needingFullDiskAccess.count) settings, like Safari's, need Full Disk Access."),
                     systemImage: "lock",
@@ -577,8 +598,24 @@ private struct Banners: View {
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if !model.changedSince.isEmpty {
+                GlassNote(
+                    Text(model.changedSince.count == 1
+                        ? "“\(model.changedSince[0].setting.title)” isn't how you set it."
+                        : "\(model.changedSince.count) settings aren't how you set them."),
+                    systemImage: "arrow.uturn.backward",
+                    help: Text("Changed after Sammy set it: \(model.changedSince.map(\.setting.title).formatted(.list(type: .and)))")
+                ) {
+                    Button("Leave as Is") { model.leaveAsIs() }
+                        .buttonStyle(.glass)
+                    Button("Apply Again…") { model.reviewChangedSince() }
+                        .buttonStyle(.glassProminent)
+                        .disabled(model.isReading || model.isApplyingAdmin)
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
             ForEach(model.appsToReopen, id: \.self) { app in
-                GlassNote(text: Text("\(app.rawValue) uses the change once it's reopened."), systemImage: "arrow.clockwise") {
+                GlassNote(Text("\(app.rawValue) uses the change once it's reopened."), systemImage: "arrow.clockwise") {
                     Button("Not Now") { model.dismissReopen(app) }
                         .buttonStyle(.glass)
                     Button("Reopen \(app.rawValue)") { Task { await model.reopen(app) } }
@@ -592,7 +629,7 @@ private struct Banners: View {
     }
 
     private var isShowing: Bool {
-        model.isDryRun || !model.appsToReopen.isEmpty || (!model.needingFullDiskAccess.isEmpty && !model.hidesFullDiskAccessNote)
+        model.isDryRun || !model.changedSince.isEmpty || !model.appsToReopen.isEmpty || (!model.needingFullDiskAccess.isEmpty && !model.hidesFullDiskAccessNote)
     }
 }
 
@@ -634,7 +671,7 @@ private struct HistoryList: View {
                     Spacer()
                     Button("Undo All…") { confirmsUndoAll = true }
                         .buttonStyle(.glass)
-                        .confirmationDialog("Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
+                        .confirmationDialog(model.history.count == 1 ? "Undo 1 change?" : "Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
                             Button("Undo All") { Task { await model.undoAll() } }
                         } message: {
                             Text("Every setting Sammy changed goes back to how it was before.")
@@ -658,11 +695,12 @@ private struct PendingBar: View {
             HStack(spacing: Design.spacingS) {
                 GlassSummary(
                     text: model.pendingAdmin.count == 1
-                        ? String(localized: "1 change needs an administrator password.")
-                        : String(localized: "\(model.pendingAdmin.count) changes need an administrator password."),
+                        ? String(localized: "1 change isn't applied yet. It needs a password.")
+                        : String(localized: "\(model.pendingAdmin.count) changes aren't applied yet. They need a password."),
                     isBusy: model.isApplyingAdmin,
                     systemImage: "lock"
                 )
+                .help(model.titles(of: model.pendingAdmin))
                 Spacer(minLength: Design.spacingS)
                 Button("Discard") { model.discardPending() }
                     .buttonStyle(.glass)
@@ -691,10 +729,11 @@ private struct RestartBar: View {
             HStack(spacing: Design.spacingS) {
                 GlassSummary(
                     text: model.restartQueue.count == 1
-                        ? String(localized: "1 change waits for a restart.")
-                        : String(localized: "\(model.restartQueue.count) changes wait for a restart."),
+                        ? String(localized: "1 change isn't applied yet. It waits for a restart.")
+                        : String(localized: "\(model.restartQueue.count) changes aren't applied yet. They wait for a restart."),
                     systemImage: "restart.circle"
                 )
+                .help(model.titles(of: model.restartQueue))
                 Spacer(minLength: Design.spacingS)
                 Button("Discard") { model.discardRestartQueue() }
                     .buttonStyle(.glass)
@@ -707,18 +746,12 @@ private struct RestartBar: View {
                         Task { await model.restartAndApply(undoManager: undoManager) }
                     }
                 } message: {
-                    Text("Sammy changes \(titles), then restarts the Mac so everything starts fresh with them. Save your work in other apps first.")
+                    Text("Sammy changes \(model.titles(of: model.restartQueue)), then restarts the Mac so everything starts fresh with them. Save your work in other apps first.")
                 }
             }
         }
         .padding(.horizontal, Design.spacingL)
         .padding(.vertical, Design.spacingS)
-    }
-
-    private var titles: String {
-        model.restartQueue.compactMap { change in Catalog.setting(change.settingID)?.title }
-            .map { "“\($0)”" }
-            .formatted(.list(type: .and))
     }
 }
 

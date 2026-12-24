@@ -57,6 +57,10 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case ditto = "/usr/bin/ditto"
     /// Opens a downloaded update's disk image, read-only and hidden from Finder, and closes it.
     case hdiutil = "/usr/bin/hdiutil"
+    /// Encrypted DNS: only the list of installed profiles, which `profiles` hides without an administrator.
+    case systemProfiler = "/usr/sbin/system_profiler"
+    /// Wipe Traces: only `-r cache`, which empties Quick Look's saved previews.
+    case qlmanage = "/usr/bin/qlmanage"
     /// Homebrew on Apple silicon, when it's installed: only `outdated --cask` is run.
     case brew = "/opt/homebrew/bin/brew"
     /// Homebrew on an Intel Mac.
@@ -85,8 +89,19 @@ nonisolated struct ProcessRunner: CommandRunning {
     /// Added to Sammy's own environment, for tools like Homebrew that read settings from it.
     var environment: [String: String] = [:]
 
-    @concurrent
+    private static let watchdogs = DispatchQueue(label: "Sammy.CommandTimeouts", qos: .userInitiated)
+
+    /// Waits on a thread of its own, so tools that hang never use up the threads the rest of
+    /// Sammy, and the time limit, run on.
     func run(_ tool: Tool, _ arguments: [String]) async -> CommandOutput? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: runAndWait(tool, arguments))
+            }
+        }
+    }
+
+    private func runAndWait(_ tool: Tool, _ arguments: [String]) -> CommandOutput? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool.rawValue)
         process.arguments = arguments
@@ -103,10 +118,10 @@ nonisolated struct ProcessRunner: CommandRunning {
             Log.settings.error("Couldn't run \(tool.rawValue, privacy: .public): \(error.logCode, privacy: .public)")
             return nil
         }
-        let watchdog = Task {
-            try await Task.sleep(for: timeout)
-            process.terminate()
-        }
+        let watchdog = DispatchSource.makeTimerSource(queue: Self.watchdogs)
+        watchdog.setEventHandler { process.terminate() }
+        watchdog.schedule(deadline: .now() + timeout / .seconds(1))
+        watchdog.activate()
         // Reading to the end also waits for the tool to exit, without filling the pipe.
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

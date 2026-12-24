@@ -150,10 +150,11 @@ struct PhotosCleanupView: View {
         }
         switch model.tab {
         case .videos:
-            return String(localized: "\(model.bigVideos.count) biggest videos")
+            return model.bigVideos.count == 1 ? String(localized: "1 video") : String(localized: "\(model.bigVideos.count) biggest videos")
         case .screenshots:
             let shots = model.screenshots
-            return String(localized: "\(shots.count) screenshots · \(shots.reduce(0) { $0 + ($1.size ?? 0) }.formatted(.byteCount(style: .file)))")
+            let size = shots.reduce(0) { $0 + ($1.size ?? 0) }.formatted(.byteCount(style: .file))
+            return shots.count == 1 ? String(localized: "1 screenshot · \(size)") : String(localized: "\(shots.count) screenshots · \(size)")
         case .duplicates, .similar:
             guard let groups = model.sets else { return String(localized: "Comparing photos…") }
             if groups.isEmpty { return model.tab == .similar ? String(localized: "No similar photos") : String(localized: "No duplicates") }

@@ -12,7 +12,7 @@ nonisolated final class YARARules: @unchecked Sendable {
     }
 
     /// A rule that matched: its name and the description Apple gives it, like "MACOS.ADLOAD".
-    nonisolated struct Match: Hashable, Sendable {
+    nonisolated struct Match: Hashable, Sendable, Codable {
         var rule: String
         var name: String?
 

@@ -19,9 +19,19 @@ nonisolated struct LiveUpdateDownloader: UpdateDownloading {
         guard url.scheme == "https" else { throw LiveFeedFetcher.FetchError.notHTTPS }
         let (temporary, response) = try await Self.session.download(from: url)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw LiveFeedFetcher.FetchError.status(http.statusCode) }
-        let file = folder.appendingPathComponent(url.lastPathComponent)
+        let file = folder.appendingPathComponent(Self.fileName(for: url, suggested: response.suggestedFilename))
         try FileManager.default.moveItem(at: temporary, to: file)
         return file
+    }
+
+    /// The download's name, whose ending says how to open it. An address like "/download?id=5"
+    /// has none, so the server's own name for the file is used instead.
+    static func fileName(for url: URL, suggested: String?) -> String {
+        let name = url.lastPathComponent
+        let opens = ["zip", "dmg"]
+        guard !opens.contains(url.pathExtension.lowercased()), let suggested else { return name }
+        let plain = URL(fileURLWithPath: suggested).lastPathComponent
+        return opens.contains(URL(fileURLWithPath: plain).pathExtension.lowercased()) ? plain : name
     }
 }
 

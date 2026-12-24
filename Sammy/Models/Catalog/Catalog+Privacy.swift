@@ -237,7 +237,7 @@ nonisolated extension Catalog {
             ],
             allowsOther: true, suggest: .strings(["9.9.9.9", "149.112.112.112"]),
             rating: .optional, tags: [.privacy, .security],
-            note: "Who answers when your Mac looks up a website's address. A VPN uses its own while connected.", owner: false,
+            note: "Who answers when your Mac looks up a website's address. A VPN uses its own while connected. Lookups stay readable to the network; Encrypted DNS, in Network Identity, hides them.", owner: false,
             waits: true
         ),
         .toggle(

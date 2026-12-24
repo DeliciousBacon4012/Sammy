@@ -91,31 +91,31 @@ nonisolated extension Catalog {
             "textEdit.richText", .textEdit, "New documents use rich text", .user("com.apple.TextEdit", "RichText"),
             suggest: false, defaultOn: true, rating: .optional, tags: [.developer, .convenience],
             note: "Off makes new documents plain text, like Notepad.",
-            relaunches: [.textEdit]
+            needs: [.fullDiskAccess], relaunches: [.textEdit]
         ),
         .toggle(
             "textEdit.openPanel", .textEdit, "Show the file picker when TextEdit opens", .user("com.apple.TextEdit", "NSShowAppCentricOpenPanelInsteadOfUntitledFile"),
             suggest: false, defaultOn: true, rating: .recommended, tags: [.speed, .hidden],
             note: "Off opens straight to a blank page.",
-            relaunches: [.textEdit]
+            needs: [.fullDiskAccess], relaunches: [.textEdit]
         ),
         .toggle(
             "textEdit.utf8", .textEdit, "Open and save plain text as UTF-8", .recipe(.textEditUTF8),
             suggest: true, defaultOn: false, rating: .recommended, tags: [.developer],
             note: "The encoding everything else uses, so accents and emoji survive.",
-            relaunches: [.textEdit]
+            needs: [.fullDiskAccess], relaunches: [.textEdit]
         ),
         .toggle(
             "textEdit.smartQuotes", .textEdit, "Use smart quotes in TextEdit", .user("com.apple.TextEdit", "SmartQuotes"),
             suggest: false, defaultOn: true, rating: .optional, tags: [.developer],
             note: "Off keeps straight quotes when writing code or config files.",
-            relaunches: [.textEdit]
+            needs: [.fullDiskAccess], relaunches: [.textEdit]
         ),
         .toggle(
             "textEdit.smartDashes", .textEdit, "Use smart dashes in TextEdit", .user("com.apple.TextEdit", "SmartDashes"),
             suggest: false, defaultOn: true, rating: .optional, tags: [.developer],
             note: "Off keeps -- as two hyphens.",
-            relaunches: [.textEdit]
+            needs: [.fullDiskAccess], relaunches: [.textEdit]
         ),
     ]
 
@@ -168,7 +168,7 @@ nonisolated extension Catalog {
             "otherApps.messagesSubject", .otherApps, "Messages shows a subject field", .user("com.apple.MobileSMS", "MMSShowSubject"),
             suggest: true, defaultOn: false, rating: .optional, tags: [.hidden],
             note: "Adds a subject line above the message, like an email.",
-            relaunches: [.messages]
+            needs: [.fullDiskAccess], relaunches: [.messages]
         ),
         .toggle(
             "otherApps.musicNotifications", .otherApps, "Music notifies you when a song starts", .user("com.apple.Music", "userWantsPlaybackNotifications"),

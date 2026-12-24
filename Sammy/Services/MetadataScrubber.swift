@@ -64,7 +64,7 @@ nonisolated enum MetadataScrubber {
         let asset = AVURLAsset(url: source)
         guard let items = try? await asset.load(.metadata) else { throw Failure.unreadable }
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else { throw Failure.unwritable }
-        session.metadata = items.filter { !isPrivate($0.identifier?.rawValue ?? "") }
+        session.metadata = items.filter(isKept)
         session.metadataItemFilter = .forSharing()
         let type: AVFileType = switch source.pathExtension.lowercased() {
         case "mp4": .mp4
@@ -163,6 +163,14 @@ nonisolated enum MetadataScrubber {
             CGImageMetadataRemoveTagWithPath(kept, nil, path as CFString)
         }
         return kept
+    }
+
+    /// The only details a video keeps: its title, the date it was made, and how it plays. Cameras,
+    /// phones, and editors write the rest under many names ("udta/%A9xyz", "uiso/loci"), so
+    /// it's what stays that's listed, not what goes.
+    static func isKept(_ item: AVMetadataItem) -> Bool {
+        if let key = item.commonKey { return key == .commonKeyTitle || key == .commonKeyCreationDate }
+        return item.identifier?.rawValue.lowercased().hasSuffix("com.apple.quicktime.full-frame-rate-playback-intent") == true
     }
 
     /// Metadata names that give away place, device, or person: ImageIO's XMP-style paths

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 /// How often Wipe Traces runs by itself.
 nonisolated enum WipeSchedule: String, CaseIterable, Identifiable, Sendable {
@@ -46,6 +47,9 @@ final class TracesModel {
         didSet { defaults.set(schedule.rawValue, forKey: Keys.schedule) }
     }
 
+    /// Clears copied passwords by itself.
+    let clipboard: ClipboardGuard
+
     @ObservationIgnored private let wiper: TraceWiper
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var scheduleTask: Task<Void, Never>?
@@ -59,8 +63,14 @@ final class TracesModel {
     init(wiper: TraceWiper, defaults: UserDefaults = .standard) {
         self.wiper = wiper
         self.defaults = defaults
+        clipboard = ClipboardGuard(
+            board: .general { [clear = wiper.clearClipboard, isDryRun = wiper.isDryRun] in
+                if isDryRun { Log.apply.info("Dry run: would clear a copied password") } else { clear() }
+            },
+            defaults: defaults
+        )
         included = defaults.stringArray(forKey: Keys.included).map { Set($0.compactMap(Trace.init(rawValue:))) }
-            ?? Set(Trace.allCases.filter(\.isWipeable))
+            ?? Set(Trace.allCases.filter(\.isIncludedAtFirst))
         schedule = defaults.string(forKey: Keys.schedule).flatMap(WipeSchedule.init(rawValue:)) ?? .never
         lastWiped = defaults.object(forKey: Keys.lastWiped) as? Date
     }
@@ -98,6 +108,7 @@ final class TracesModel {
     /// Checks the schedule now and every half hour while Sammy runs, window or not.
     func startSchedule() {
         guard scheduleTask == nil else { return }
+        clipboard.start()
         scheduleTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.wipeIfDue()

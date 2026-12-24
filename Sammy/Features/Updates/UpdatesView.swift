@@ -197,6 +197,9 @@ private struct CaskRow: View {
                 StateCapsule(text: "Refused", help: problems.map(\.message).joined(separator: "\n"))
             case .failed(let message)?:
                 StateCapsule(text: "Couldn't Update", help: message)
+                Button("Try Again", action: upgrade)
+                    .controlSize(.small)
+                    .buttonStyle(.glass)
             case .needsQuit?, nil:
                 StateCapsule(text: "\(cask.current) Available", isNew: true)
                 Button("Update", action: upgrade)
@@ -247,7 +250,12 @@ private struct SparkleTrailing: View {
         case .blocked(let problems)?:
             StateCapsule(text: "Refused", help: problems.map(\.message).joined(separator: "\n"))
         case .failed(let message)?:
-            StateCapsule(text: "Couldn't Update", help: message)
+            HStack(spacing: Design.spacingS) {
+                StateCapsule(text: "Couldn't Update", help: message)
+                Button("Try Again") { update(false) }
+                    .controlSize(.small)
+                    .buttonStyle(.glass)
+            }
         case nil:
             HStack(spacing: Design.spacingS) {
                 StatusCapsule(status: status)

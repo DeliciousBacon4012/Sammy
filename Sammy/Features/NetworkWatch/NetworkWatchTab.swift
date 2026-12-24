@@ -7,7 +7,7 @@ struct NetworkWatchTab: View {
     @State private var clearing = false
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Toggle("Note which servers apps talk to", isOn: $network.isOn)
                 Picker("Keep History For", selection: $network.historyDays) {
@@ -54,7 +54,7 @@ struct NetworkWatchTab: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .formStyle(.grouped)
+        .settingsPage()
         .confirmationDialog("Clear the Network History?", isPresented: $clearing) {
             Button("Clear History", role: .destructive) { network.clear() }
         } message: {

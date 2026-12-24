@@ -237,6 +237,11 @@ final class AdminTests: XCTestCase {
         let autoLogin = try await applier.adminPlan(for: setting("security.autoLogin"), to: nil)
         XCTAssertTrue(autoLogin.undo.isEmpty, "The stored password can't be brought back")
 
+        // Deleting what's already gone is done, not failed.
+        XCTAssertEqual(AdminCommand.systemDefault(path: "/Library/Preferences/x", key: "k", value: nil).invocations.map(\.mayFail), [true])
+        XCTAssertEqual(AdminCommand.systemDefault(path: "/Library/Preferences/x", key: "k", value: .bool(true)).invocations.map(\.mayFail), [false])
+        XCTAssertEqual(AdminCommand.startupMute(false).invocations.map(\.mayFail), [true])
+
         let hints = try await applier.adminPlan(for: setting("security.passwordHints"), to: .int(0))
         XCTAssertEqual(hints.commands, [.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "RetriesUntilHint", value: .int(0))])
         XCTAssertEqual(hints.undo, [.systemDefault(path: "/Library/Preferences/com.apple.loginwindow", key: "RetriesUntilHint", value: nil)])

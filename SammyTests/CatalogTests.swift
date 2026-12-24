@@ -96,6 +96,26 @@ final class CatalogTests: XCTestCase {
         }
     }
 
+    /// So can those of the other apps macOS guards. Without the access, a write lands in a file
+    /// the app never reads, and the setting looks changed but does nothing.
+    func testGuardedAppsNeedFullDiskAccess() {
+        let guarded = all.filter { $0.category == .textEdit || $0.id == "otherApps.messagesSubject" }
+        XCTAssertEqual(guarded.count, 6)
+        for setting in guarded {
+            XCTAssertTrue(setting.needs.contains(.fullDiskAccess), setting.id)
+        }
+    }
+
+    /// Two rows for one key would disagree with each other.
+    func testNoTwoListedSettingsShareAKey() {
+        var seen: [PreferenceKey: String] = [:]
+        for setting in all where setting.retired == nil {
+            guard case .preference(let key) = setting.storage else { continue }
+            XCTAssertNil(seen[key], "\(setting.id) and \(seen[key] ?? "") both write \(key.key)")
+            seen[key] = setting.id
+        }
+    }
+
     /// Anything that can break things waits for a restart instead of applying at once.
     func testRiskySettingsWaitForRestart() {
         for setting in all where setting.rating == .risky {

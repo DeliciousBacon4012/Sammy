@@ -2,10 +2,11 @@ import SwiftUI
 
 /// The Settings window's tabs. Each tool adds its tab once it's built.
 enum SettingsTab: String {
-    case general, menuBar, cleanUp, security, networkWatch, updates
+    case general, menuBar, cleanUp, security, networkWatch, updates, advanced
 }
 
-/// Sammy's own Settings window (⌘,), in Apple's tabbed layout. It reopens on the last tab.
+/// Sammy's own Settings window (⌘,), laid out like Billy's: tabs in the
+/// toolbar and one fixed size, so switching never jumps the window. It reopens on the last tab.
 struct AppSettingsView: View {
     @Bindable var apps: AppsModel
     @Bindable var orphans: OrphansModel
@@ -14,31 +15,42 @@ struct AppSettingsView: View {
     let watch: FolderWatchModel
     let network: NetworkWatchModel
     let updater: Updater
+    /// Sammy's lines in Troubleshooting's summary.
+    let summary: @MainActor () -> [String]
     @AppStorage(AppPreference.settingsTab) private var tab = SettingsTab.general
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("General", systemImage: "gearshape", value: .general) {
                 GeneralTab(loginItem: loginItem)
+                    .closesOnEscape()
             }
             Tab("Menu Bar", systemImage: "menubar.rectangle", value: .menuBar) {
                 MenuBarTab()
+                    .closesOnEscape()
             }
             Tab("Clean Up", systemImage: "shippingbox", value: .cleanUp) {
                 CleanUpTab(apps: apps, orphans: orphans)
+                    .closesOnEscape()
             }
             Tab("Security", systemImage: "checkmark.shield", value: .security) {
                 SecurityTab(virusTotal: virusTotal, watch: watch)
+                    .closesOnEscape()
             }
             Tab("Network Watch", systemImage: "antenna.radiowaves.left.and.right", value: .networkWatch) {
                 NetworkWatchTab(network: network)
+                    .closesOnEscape()
             }
             Tab("Updates", systemImage: "arrow.down.circle", value: .updates) {
-                UpdatesTab(updater: updater)
+                UpdatesSettingsView(updater: updater, permission: "Full Disk Access")
+                    .settingsPage()
+                    .closesOnEscape()
+            }
+            Tab("Advanced", systemImage: "gearshape.2", value: .advanced) {
+                AdvancedTab(summary: summary)
+                    .closesOnEscape()
             }
         }
-        .frame(width: 540)
-        .fixedSize(horizontal: false, vertical: true)
         .capsuleControls()
     }
 }
@@ -52,7 +64,7 @@ private struct GeneralTab: View {
     @AppStorage(AppPreference.dockBadge) private var showsDockBadge = true
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Toggle(isOn: Binding(get: { loginItem.isEnabled }, set: { loginItem.setEnabled($0) })) {
                     Text("Open Sammy at login")
@@ -93,12 +105,16 @@ private struct GeneralTab: View {
 
             Section("Dock Icon") {
                 Toggle(isOn: $showsDockBadge) {
-                    Text("Count changes waiting for a restart")
+                    Text("Count changes that aren't applied yet")
                     Text("A badge on Sammy's Dock icon, so they aren't forgotten.")
                 }
             }
+
+            Section("Feedback") {
+                HapticsToggle()
+            }
         }
-        .formStyle(.grouped)
+        .settingsPage()
         .onAppear { loginItem.refresh() }
         .alert("Couldn't Change Login Items", isPresented: Binding(get: { loginItem.errorMessage != nil }, set: { if !$0 { loginItem.errorMessage = nil } })) {
             Button("OK") { loginItem.errorMessage = nil }
@@ -113,7 +129,7 @@ private struct MenuBarTab: View {
     @AppStorage(AppPreference.menuBarAlerts) private var showsAlerts = true
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Toggle(isOn: $showsIcon) {
                     Text("Show Sammy in the menu bar")
@@ -126,7 +142,7 @@ private struct MenuBarTab: View {
                 .disabled(!showsIcon)
             }
         }
-        .formStyle(.grouped)
+        .settingsPage()
     }
 }
 
@@ -138,7 +154,7 @@ private struct CleanUpTab: View {
     @AppStorage(AppPreference.oldFileAge) private var oldFileAge = LargeFiles.defaultAge
 
     var body: some View {
-        Form {
+        Group {
             Section("Leftovers") {
                 LevelSlider(levels: Strictness.allCases, selection: $apps.strictness, name: \.title) {
                     Text("How hard to look")
@@ -195,7 +211,7 @@ private struct CleanUpTab: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .settingsPage()
         .task { await apps.loadRemovals() }
     }
 }
@@ -208,7 +224,7 @@ private struct SecurityTab: View {
     @State private var refused = false
 
     var body: some View {
-        Form {
+        Group {
             Section {
                 Toggle("Check new apps and downloads for malware", isOn: $watch.isOn)
                 Toggle("Tell me when something new starts at login", isOn: $watch.alertsNewJobs)
@@ -268,7 +284,7 @@ private struct SecurityTab: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .formStyle(.grouped)
+        .settingsPage()
     }
 
     private var watchedNames: String {
@@ -291,62 +307,13 @@ private struct SecurityTab: View {
     }
 }
 
-/// Sammy's own updates. Sparkle keeps these choices; the tab only shows and changes them.
-private struct UpdatesTab: View {
-    @Bindable var updater: Updater
+/// Advanced: Troubleshooting, the same in Billy, Sammy, and Manny.
+private struct AdvancedTab: View {
+    let summary: @MainActor () -> [String]
+    @AppStorage(HangDetector.key) private var logsSlowMoments = ThisApp.isDebugBuild
 
     var body: some View {
-        Form {
-            Section {
-                Toggle(isOn: $updater.checksAutomatically) {
-                    Text("Check for updates automatically")
-                    Text("Sammy looks for a new version in the background and tells you when there is one.")
-                }
-                Picker("How often", selection: $updater.interval) {
-                    Text("Every Day").tag(Updater.day)
-                    Text("Every Week").tag(Updater.week)
-                    Text("Every Month").tag(Updater.month)
-                }
-                .disabled(!updater.checksAutomatically)
-                Toggle(isOn: $updater.downloadsAutomatically) {
-                    Text("Download and install automatically")
-                    Text("A new version is downloaded in the background and installed when Sammy quits.")
-                }
-                .disabled(!updater.checksAutomatically)
-            } footer: {
-                if !updater.isAvailable {
-                    Text("This is a test copy, so it doesn't look for updates.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .disabled(!updater.isAvailable)
-
-            Section {
-                LabeledContent {
-                    Button("Check Now") { updater.checkNow() }
-                        .disabled(!updater.isAvailable || !updater.canCheck)
-                        .buttonStyle(.glass)
-                } label: {
-                    Text("Sammy \(version)")
-                    Text(lastChecked)
-                }
-            } footer: {
-                Text("Updates come from Sammy's page on GitHub, and Sammy installs one only if it's signed with Sammy's key. After an update, macOS may ask again for Full Disk Access.")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(short) (\(build))"
-    }
-
-    private var lastChecked: String {
-        guard let date = updater.lastChecked else { return String(localized: "Not checked yet") }
-        return String(localized: "Last checked \(date.formatted(.relative(presentation: .named)))")
+        TroubleshootingSection(details: summary, logsSlowMoments: $logsSlowMoments)
+            .settingsPage()
     }
 }

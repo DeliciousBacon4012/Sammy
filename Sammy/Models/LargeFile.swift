@@ -4,8 +4,8 @@ import Synchronization
 import UniformTypeIdentifiers
 
 /// A big file a walk found, for Large & Old Files.
-nonisolated struct LargeFile: Identifiable, Hashable, Sendable {
-    nonisolated enum Kind: Int, CaseIterable, Identifiable, Sendable {
+nonisolated struct LargeFile: Identifiable, Hashable, Sendable, Codable {
+    nonisolated enum Kind: Int, CaseIterable, Identifiable, Sendable, Codable {
         case videos, diskImages, archives, documents, audio, pictures, other
 
         var id: Int { rawValue }
@@ -54,13 +54,12 @@ nonisolated struct LargeFile: Identifiable, Hashable, Sendable {
 /// Finds the biggest files in the home folder or on the whole startup disk, with `VolumeWalker`.
 /// It reads sizes, dates, and Spotlight's last-opened date; nothing is opened or changed.
 nonisolated enum LargeFiles {
-    enum Scope: String, CaseIterable, Sendable {
+    enum Scope: String, CaseIterable, Sendable, Codable {
         case home, wholeDisk
     }
 
-    /// Choices for Settings › Clean Up, in bytes and days.
+    /// Choices for Settings › Clean Up, in bytes; the age is in days.
     static let sizeChoices: [Int64] = [50_000_000, 100_000_000, 250_000_000, 500_000_000, 1_000_000_000]
-    static let ageChoices = [90, 180, 365, 730]
     static let defaultSmallest: Int64 = 100_000_000
     static let defaultAge = 365
 

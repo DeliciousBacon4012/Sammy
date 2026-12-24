@@ -92,6 +92,42 @@ final class MetadataScrubberTests: XCTestCase {
         XCTAssertEqual(CMFormatDescriptionGetMediaSubType(format), kCMVideoCodecType_H264, "Copied, not re-encoded")
     }
 
+    /// Older cameras and Android phones write the place, phone, and author under other names,
+    /// which are left out too; the title stays.
+    func testScrubsVideoWithOlderNames() async throws {
+        let older = try await makeVideo("older.mov", metadata: [
+            .quickTimeUserDataLocationISO6709: "+40.7128-074.0060/", .quickTimeUserDataMake: "Samsung",
+            .quickTimeUserDataModel: "iPhone 17 Pro", .quickTimeUserDataSoftware: "Secret Editor 9",
+            .quickTimeUserDataAuthor: "Jane Doe", .quickTimeUserDataFullName: "Trip",
+        ])
+        let phone = try await makeVideo("phone.mp4", type: .mp4, metadata: [
+            .identifier3GPUserDataLocation: "New York", .iTunesMetadataArtist: "Jane Doe",
+            .iTunesMetadataEncodingTool: "Secret Editor 9", .iTunesMetadataSongName: "iPhone 17 Pro",
+        ])
+        let untitled = try await makeVideo("untitled.mov", metadata: [
+            .quickTimeUserDataLocationISO6709: "+40.7128-074.0060/", .quickTimeUserDataComment: "Samsung", .quickTimeUserDataArtist: "Jane Doe",
+        ])
+        for source in [older, phone, untitled] {
+            let destination = folder.appendingPathComponent("clean-\(source.lastPathComponent)")
+            try await MetadataScrubber.scrubVideo(source, to: destination)
+            let bytes = try Data(contentsOf: destination)
+            for secret in ["+40.7128-074.0060", "Samsung", "Secret Editor", "Jane Doe", "New York"] {
+                XCTAssertNil(bytes.range(of: Data(secret.utf8)), "\(source.lastPathComponent) still has \(secret)")
+            }
+        }
+    }
+
+    /// The title and the date it was made are the only names a video keeps.
+    func testKeepsAVideosTitle() async throws {
+        let source = try await makeVideo("older.mov", metadata: [.quickTimeUserDataFullName: "Trip", .quickTimeUserDataMake: "Samsung"])
+        let destination = folder.appendingPathComponent("clean.mov")
+        try await MetadataScrubber.scrubVideo(source, to: destination)
+        let items = try await AVURLAsset(url: destination).load(.metadata)
+        XCTAssertFalse(items.contains { $0.commonKey == .commonKeyMake })
+        let data = try Data(contentsOf: destination)
+        XCTAssertNotNil(data.range(of: Data("Trip".utf8)))
+    }
+
     /// A PDF loses its author, creator, and keywords; pages and title stay; a locked one is refused.
     func testScrubsPDF() async throws {
         let source = folder.appendingPathComponent("report.pdf")
@@ -174,9 +210,9 @@ final class MetadataScrubberTests: XCTestCase {
     private func XCTUnwrapAsync<T>(_ value: T?) async throws -> T { try XCTUnwrap(value) }
 
     /// A one-second clip with a place, a phone, software, an author, a title, and a date.
-    private func makeVideo() async throws -> URL {
-        let url = folder.appendingPathComponent("trip.mov")
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    private func makeVideo(_ name: String = "trip.mov", type: AVFileType = .mov, metadata: [AVMetadataIdentifier: String]? = nil) async throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        let writer = try AVAssetWriter(outputURL: url, fileType: type)
         func item(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
             let item = AVMutableMetadataItem()
             item.identifier = identifier
@@ -189,6 +225,7 @@ final class MetadataScrubberTests: XCTestCase {
             item(.quickTimeMetadataModel, "iPhone 17 Pro"), item(.quickTimeMetadataSoftware, "26.1"),
             item(.quickTimeMetadataAuthor, "Jane Doe"), item(.quickTimeMetadataTitle, "Trip"),
         ]
+        if let metadata { writer.metadata = metadata.map { item($0.key, $0.value) } }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 160, AVVideoHeightKey: 90])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 160, kCVPixelBufferHeightKey as String: 90,
@@ -205,7 +242,10 @@ final class MetadataScrubberTests: XCTestCase {
         input.markAsFinished()
         await writer.finishWriting()
         XCTAssertEqual(writer.status, .completed)
-        XCTAssertNotNil(try Data(contentsOf: url).range(of: Data("iPhone 17 Pro".utf8)), "The test clip has its secrets")
+        let bytes = try Data(contentsOf: url)
+        for secret in metadata.map({ Array($0.values) }) ?? ["iPhone 17 Pro"] where secret != "New York" {
+            XCTAssertNotNil(bytes.range(of: Data(secret.utf8)), "The test clip has its secrets")
+        }
         return url
     }
 

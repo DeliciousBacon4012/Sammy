@@ -15,6 +15,7 @@ final class NetworkIdentityModel {
     var errorMessage: String?
     /// This Mac's names, which share the screen and the Read Again button.
     let names: NetworkNamesModel
+    let dns: EncryptedDNSModel
     /// The model, serial number, hardware UUID, and user's names any app can read.
     private(set) var mac: MacIdentity?
 
@@ -67,6 +68,7 @@ final class NetworkIdentityModel {
         self.defaults = defaults
         self.isDryRun = isDryRun
         names = NetworkNamesModel(commands: commands, admin: admin, defaults: defaults, isDryRun: isDryRun)
+        dns = EncryptedDNSModel(commands: commands, isDryRun: isDryRun)
         style = defaults.string(forKey: Keys.style).flatMap(AddressStyle.init(rawValue:)) ?? .sameMaker
         schedule = defaults.string(forKey: Keys.schedule).flatMap(AddressSchedule.init(rawValue:)) ?? .never
         lastScheduled = defaults.object(forKey: Keys.lastScheduled) as? Date
@@ -82,6 +84,7 @@ final class NetworkIdentityModel {
         isReading = true
         defer { isReading = false }
         await names.read()
+        await dns.read()
         mac = await Self.readMac()
         guard let output = await commands.run(.networksetup, ["-listallhardwareports"]), output.status == 0 else {
             interfaces = []

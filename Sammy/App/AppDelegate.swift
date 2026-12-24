@@ -14,10 +14,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private lazy var menuBarDrop = MenuBarDrop { [weak self] in self?.openForCompress($0) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        HangDetector.startIfWanted()
         UNUserNotificationCenter.current().delegate = self
         // Finder's "Compress with Sammy" calls `compressFiles(_:userData:error:)`.
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
+        // Off the main thread: closing a disk image can take a second.
+        Task.detached(priority: .background) { ArchiveOpener.putAwayLeftovers() }
     }
 
     /// Files dropped on the Dock icon or opened with Sammy go to Compress.
@@ -60,22 +63,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         work?.tools.networkWatch.saveBeforeQuitting()
     }
 
-    /// ⌘Q quits at once, unless something would be lost: work that's halfway, or changes still
-    /// waiting for the password or a restart. Then it asks. Logging out, restarting, and shutting
-    /// down never wait for an answer.
+    /// ⌘Q quits at once, unless work is halfway or changes aren't applied yet. Then it asks.
+    /// Logging out, restarting, and shutting down never wait for an answer; the changes are saved
+    /// and wait for the next launch either way.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !Self.quitCameFromTheSystem, let work else { return .terminateNow }
         let stopped = work.stoppedByQuitting
-        let dropped = work.droppedByQuitting
-        guard !stopped.isEmpty || dropped > 0 else { return .terminateNow }
+        let unapplied = work.unapplied
+        guard !stopped.isEmpty || unapplied > 0 else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = String(localized: "Quit Sammy?")
         var lines: [String] = []
         if !stopped.isEmpty {
             lines.append(String(localized: "Quitting stops \(stopped.formatted(.list(type: .and))) halfway."))
         }
-        if dropped > 0 {
-            lines.append(String(localized: "\(dropped) changes waiting for your password or a restart will be dropped."))
+        if unapplied > 0 {
+            lines.append(unapplied == 1 ? String(localized: "1 change isn't applied yet. Sammy keeps it for next time.") : String(localized: "\(unapplied) changes aren't applied yet. Sammy keeps them for next time."))
         }
         alert.informativeText = lines.joined(separator: " ")
         alert.addButton(withTitle: String(localized: "Quit"))
@@ -116,11 +119,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func showMainWindow() {
         NSApp.activate()
-        if let main = NSApp.windows.first(where: { $0.title == "Sammy" && $0.styleMask.contains(.titled) }) {
+        if let main = NSApp.windows.first(where: \.isMainWindowOfSammy) {
             main.makeKeyAndOrderFront(nil)
         } else {
             // Opening the running app again brings its window back.
             NSWorkspace.shared.open(Bundle.main.bundleURL)
         }
     }
+}
+
+extension NSWindow {
+    /// Sammy's main window. It's found by its scene's ID, because its title names the page shown.
+    var isMainWindowOfSammy: Bool { identifier?.rawValue == "main" }
 }
