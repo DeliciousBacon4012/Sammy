@@ -86,6 +86,23 @@ final class SettingsApplierTests: XCTestCase {
         XCTAssertEqual(preferences[PreferenceKey.globalDomain, "com.apple.mouse.tapBehavior", .currentHost], .int(1))
     }
 
+    /// Three-finger swipes make way for the drag, everywhere macOS keeps them, and undo brings
+    /// back exactly what was there.
+    func testThreeFingerDragWritesEveryPlaceItLives() throws {
+        preferences["com.apple.AppleMultitouchTrackpad", "TrackpadThreeFingerHorizSwipeGesture"] = .int(1)
+        let restores = try applier.apply(setting("trackpad.threeFingerDrag"), to: .bool(true))
+        for trackpad in ["com.apple.AppleMultitouchTrackpad", "com.apple.driver.AppleBluetoothMultitouch.trackpad"] {
+            XCTAssertEqual(preferences[trackpad, "TrackpadThreeFingerDrag"], .bool(true))
+            XCTAssertEqual(preferences[trackpad, "TrackpadThreeFingerHorizSwipeGesture"], .int(0))
+            XCTAssertEqual(preferences[trackpad, "TrackpadThreeFingerVertSwipeGesture"], .int(0))
+        }
+        XCTAssertEqual(preferences[PreferenceKey.globalDomain, "com.apple.trackpad.threeFingerDragGesture", .currentHost], .int(1))
+        XCTAssertEqual(preferences[PreferenceKey.globalDomain, "com.apple.trackpad.threeFingerHorizSwipeGesture", .currentHost], .int(0))
+        try applier.undo(restores)
+        XCTAssertEqual(preferences.storage.count, 1)
+        XCTAssertEqual(preferences["com.apple.AppleMultitouchTrackpad", "TrackpadThreeFingerHorizSwipeGesture"], .int(1))
+    }
+
     /// A change that fails partway puts back what it already did.
     func testFailurePartwayRollsBack() {
         preferences.failingDomains = ["com.apple.driver.AppleBluetoothMultitouch.trackpad"]

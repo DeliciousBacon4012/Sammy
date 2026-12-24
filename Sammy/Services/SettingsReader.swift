@@ -101,11 +101,15 @@ nonisolated struct SettingsReader: Sendable {
     }
 
     func reading(of setting: Setting) async -> Reading {
+        // Admin settings are read through macOS's tools; only changing them takes the access.
+        if setting.needs.contains(.fullDiskAccess), !setting.needsAdmin, !hasFullDiskAccess {
+            return .unknown(.needsFullDiskAccess)
+        }
+        if let app = setting.relaunches.first(where: { $0.bundleIdentifier.map(preferences.hasHome) == false }) {
+            return .unknown(.neverOpened(app))
+        }
         switch setting.storage {
         case .preference(let key):
-            if setting.needs.contains(.fullDiskAccess), !hasFullDiskAccess {
-                return .unknown(.needsFullDiskAccess)
-            }
             if let stored = preferences.value(for: key) {
                 return Self.reading(Self.shown(stored, for: setting), for: setting)
             }
@@ -183,7 +187,6 @@ nonisolated struct SettingsReader: Sendable {
         case .handoff:
             return toggle(host("com.apple.coreservices.useractivityd", "ActivityAdvertisingAllowed"), for: setting)
         case .safariDevelopMenu:
-            guard hasFullDiskAccess else { return .unknown(.needsFullDiskAccess) }
             return toggle(user("com.apple.Safari", "IncludeDevelopMenu"), for: setting)
         case .textEditUTF8:
             let keys = ["PlainTextEncoding", "PlainTextEncodingForWrite"]

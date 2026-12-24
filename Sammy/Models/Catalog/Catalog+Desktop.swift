@@ -369,7 +369,8 @@ nonisolated extension Catalog {
             "finder.removeOldTrash", .finder, "Empty the Trash of items older than 30 days", .user("com.apple.finder", "FXRemoveOldTrashItems"),
             suggest: true, defaultOn: false, rating: .optional, tags: [.freesSpace],
             note: "Anything in the Trash for 30 days is deleted for good, so it stops taking space without you thinking about it.", owner: false,
-            relaunches: [.finder]
+            relaunches: [.finder],
+            retired: "The same setting as Delete Trash items after 30 days."
         ),
     ]
 

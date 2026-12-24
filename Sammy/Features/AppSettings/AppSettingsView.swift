@@ -105,7 +105,7 @@ private struct GeneralTab: View {
 
             Section("Dock Icon") {
                 Toggle(isOn: $showsDockBadge) {
-                    Text("Count changes waiting for a restart")
+                    Text("Count changes that aren't applied yet")
                     Text("A badge on Sammy's Dock icon, so they aren't forgotten.")
                 }
             }

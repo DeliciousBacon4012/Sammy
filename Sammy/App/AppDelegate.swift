@@ -61,22 +61,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         work?.tools.networkWatch.saveBeforeQuitting()
     }
 
-    /// ⌘Q quits at once, unless something would be lost: work that's halfway, or changes still
-    /// waiting for the password or a restart. Then it asks. Logging out, restarting, and shutting
-    /// down never wait for an answer.
+    /// ⌘Q quits at once, unless work is halfway or changes aren't applied yet. Then it asks.
+    /// Logging out, restarting, and shutting down never wait for an answer; the changes are saved
+    /// and wait for the next launch either way.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !Self.quitCameFromTheSystem, let work else { return .terminateNow }
         let stopped = work.stoppedByQuitting
-        let dropped = work.droppedByQuitting
-        guard !stopped.isEmpty || dropped > 0 else { return .terminateNow }
+        let unapplied = work.unapplied
+        guard !stopped.isEmpty || unapplied > 0 else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = String(localized: "Quit Sammy?")
         var lines: [String] = []
         if !stopped.isEmpty {
             lines.append(String(localized: "Quitting stops \(stopped.formatted(.list(type: .and))) halfway."))
         }
-        if dropped > 0 {
-            lines.append(dropped == 1 ? String(localized: "1 change waiting for your password or a restart will be dropped.") : String(localized: "\(dropped) changes waiting for your password or a restart will be dropped."))
+        if unapplied > 0 {
+            lines.append(unapplied == 1 ? String(localized: "1 change isn't applied yet. Sammy keeps it for next time.") : String(localized: "\(unapplied) changes aren't applied yet. Sammy keeps them for next time."))
         }
         alert.informativeText = lines.joined(separator: " ")
         alert.addButton(withTitle: String(localized: "Quit"))

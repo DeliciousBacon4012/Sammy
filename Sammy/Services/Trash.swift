@@ -107,38 +107,7 @@ nonisolated struct LiveRunningApps: RunningApps {
 
 /// Apps and files Sammy moved to the Trash, so they can be put back, even after quitting.
 /// Kept in Application Support; a dry run keeps it in memory only.
-nonisolated struct RemovalLog: Sendable {
-    let url: URL?
-
-    static func live() -> RemovalLog {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let folder = support.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Sammy", isDirectory: true)
-        return RemovalLog(url: folder.appendingPathComponent("Removals.json"))
-    }
-
-    @concurrent
-    func load() async -> [Removal] {
-        guard let url, FileManager.default.fileExists(atPath: url.path) else { return [] }
-        do {
-            return try JSONDecoder().decode([Removal].self, from: Data(contentsOf: url))
-        } catch {
-            UnreadableFile.setAside(url)
-            Log.apply.error("Couldn't read the removals: \(error.logCode, privacy: .public)")
-            return []
-        }
-    }
-
-    @concurrent
-    func save(_ removals: [Removal]) async {
-        guard let url else { return }
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(removals).write(to: url, options: .atomic)
-        } catch {
-            Log.apply.error("Couldn't save the removals: \(error.logCode, privacy: .public)")
-        }
-    }
-}
+typealias RemovalLog = SavedList<Removal>
 
 /// One Move to Trash: what moved, and where to, so it can go back.
 nonisolated struct Removal: Codable, Identifiable, Hashable, Sendable {
@@ -171,7 +140,7 @@ nonisolated struct AppsServices: Sendable {
             trash: dryRun ? DryRunTrash() : LiveTrash(),
             admin: dryRun ? DryRunAdminRunner() : PasswordPromptRunner(),
             running: LiveRunningApps(isDryRun: dryRun),
-            log: dryRun ? RemovalLog(url: nil) : .live(),
+            log: dryRun ? RemovalLog(url: nil) : .live("Removals"),
             hasFullDiskAccess: FullDiskAccess.isGranted,
             isDryRun: dryRun
         )

@@ -65,10 +65,8 @@ struct RunningWork {
         return names
     }
 
-    /// Changes kept only while Sammy runs, which quitting drops.
-    var droppedByQuitting: Int {
-        settings.pendingAdmin.count + settings.restartQueue.count
-    }
+    /// Changes the Mac doesn't have yet. They're kept for next time.
+    var unapplied: Int { settings.unappliedCount }
 
     private var states: [(page: SettingsModel.SidebarItem, isBusy: Bool)] {
         [

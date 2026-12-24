@@ -19,6 +19,8 @@ nonisolated enum Reading: Hashable, Sendable {
 nonisolated enum Unreadable: Hashable, Sendable {
     /// Sammy needs Full Disk Access to see it.
     case needsFullDiskAccess
+    /// The app keeps its settings in its own container, which macOS makes when it first opens.
+    case neverOpened(RelaunchedApp)
     /// Not on this Mac, like Wi-Fi DNS on a Mac without Wi-Fi.
     case unavailable
     case failed

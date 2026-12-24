@@ -76,7 +76,7 @@ final class SettingsModelTests: XCTestCase {
     func testSidebarNarrowsToOneCategory() {
         model.selection = .category(.dock)
         XCTAssertEqual(model.shownCategories.map(\.category), [.dock])
-        XCTAssertEqual(model.count(in: .finder), Catalog.all.filter { $0.category == .finder }.count, "Sidebar counts ignore the sidebar's own choice")
+        XCTAssertEqual(model.count(in: .finder), Catalog.all.filter { $0.category == .finder && $0.retired == nil }.count, "Sidebar counts ignore the sidebar's own choice")
     }
 
     /// Search covers titles, notes, and the preference key itself.
@@ -128,7 +128,7 @@ final class SettingsModelTests: XCTestCase {
     /// Settings macOS stopped reading aren't listed, but History can still undo them.
     func testRetiredSettingsAreHiddenButUndoable() async {
         let retired = Catalog.all.filter { $0.retired != nil }
-        XCTAssertEqual(Set(retired.map(\.id)), ["menuBar.clockFormat", "security.downloadWarning"])
+        XCTAssertEqual(Set(retired.map(\.id)), ["menuBar.clockFormat", "security.downloadWarning", "finder.removeOldTrash"])
         XCTAssertEqual(model.listedCount, Catalog.all.count - retired.count)
         model.searchText = "clock format"
         XCTAssertFalse(model.shownCategories.flatMap(\.settings).contains { $0.id == "menuBar.clockFormat" })
@@ -156,6 +156,103 @@ final class SettingsModelTests: XCTestCase {
 
         await model.undo(model.history.first { $0.settingID == "dock.showRecents" }!)
         XCTAssertTrue(model.notKept.isEmpty, "Undone, so nothing to flag")
+    }
+
+    // MARK: After quitting or a restart
+
+    private func services(lists: URL) -> SammyServices {
+        let files = FakeFiles()
+        return SammyServices(
+            reader: SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: true),
+            applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
+            history: HistoryFile(url: lists.appendingPathComponent("History.json")),
+            waiting: WaitingFile(url: lists.appendingPathComponent("Waiting.json")),
+            relauncher: FakeRelauncher(),
+            admin: admin,
+            restarter: restarter,
+            isDryRun: false
+        )
+    }
+
+    /// The Mac restarting used to drop these without a word.
+    func testWaitingChangesSurviveARestart() async {
+        let lists = Self.folder.appendingPathComponent(UUID().uuidString)
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        let before = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await before.refresh()
+        await before.change(Catalog.setting("security.guestUser")!, to: .bool(true), undoManager: nil)
+        await before.change(Catalog.setting("security.firewall")!, to: .bool(true), undoManager: nil)
+        await before.change(Catalog.setting("network.bonjour")!, to: .bool(true), undoManager: nil)
+        await before.finishSaving()
+
+        let after = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await after.refresh()
+        XCTAssertEqual(after.pendingAdmin.map(\.settingID), ["security.guestUser", "security.firewall"])
+        XCTAssertEqual(after.restartQueue.map(\.settingID), ["network.bonjour"])
+        XCTAssertEqual(after.unappliedCount, 3)
+
+        // Turned on in System Settings meanwhile: nothing left to do for it.
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is enabled. (State = 1)")
+        await after.refresh()
+        XCTAssertEqual(after.pendingAdmin.map(\.settingID), ["security.guestUser"])
+
+        after.discardPending()
+        after.discardRestartQueue()
+        await after.finishSaving()
+        let last = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await last.refresh()
+        XCTAssertEqual(last.unappliedCount, 0, "Discarded for good")
+    }
+
+    /// What macOS put back during a restart is found at the next launch, and can be set again.
+    func testSettingsARestartUndidAreFoundAndAppliedAgain() async {
+        let lists = Self.folder.appendingPathComponent(UUID().uuidString)
+        let before = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await before.refresh()
+        await before.change(Catalog.setting("trackpad.threeFingerDrag")!, to: .bool(true), undoManager: nil)
+        await before.change(Catalog.setting("dock.showRecents")!, to: .bool(false), undoManager: nil)
+        await before.change(Catalog.setting("finder.pathBar")!, to: .bool(true), undoManager: nil)
+        XCTAssertTrue(before.changedSince.isEmpty)
+
+        preferences["com.apple.AppleMultitouchTrackpad", "TrackpadThreeFingerDrag"] = .bool(false)
+        preferences["com.apple.dock", "show-recents"] = nil
+        let after = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await after.refresh()
+        XCTAssertEqual(Set(after.changedSince.map(\.id)), ["trackpad.threeFingerDrag", "dock.showRecents"])
+        XCTAssertEqual(after.waitingCount, 2)
+
+        after.reviewChangedSince()
+        after.review?.chosen = ["trackpad.threeFingerDrag"]
+        await after.applyReview(undoManager: nil)
+        XCTAssertEqual(preferences["com.apple.AppleMultitouchTrackpad", "TrackpadThreeFingerDrag"], .bool(true))
+        XCTAssertEqual(after.changedSince.map(\.id), ["dock.showRecents"])
+
+        after.leaveAsIs()
+        XCTAssertTrue(after.changedSince.isEmpty)
+        let last = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await last.refresh()
+        XCTAssertTrue(last.changedSince.isEmpty, "Left as it is, so it isn't brought up again")
+    }
+
+    /// Text macOS stores a little differently from how it was typed still counts as kept.
+    func testATypedPathCountsAsKept() async {
+        let lists = Self.folder.appendingPathComponent(UUID().uuidString)
+        let before = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await before.refresh()
+        await before.change(Catalog.setting("screenshots.folder")!, to: .string("~/Pictures/Shots "), undoManager: nil)
+        let after = SettingsModel(services: services(lists: lists), defaults: defaults)
+        await after.refresh()
+        XCTAssertEqual(after.changedSince.map(\.id), [])
+    }
+
+    /// TextEdit reads only its own container, which macOS makes when it first opens.
+    func testAnAppNeverOpenedSaysSo() async {
+        preferences.neverOpened = ["com.apple.TextEdit"]
+        await model.refresh()
+        let richText = Catalog.setting("textEdit.richText")!
+        XCTAssertEqual(model.reading(of: richText), .unknown(.neverOpened(.textEdit)))
+        XCTAssertEqual(model.blocker(for: richText), "Open TextEdit once first, so macOS makes the place its settings live.")
+        XCTAssertNil(model.blocker(for: Catalog.setting("dock.showRecents")!))
     }
 
     // MARK: Changing and undoing

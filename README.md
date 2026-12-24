@@ -11,7 +11,8 @@ The Mac settings worth changing, in one list, plus tools to clean up, protect yo
 - **Status bar:** FileVault, System Integrity Protection, Gatekeeper, the firewall, Full Disk Access, and your account type at a glance, each with what it means and where to change it.
 - **Search and a Filter menu** by tag, rating, and state.
 - **Changes apply at once,** with undo (⌘Z, or History, even after quitting). The Dock, Finder, and menu bar restart for you when needed.
-- **Admin changes** (firewall, the Mac's name, Guest user, automatic updates, removing Apple apps) wait as Pending, then apply after one administrator password. From a Standard account, type an admin's name and password.
+- **Checked after a restart:** Sammy looks again at everything it set, and offers to apply what macOS put back.
+- **Admin changes** (firewall, the Mac's name, Guest user, automatic updates, removing Apple apps) wait as Not Applied Yet, then apply after one administrator password. Quitting or restarting doesn't lose them. From a Standard account, type an admin's name and password.
 - **Changes that can break things** (Gatekeeper, DNS, Bonjour) wait for a restart, then Restart and Apply changes them and restarts the Mac.
 
 ## Tools

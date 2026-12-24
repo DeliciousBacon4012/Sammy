@@ -267,7 +267,18 @@ nonisolated struct SettingsApplier: Sendable {
             return trackpads.map { .set(user($0, "Clicking"), .bool(on)) }
                 + [.set(host(PreferenceKey.globalDomain, "com.apple.mouse.tapBehavior"), .int(on ? 1 : 0))]
         case .threeFingerDrag:
-            return trackpads.map { .set(user($0, "TrackpadThreeFingerDrag"), .bool(on)) }
+            // The same places System Settings changes. Three-finger swipes make way, as they do
+            // there: left on, they claim the gesture and macOS drops the drag. 2 is on for a swipe.
+            let swipe = Value.int(on ? 0 : 2)
+            return trackpads.flatMap { [
+                .set(user($0, "TrackpadThreeFingerDrag"), .bool(on)),
+                .set(user($0, "TrackpadThreeFingerHorizSwipeGesture"), swipe),
+                .set(user($0, "TrackpadThreeFingerVertSwipeGesture"), swipe),
+            ] } + [
+                .set(host(PreferenceKey.globalDomain, "com.apple.trackpad.threeFingerDragGesture"), .int(on ? 1 : 0)),
+                .set(host(PreferenceKey.globalDomain, "com.apple.trackpad.threeFingerHorizSwipeGesture"), swipe),
+                .set(host(PreferenceKey.globalDomain, "com.apple.trackpad.threeFingerVertSwipeGesture"), swipe),
+            ]
         case .siri:
             return [.set(user("com.apple.assistant.support", "Assistant Enabled"), .bool(on)), .set(user("com.apple.Siri", "VoiceTriggerUserEnabled"), .bool(on))]
         case .handoff:

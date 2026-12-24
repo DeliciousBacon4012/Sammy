@@ -105,8 +105,8 @@ struct SettingsWindow: View {
         }
         .navigationTitle(model.selection.pageTitle)
         .task { await model.refresh() }
-        // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
-        .onChange(of: model.restartQueue.count, initial: true) { updateDockBadge() }
+        // The Dock icon counts what isn't applied yet, so it isn't forgotten.
+        .onChange(of: model.unappliedCount, initial: true) { updateDockBadge() }
         .onChange(of: showsDockBadge) { updateDockBadge() }
         // Settings may have changed in System Settings or Terminal while Sammy was in the
         // background, and apps may have been installed or removed.
@@ -120,7 +120,7 @@ struct SettingsWindow: View {
 
 extension SettingsWindow {
     private func updateDockBadge() {
-        let count = model.restartQueue.count
+        let count = model.unappliedCount
         NSApp.dockTile.badgeLabel = showsDockBadge && count > 0 ? count.formatted() : nil
     }
 }
@@ -152,6 +152,7 @@ private struct SettingsDetail: View {
         }
         .animation(.panel, value: model.appsToReopen)
         .animation(.panel, value: model.pendingAdmin)
+        .animation(.panel, value: model.changedSince)
         .animation(.panel, value: model.restartQueue)
         .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
         .navigationSubtitle(subtitle)
@@ -458,7 +459,8 @@ private struct SettingsList: View {
                             blocker: model.blocker(for: setting),
                             pending: model.pending(for: setting),
                             queued: model.queued(for: setting),
-                            notKept: model.notKept.contains(setting.id)
+                            notKept: model.notKept.contains(setting.id),
+                            changedSince: model.changedSince.contains { $0.id == setting.id }
                         ) { value in
                             Task { await model.change(setting, to: value, undoManager: undoManager) }
                         }
@@ -577,6 +579,22 @@ private struct Banners: View {
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if !model.changedSince.isEmpty {
+                GlassNote(
+                    Text(model.changedSince.count == 1
+                        ? "“\(model.changedSince[0].setting.title)” isn't how you set it."
+                        : "\(model.changedSince.count) settings aren't how you set them."),
+                    systemImage: "arrow.uturn.backward",
+                    help: Text("Changed after Sammy set it: \(model.changedSince.map(\.setting.title).formatted(.list(type: .and)))")
+                ) {
+                    Button("Leave as Is") { model.leaveAsIs() }
+                        .buttonStyle(.glass)
+                    Button("Apply Again…") { model.reviewChangedSince() }
+                        .buttonStyle(.glassProminent)
+                        .disabled(model.isReading || model.isApplyingAdmin)
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
             ForEach(model.appsToReopen, id: \.self) { app in
                 GlassNote(Text("\(app.rawValue) uses the change once it's reopened."), systemImage: "arrow.clockwise") {
                     Button("Not Now") { model.dismissReopen(app) }
@@ -592,7 +610,7 @@ private struct Banners: View {
     }
 
     private var isShowing: Bool {
-        model.isDryRun || !model.appsToReopen.isEmpty || (!model.needingFullDiskAccess.isEmpty && !model.hidesFullDiskAccessNote)
+        model.isDryRun || !model.changedSince.isEmpty || !model.appsToReopen.isEmpty || (!model.needingFullDiskAccess.isEmpty && !model.hidesFullDiskAccessNote)
     }
 }
 
@@ -658,11 +676,12 @@ private struct PendingBar: View {
             HStack(spacing: Design.spacingS) {
                 GlassSummary(
                     text: model.pendingAdmin.count == 1
-                        ? String(localized: "1 change needs an administrator password.")
-                        : String(localized: "\(model.pendingAdmin.count) changes need an administrator password."),
+                        ? String(localized: "1 change isn't applied yet. It needs a password.")
+                        : String(localized: "\(model.pendingAdmin.count) changes aren't applied yet. They need a password."),
                     isBusy: model.isApplyingAdmin,
                     systemImage: "lock"
                 )
+                .help(model.titles(of: model.pendingAdmin))
                 Spacer(minLength: Design.spacingS)
                 Button("Discard") { model.discardPending() }
                     .buttonStyle(.glass)
@@ -691,10 +710,11 @@ private struct RestartBar: View {
             HStack(spacing: Design.spacingS) {
                 GlassSummary(
                     text: model.restartQueue.count == 1
-                        ? String(localized: "1 change waits for a restart.")
-                        : String(localized: "\(model.restartQueue.count) changes wait for a restart."),
+                        ? String(localized: "1 change isn't applied yet. It waits for a restart.")
+                        : String(localized: "\(model.restartQueue.count) changes aren't applied yet. They wait for a restart."),
                     systemImage: "restart.circle"
                 )
+                .help(model.titles(of: model.restartQueue))
                 Spacer(minLength: Design.spacingS)
                 Button("Discard") { model.discardRestartQueue() }
                     .buttonStyle(.glass)
@@ -707,18 +727,12 @@ private struct RestartBar: View {
                         Task { await model.restartAndApply(undoManager: undoManager) }
                     }
                 } message: {
-                    Text("Sammy changes \(titles), then restarts the Mac so everything starts fresh with them. Save your work in other apps first.")
+                    Text("Sammy changes \(model.titles(of: model.restartQueue)), then restarts the Mac so everything starts fresh with them. Save your work in other apps first.")
                 }
             }
         }
         .padding(.horizontal, Design.spacingL)
         .padding(.vertical, Design.spacingS)
-    }
-
-    private var titles: String {
-        model.restartQueue.compactMap { change in Catalog.setting(change.settingID)?.title }
-            .map { "“\($0)”" }
-            .formatted(.list(type: .and))
     }
 }
 

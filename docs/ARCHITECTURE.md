@@ -51,7 +51,7 @@ A setting with `retired` set is one macOS stopped reading (the clock's format ke
 
 `SettingsApplier.support(for:)` sorts each setting: changed directly, changed as an admin (system preferences files and the firewall, stealth mode, wake for network, SSH, the startup chime, software updates, analytics, the computer name, Gatekeeper, Wi-Fi DNS, and deleting Apple apps), or later (the login password).
 
-- Flipping an admin setting stages it in `SettingsModel.pendingAdmin`; the row shows it as Pending and a bar offers Discard and Apply Changes.
+- Flipping an admin setting stages it in `SettingsModel.pendingAdmin`; the row shows it as Not Applied Yet and a bar offers Discard and Apply Changes.
 - `adminPlan(for:to:)` turns each into `AdminCommand`s, plain data for a fixed program with checked arguments, and reads the state it replaces first, so the history can undo it (deleting an app can't be undone).
 - `AdminScript` builds one shell script for the whole batch: every argument single-quoted, one line per setting, each printing SAMMY_OK or SAMMY_FAIL with its number. `PasswordPromptRunner` runs it with `osascript`'s `do shell script … with administrator privileges`, the standard macOS dialog, which takes an admin's name and password from a Standard account. Cancel keeps the changes pending; a setting whose line fails stays pending with a message.
 - Undoing an admin change, or Undo All with admin changes in it, runs the saved inverse commands after one password.
@@ -62,9 +62,15 @@ A setting with `retired` set is one macOS stopped reading (the clock's format ke
 - A text setting of kind `.message` (the lock screen message) may be empty: `storedForm` trims it and caps it at one line of 300 characters, and `adminPlan` turns an empty one into a removed key, as System Settings does.
 - In a dry run, `DryRunAdminRunner` logs the prompt and script instead of running them.
 
+## Quitting and restarting
+
+- `Waiting.json`, beside `History.json`, holds the admin changes and the restart queue. `SettingsModel` saves it on every change (`ListSaver` keeps the saves in order) and holds them again after the next first read. Every read lets go of a change the Mac already has.
+- The first read of a launch compares each setting's newest History entry with the Mac. What doesn't match is `changedSince`: a note offers Apply Again (a `BatchReview`) or Leave as Is, which remembers the entry's ID in `history.leftAsIs`.
+- Safari and TextEdit read only their own container (`SystemPreferences.containerApps`). Without Full Disk Access, a write for them lands in ~/Library/Preferences, looks saved, and does nothing, so those settings need the access. macOS makes a container when its app first opens; before that they read `.neverOpened`. Messages may read ~/Library/Preferences, but macOS guards that one file.
+
 ## The restart queue
 
-Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flipped: they join `SettingsModel.restartQueue`, the row shows Waits for Restart, the Dock icon shows the count, and a bar offers Restart and Apply. After a confirmation that names them, `restartAndApply` runs the admin ones after one password, applies the rest, and asks `LoginWindowRestarter` to restart: an Apple event (`kAERestart`) to loginwindow, the same as the Apple menu's Restart, so apps can save or stop it. A refused password or any failed change means no restart; if macOS doesn't take the request, Sammy says to restart from the Apple menu. The Apple Events entitlement and `NSAppleEventsUsageDescription` let a hardened app send it. In a dry run, `DryRunRestarter` only logs.
+Settings marked `waitsForRestart` (the Risky ones and DNS) don't apply when flipped: they join `SettingsModel.restartQueue`, the row shows Waits for Restart, the Dock icon counts it with the changes that wait for a password, and a bar offers Restart and Apply. After a confirmation that names them, `restartAndApply` runs the admin ones after one password, applies the rest, and asks `LoginWindowRestarter` to restart: an Apple event (`kAERestart`) to loginwindow, the same as the Apple menu's Restart, so apps can save or stop it. A refused password or any failed change means no restart; if macOS doesn't take the request, Sammy says to restart from the Apple menu. The Apple Events entitlement and `NSAppleEventsUsageDescription` let a hardened app send it. In a dry run, `DryRunRestarter` only logs.
 
 ## Apps
 

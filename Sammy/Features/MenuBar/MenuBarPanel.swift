@@ -24,6 +24,13 @@ struct MenuBarPanel: View {
                 RestartCard(model: model) { openSammy() }
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if !model.changedSince.isEmpty {
+                ChangedSinceCard(model: model) {
+                    model.reviewChangedSince()
+                    openSammy(showing: .all)
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
             ForEach(orphans.newDepartures) { departure in
                 DepartureCard(departure: departure) {
                     orphans.putOff([departure])
@@ -66,6 +73,7 @@ struct MenuBarPanel: View {
         .capsuleControls()
         .animation(.panel, value: model.pendingAdmin)
         .animation(.panel, value: model.restartQueue)
+        .animation(.panel, value: model.changedSince)
         .animation(.panel, value: model.latestUndoable?.id)
         .animation(.panel, value: orphans.newDepartures)
         // Counts come from a fresh read, as the main window does when it comes forward.
@@ -183,11 +191,6 @@ private struct Card<Actions: View>: View {
     }
 }
 
-/// The settings a list of waiting changes is for, by name.
-private func titles(of changes: [SettingsModel.PendingChange]) -> String {
-    changes.compactMap { Catalog.setting($0.settingID)?.title }.formatted(.list(type: .and))
-}
-
 private struct PasswordCard: View {
     let model: SettingsModel
 
@@ -196,7 +199,7 @@ private struct PasswordCard: View {
             title: model.pendingAdmin.count == 1
                 ? String(localized: "1 change needs a password")
                 : String(localized: "\(model.pendingAdmin.count) changes need a password"),
-            detail: titles(of: model.pendingAdmin),
+            detail: model.titles(of: model.pendingAdmin),
             symbol: "lock"
         ) {
             Button("Discard") { model.discardPending() }
@@ -227,13 +230,34 @@ private struct RestartCard: View {
             title: model.restartQueue.count == 1
                 ? String(localized: "1 change waits for a restart")
                 : String(localized: "\(model.restartQueue.count) changes wait for a restart"),
-            detail: titles(of: model.restartQueue),
+            detail: model.titles(of: model.restartQueue),
             symbol: "restart.circle"
         ) {
             Button("Discard") { model.discardRestartQueue() }
                 .disabled(model.isApplyingAdmin)
                 .buttonStyle(.glass)
             Button("Review…", action: review)
+                .buttonStyle(.glass)
+        }
+    }
+}
+
+/// Settings that lost the value Sammy gave them.
+private struct ChangedSinceCard: View {
+    let model: SettingsModel
+    let review: () -> Void
+
+    var body: some View {
+        Card(
+            title: model.changedSince.count == 1
+                ? String(localized: "1 setting isn't how you set it")
+                : String(localized: "\(model.changedSince.count) settings aren't how you set them"),
+            detail: model.changedSince.map(\.setting.title).formatted(.list(type: .and)),
+            symbol: "arrow.uturn.backward"
+        ) {
+            Button("Leave as Is") { model.leaveAsIs() }
+                .buttonStyle(.glass)
+            Button("Apply Again…", action: review)
                 .buttonStyle(.glass)
         }
     }
