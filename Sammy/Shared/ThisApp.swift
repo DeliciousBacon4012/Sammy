@@ -18,7 +18,11 @@ nonisolated enum ThisApp {
     static let isDebugBuild = false
     #endif
 
-    static let website = URL(string: "https://github.com/DeliciousBacon4012/\(name)")
+    /// The app's public page on GitHub: the repository its update list is in.
+    static let website: URL? = {
+        guard let feed = info("SUFeedURL").flatMap({ URL(string: $0) }), feed.pathComponents.count > 2 else { return nil }
+        return URL(string: "https://github.com/\(feed.pathComponents[1])/\(feed.pathComponents[2])")
+    }()
 
     /// Application Support/<bundle ID>, where the app keeps its own files.
     static let dataFolder = URL.applicationSupportDirectory.appending(path: bundleID, directoryHint: .isDirectory)

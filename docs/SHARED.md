@@ -22,7 +22,7 @@ scripts          app.sh (this app's values), check.sh, release.sh, shared.sh
 2. `scripts/shared.sh copy <other app's folder>…` puts it in the others.
 3. Run `scripts/check.sh` in each. It fails if a shared file was changed without step 1.
 
-`scripts/shared.sh compare <folder>…` lists anything that has drifted. An app can leave out a shared file it doesn't use: Sammy has no `PictureShapes`. Manny has no `Updater`, `UpdatesSettingsView`, `ChecklistRow`, `LabeledSegmentedPicker`, `LevelSlider`, `StartOnce`, or `UnreadableFile` (its `JSONFileWriter` does that job).
+`scripts/shared.sh compare <folder>…` lists anything that has drifted. An app can leave out a shared file it doesn't use: Sammy has no `PictureShapes`. Manny has no `ChecklistRow`, `LabeledSegmentedPicker`, `LevelSlider`, `StartOnce`, or `UnreadableFile` (its `JSONFileWriter` does that job).
 
 ## Releasing
 
@@ -37,7 +37,9 @@ Updates need a public repository: the list and the DMG are read without signing 
 |---|---|---|
 | Billy | `Billy-Source` (private) | `Billy` (public, nothing else in it) |
 | Sammy | `Sammy` (public) | the same repository |
-| Manny | `Manny` (private) | its releases, by hand; it doesn't update itself |
+| Manny | `Manny` (private) | `Manny-Downloads` (public, nothing else in it) |
+
+Each app's signing key is in the owner's login Keychain, under the app's name in lowercase, with a backup outside the repositories. After wiping the Mac, only the backup is left: name it with `SPARKLE_KEY_FILE`.
 
 ## When something goes wrong
 

@@ -88,6 +88,6 @@ cat <<ITEM
       <description><![CDATA[
         <ul><li></li></ul>
       ]]></description>
-      <enclosure url="https://github.com/DeliciousBacon4012/$APP/releases/download/v$version/$APP-$version.dmg" type="application/octet-stream" $signature />
+      <enclosure url="https://github.com/DeliciousBacon4012/${DOWNLOADS:-$APP}/releases/download/v$version/$APP-$version.dmg" type="application/octet-stream" $signature />
     </item>
 ITEM
