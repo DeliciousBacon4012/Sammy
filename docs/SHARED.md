@@ -15,6 +15,8 @@ Three separate apps by the same developer. Each does its own job; everything aro
 | Motion | Named motions only (`.response`, `.panel`, `.pop`, …). Reduce Motion is honored in one place. |
 | Buttons | Apple's glass: `.buttonStyle(.glass)`, and `.glassProminent` for the main action. Settings pages and `GlassNote` set it themselves. A button inside something that is already glass (a popover, a glass bar or panel) stays `.bordered`, and a toolbar draws its own. |
 | On/off choices | `Toggle` with `.toggleStyle(.button)`: `.glassProminent` while it's on, `.glass` while it's off. Never a ring drawn around a button. |
+| Choosing one of several | Two to four short choices: `LabeledSegmentedPicker`. Five or more: one drop-down (`Picker`), never a grid or row of buttons. The menu says what each choice is for in plain words, and leaves out what can't be used. |
+| Picture shapes | `ShapeRow`: outline, everyday name ("Instagram Post"), ratio at the trailing edge. The closed menu shows `ChosenShapeLabel`, and the size in pixels is beside or below it. No brand logos. |
 | Glass and controls | Apple's own APIs only (`glassEffect`, `GlassEffectContainer`, the glass button styles, system materials, system controls). No glass made from blurs, gradients, or stacked shapes, and no stand-ins for a system control. |
 | Shapes | Capsule controls; rounded corners from `Design.radius…` for pictures and panels. |
 | Changing numbers | `rollingNumber`. |
@@ -41,7 +43,7 @@ scripts          app.sh (this app's values), check.sh, release.sh, shared.sh
 2. `scripts/shared.sh copy <other app's folder>…` puts it in the others.
 3. Run `scripts/check.sh` in each. It fails if a shared file was changed without step 1.
 
-`scripts/shared.sh compare <folder>…` lists anything that has drifted. An app can leave out a shared file it doesn't use: Manny has no `Updater`, `UpdatesSettingsView`, or `ChecklistRow`.
+`scripts/shared.sh compare <folder>…` lists anything that has drifted. An app can leave out a shared file it doesn't use: Sammy has no `PictureShapes`; Manny has no `Updater`, `UpdatesSettingsView`, or `ChecklistRow`.
 
 ## Releasing
 
