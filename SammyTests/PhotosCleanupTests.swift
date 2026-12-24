@@ -61,6 +61,21 @@ final class PhotosCleanupTests: XCTestCase {
         XCTAssertEqual(model.selectedSize, 4096)
     }
 
+    /// What was picked on one tab is out of sight on the next, so Delete there must not take it.
+    @MainActor
+    func testChangingTabsClearsTheSelection() async throws {
+        let model = PhotosCleanupModel(library: FolderPhotoLibrary(root: folder, trash: FolderTrash(folder: trashFolder)))
+        model.read()
+        await model.waitUntilRead()
+        let clip = try XCTUnwrap(model.bigVideos.first)
+        model.toggle(clip)
+        model.tab = .screenshots
+        XCTAssertTrue(model.selection.isEmpty)
+        model.deleteSelected()
+        await model.waitUntilRead()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: clip.id))
+    }
+
     @MainActor
     func testDeleteRemovesTheSelection() async throws {
         let model = PhotosCleanupModel(library: FolderPhotoLibrary(root: folder, trash: FolderTrash(folder: trashFolder)))

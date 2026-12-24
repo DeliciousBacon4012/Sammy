@@ -196,5 +196,12 @@ final class UpdateVerifierTests: XCTestCase {
         }
         XCTAssertEqual(blocked, .blocked([.notNotarized]))
         XCTAssertFalse(refused.calls.contains("upgrade --cask"))
+
+        // An open app is left alone, before anything is downloaded.
+        let running = ScriptedBrew(cachePath: downloads.appendingPathComponent("Alpha-2.zip").path)
+        let open = await Homebrew.upgrade(cask, tool: .brew, commands: running, applications: applications, unpack: unpack,
+                                          facts: Self.trusted, isOpen: { _ in true })
+        XCTAssertEqual(open, .failed("Alpha is open. Quit it, then update it."))
+        XCTAssertEqual(running.calls, ["info --cask"])
     }
 }

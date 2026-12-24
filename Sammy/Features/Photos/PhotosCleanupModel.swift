@@ -11,7 +11,8 @@ final class PhotosCleanupModel {
         case videos, screenshots, duplicates, similar
     }
 
-    var tab = Tab.videos
+    /// Each tab starts with nothing selected: Delete never takes something that isn't on show.
+    var tab = Tab.videos { didSet { if tab != oldValue { selection = [] } } }
     private(set) var access: PhotoAccess
     private(set) var items: [PhotoItem]?
     private(set) var isReading = false

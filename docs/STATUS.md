@@ -15,7 +15,7 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - The worst bugs were shown by failing tests before they were fixed. Translate, Transcribe, the command runner, Blur, and dropping an app on Applications were fixed from reading the code. Lock Down now locks the screen first; its real steps weren't run.
 - Smart Care leads with malware, and says "All clear" only when no card needs a look.
-- An update with no version is refused; a disk image whose mount timed out is unmounted; saved lists that can't be read are kept beside the new ones, renamed; undoing an administrator change whose setting is already gone works. Searchable PDFs keep their links and table of contents. Tests cover these, except the mount that times out.
+- An update with no version is refused; a disk image whose mount timed out is unmounted; saved lists that can't be read are kept beside the new ones, renamed; undoing an administrator change whose setting is already gone works. Searchable PDFs keep their links and table of contents. Tests cover these, except the mount that times out. Photos cleanup clears the selection when the tab changes, and a Homebrew update waits for the app to be quit.
 
 ## Built
 
