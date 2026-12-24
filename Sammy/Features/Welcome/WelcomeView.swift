@@ -27,7 +27,7 @@ struct WelcomeView: View {
                 Button("Done") { dismissWindow(id: WindowID.welcome) }
                     .keyboardShortcut(.defaultAction)
                     .controlSize(.large)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.glassProminent)
             }
             .padding(.horizontal, Design.spacingXL)
             .padding(.top, Design.spacingS)

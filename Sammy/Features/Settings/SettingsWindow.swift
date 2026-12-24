@@ -264,15 +264,15 @@ private struct Sidebar: View {
                 Label("Applications", systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)
-                Label("App Updates", systemImage: "arrow.down.app")
-                    .rowStatus(count: 0, isBusy: work.isBusy(.updates))
-                    .tag(SettingsModel.SidebarItem.updates)
                     // Dropping an app here opens it in Applications.
                     .dropDestination(for: URL.self) { urls, _ in
                         guard apps.open(urls) else { return false }
                         model.selection = .apps
                         return true
                     }
+                Label("App Updates", systemImage: "arrow.down.app")
+                    .rowStatus(count: 0, isBusy: work.isBusy(.updates))
+                    .tag(SettingsModel.SidebarItem.updates)
                 Label("Orphaned Files", systemImage: "questionmark.folder")
                     .rowStatus(count: orphans.hasFound ? orphans.groups.count : 0, isBusy: work.isBusy(.orphans))
                     .tag(SettingsModel.SidebarItem.orphans)

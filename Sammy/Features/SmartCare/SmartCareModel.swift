@@ -170,6 +170,22 @@ final class SmartCareModel {
         }
     }
 
+    /// Cards whose check found something worth a look.
+    var lookCount: Int { Card.allCases.count { result($0)?.needsLook == true } }
+
+    /// The scan in a few words, over the cards: malware before space, and "All clear" only when
+    /// no card needs a look.
+    var verdict: String {
+        Self.verdict(malware: malwareMatches > 0 ? result(.protection)?.headline : nil,
+                     size: Card.allCases.compactMap { result($0)?.size }.reduce(0, +), lookCount: lookCount)
+    }
+
+    static func verdict(malware: String?, size: Int64, lookCount: Int) -> String {
+        if let malware { return malware }
+        if size > 0 { return String(localized: "\(format(size)) to free") }
+        return lookCount > 0 ? String(localized: "\(lookCount) to look at") : String(localized: "All clear")
+    }
+
     /// Files the last Quick or Full malware scan matched.
     private var malwareMatches: Int {
         guard let malware, malware.scannedMode == .quick || malware.scannedMode == .full else { return 0 }

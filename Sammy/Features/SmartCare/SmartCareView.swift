@@ -62,7 +62,7 @@ struct SmartCareView: View {
                     if model.isScanning {
                         ProgressView().controlSize(.large)
                     } else {
-                        Image(systemName: model.hasScanned ? "checkmark" : "sparkle.magnifyingglass")
+                        Image(systemName: model.hasScanned && model.lookCount == 0 ? "checkmark" : "sparkle.magnifyingglass")
                             .font(.system(size: 44, weight: .medium))
                             .contentTransition(.symbolEffect(.replace))
                     }
@@ -72,7 +72,7 @@ struct SmartCareView: View {
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.circle)
             .disabled(model.isScanning)
-            .accessibilityLabel(model.isScanning ? "Scanning" : "Scan")
+            .accessibilityLabel(model.isScanning ? "Scanning" : model.hasScanned ? "Scan Again" : "Scan")
             Text(title)
                 .font(.title.bold())
                 .rollingNumber(title)
@@ -88,20 +88,21 @@ struct SmartCareView: View {
     private var title: String {
         if model.isScanning { return String(localized: "Scanning…") }
         guard model.hasScanned else { return String(localized: "Smart Care") }
-        let total = SmartCareModel.Card.allCases.compactMap { model.result($0)?.size }.reduce(0, +)
-        return total > 0 ? String(localized: "\(SmartCareModel.format(total)) to free") : String(localized: "All clear")
+        return model.verdict
     }
 
     private var caption: String {
         if model.isScanning { return String(localized: "Looking for junk, leftovers, big files, copies, and anything suspicious, all at once.") }
         guard model.hasScanned else { return String(localized: "One scan for junk, leftovers, big files, copies, upkeep, and anything suspicious. Nothing changes until you choose.") }
-        return String(localized: "Review a card to choose for yourself, or Run to move the ticked junk to the Trash.")
+        guard model.lookCount > 0 else { return String(localized: "Nothing to clean up, and nothing that needs a look.") }
+        return model.canRun(.cleanup)
+            ? String(localized: "Review a card to choose for yourself, or Run to move the ticked junk to the Trash.")
+            : String(localized: "Review a card to see what it found and choose for yourself.")
     }
 
     private var subtitle: String {
         if model.isScanning { return String(localized: "Scanning…") }
-        let found = SmartCareModel.Card.allCases.filter { model.result($0)?.needsLook == true }.count
-        return model.hasScanned ? String(localized: "\(found) to look at") : String(localized: "Not scanned yet")
+        return model.hasScanned ? String(localized: "\(model.lookCount) to look at") : String(localized: "Not scanned yet")
     }
 }
 

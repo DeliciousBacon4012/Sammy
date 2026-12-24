@@ -11,6 +11,12 @@ What's built and how it was checked. Update this instead of writing dated logs.
 - Shared parts (docs/SHARED.md): Help › Troubleshooting, Settings › Advanced, and Settings › General › Feedback are new; every Settings tab is one size; an update found in the background is offered in the menu bar panel, which hasn't been seen with a real update. Checked with every test, by drawing the pages in light and dark, and with an unsigned `scripts/release.sh` build. Not clicked through by hand; Save Log and Copy Summary haven't been tried on screen.
 - Glass buttons: shared Settings pages and `GlassNote` now set Apple's glass style themselves. Every test passes; not looked at on screen.
 
+## Full audit
+
+- The worst bugs were shown by failing tests before they were fixed. Translate, Transcribe, the command runner, Blur, and dropping an app on Applications were fixed from reading the code. Lock Down now locks the screen first; its real steps weren't run.
+- Smart Care leads with malware, and says "All clear" only when no card needs a look.
+- Open: `UpdateVerifier` passes an update whose version is missing; an archive whose mount timed out isn't unmounted; saved lists that can't be read start empty and the next save replaces them; undoing an administrator change whose key is already gone fails.
+
 ## Built
 
 - The project, matching Billy's setup: Swift 6, main-actor by default, hardened runtime, no sandbox, macOS 26+, signing from `Config/Signing.local.xcconfig`.
