@@ -34,6 +34,7 @@ struct GlassNote<Actions: View>: View {
                 .glassEffect(tint.map { .regular.tint($0.opacity(0.1)) } ?? .regular, in: .capsule)
                 .help(help ?? text)
                 actions()
+                    .buttonStyle(.glass)
             }
         }
     }

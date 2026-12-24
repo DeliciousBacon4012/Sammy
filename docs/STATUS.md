@@ -9,6 +9,7 @@ What's built and how it was checked. Update this instead of writing dated logs.
 ## Shared with Billy and Manny
 
 - Shared parts (docs/SHARED.md): Help › Troubleshooting, Settings › Advanced, and Settings › General › Feedback are new; every Settings tab is one size; an update found in the background is offered in the menu bar panel, which hasn't been seen with a real update. Checked with every test, by drawing the pages in light and dark, and with an unsigned `scripts/release.sh` build. Not clicked through by hand; Save Log and Copy Summary haven't been tried on screen.
+- Glass buttons: shared Settings pages and `GlassNote` now set Apple's glass style themselves. Every test passes; not looked at on screen.
 
 ## Built
 

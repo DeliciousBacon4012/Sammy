@@ -7,7 +7,7 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together
 ## Rules
 
 - Use Apple's newest native Liquid Glass and material APIs only. Never imitate glass with blurs, gradients, or stacked shapes. Check the current docs before using a new API.
-- Follow Apple's material rules: glass is for controls and navigation floating above content, never in the content layer, and never on top of other glass. Standard controls get it for free.
+- Follow Apple's material rules: glass is for controls and navigation floating above content, never in the content layer, and never on top of other glass. Standard controls get it for free. Buttons use Apple's `.glass` and `.glassProminent` styles, in rows and sheets too (the owner's choice); docs/SHARED.md has the rule.
 - Everything is capsule-shaped, as the owner asked: buttons, pop-ups, segmented controls, text fields, badges. Apply `capsuleControls()` at each window's root. Only multi-line panels use rounded corners.
 - Don't shrink controls to fit. Use the system's regular control size and native toolbars, and leave room.
 - The parts Billy, Sammy, and Manny share are in `Sammy/Shared`, `scripts`, and [docs/SHARED.md](docs/SHARED.md), identical in all three. Follow SHARED.md when changing one, and keep app-specific code out of them.

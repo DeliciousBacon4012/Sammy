@@ -13,6 +13,9 @@ Three separate apps by the same developer. Each does its own job; everything aro
 | App menu | Check for Updates… under About, in an app that updates itself. |
 | Welcome | Opens once, and again from Help. What macOS must allow is a checklist with live status: green works, orange is needed, gray is up to you. |
 | Motion | Named motions only (`.response`, `.panel`, `.pop`, …). Reduce Motion is honored in one place. |
+| Buttons | Apple's glass: `.buttonStyle(.glass)`, and `.glassProminent` for the main action. Settings pages and `GlassNote` set it themselves. A button inside something that is already glass (a popover, a glass bar or panel) stays `.bordered`, and a toolbar draws its own. |
+| On/off choices | `Toggle` with `.toggleStyle(.button)`: `.glassProminent` while it's on, `.glass` while it's off. Never a ring drawn around a button. |
+| Glass and controls | Apple's own APIs only (`glassEffect`, `GlassEffectContainer`, the glass button styles, system materials, system controls). No glass made from blurs, gradients, or stacked shapes, and no stand-ins for a system control. |
 | Shapes | Capsule controls; rounded corners from `Design.radius…` for pictures and panels. |
 | Changing numbers | `rollingNumber`. |
 | Colors | The system accent. Green works, orange needs attention, red deletes or records. |

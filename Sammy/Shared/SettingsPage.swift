@@ -9,10 +9,12 @@ enum SettingsLayout {
 
 extension View {
     /// A Settings pane as System Settings lays one out: a grouped form with titled sections,
-    /// switches on the trailing side, and notes in the section footers. It scrolls when long.
+    /// switches on the trailing side, and notes in the section footers. Its buttons are Apple's
+    /// glass ones. It scrolls when long.
     func settingsPage() -> some View {
         Form { self }
             .formStyle(.grouped)
+            .buttonStyle(.glass)
             .frame(width: SettingsLayout.width, height: SettingsLayout.height)
             .background(OpensWithoutFocus())
     }
