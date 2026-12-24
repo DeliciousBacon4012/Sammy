@@ -9,6 +9,15 @@ struct GlassNote<Actions: View>: View {
     var help: Text?
     @ViewBuilder var actions: () -> Actions
 
+    init(_ text: Text, systemImage: String, tint: Color? = nil, help: Text? = nil,
+         @ViewBuilder actions: @escaping () -> Actions) {
+        self.text = text
+        self.systemImage = systemImage
+        self.tint = tint
+        self.help = help
+        self.actions = actions
+    }
+
     var body: some View {
         GlassEffectContainer(spacing: Design.spacingS) {
             HStack(spacing: Design.spacingS) {
@@ -32,6 +41,6 @@ struct GlassNote<Actions: View>: View {
 
 extension GlassNote where Actions == EmptyView {
     init(_ text: Text, systemImage: String, tint: Color? = nil, help: Text? = nil) {
-        self.init(text: text, systemImage: systemImage, tint: tint, help: help) { EmptyView() }
+        self.init(text, systemImage: systemImage, tint: tint, help: help) { EmptyView() }
     }
 }

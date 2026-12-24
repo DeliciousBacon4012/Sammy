@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A word or two on a Liquid Glass capsule, for a state like "Pending", "Allowed", or "−85%". Every
-/// badge in Sammy is this one: with a color the glass is tinted that color, without one it's a
+/// badge is this one: with a color the glass is tinted that color, without one it's a
 /// quiet, clear tag.
 struct Badge: View {
     private let text: Text

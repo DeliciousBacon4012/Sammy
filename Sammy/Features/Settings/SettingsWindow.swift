@@ -562,7 +562,7 @@ private struct Banners: View {
             }
             if !model.needingFullDiskAccess.isEmpty, !model.hidesFullDiskAccessNote {
                 GlassNote(
-                    text: Text(model.needingFullDiskAccess.count == 1
+                    Text(model.needingFullDiskAccess.count == 1
                         ? "1 setting needs Full Disk Access."
                         : "\(model.needingFullDiskAccess.count) settings, like Safari's, need Full Disk Access."),
                     systemImage: "lock",
@@ -578,7 +578,7 @@ private struct Banners: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
             ForEach(model.appsToReopen, id: \.self) { app in
-                GlassNote(text: Text("\(app.rawValue) uses the change once it's reopened."), systemImage: "arrow.clockwise") {
+                GlassNote(Text("\(app.rawValue) uses the change once it's reopened."), systemImage: "arrow.clockwise") {
                     Button("Not Now") { model.dismissReopen(app) }
                         .buttonStyle(.glass)
                     Button("Reopen \(app.rawValue)") { Task { await model.reopen(app) } }

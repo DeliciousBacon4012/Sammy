@@ -10,7 +10,8 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together
 - Follow Apple's material rules: glass is for controls and navigation floating above content, never in the content layer, and never on top of other glass. Standard controls get it for free.
 - Everything is capsule-shaped, as the owner asked: buttons, pop-ups, segmented controls, text fields, badges. Apply `capsuleControls()` at each window's root. Only multi-line panels use rounded corners.
 - Don't shrink controls to fit. Use the system's regular control size and native toolbars, and leave room.
-- Motion comes from `Animation.response`, `.panel`, and `.pop` in `Support/Design.swift`, and honors Reduce Motion. No linear or keyframe-looking animation.
+- The parts Billy, Sammy, and Manny share are in `Sammy/Shared`, `scripts`, and [docs/SHARED.md](docs/SHARED.md), identical in all three. Follow SHARED.md when changing one, and keep app-specific code out of them.
+- Motion comes from `Animation.response`, `.panel`, and `.pop` in `Shared/Design.swift`, and honors Reduce Motion. No linear or keyframe-looking animation.
 - Keep the main thread free. Reading settings, running commands, and file work run in the background.
 - Every screen handles keyboard, pointer, trackpad gestures, VoiceOver, and light and dark mode.
 - Anything that can be a preference is one, and it persists.

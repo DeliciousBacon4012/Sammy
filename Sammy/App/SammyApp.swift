@@ -70,7 +70,9 @@ struct SammyApp: App {
         store: isDryRun ? MemoryKeyStore(UserDefaults.standard.string(forKey: "SammyDebugVirusTotalKey")) as any VirusTotalKeyStoring : KeychainKeyStore()
     )
     @State private var loginItem = LoginItem(controller: isDryRun ? DryRunLoginItem() : LiveLoginItem())
-    @State private var updater = Updater(isDryRun: isDryRun)
+    @State private var updater = Updater(isTestCopy: isDryRun) {
+        UserDefaults.standard.object(forKey: AppPreference.showsMenuBarIcon) as? Bool ?? true
+    }
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage(AppPreference.showsMenuBarIcon) private var showsMenuBarIcon = true
 
@@ -299,6 +301,15 @@ struct SammyApp: App {
         RunningWork(settings: model, apps: apps, updates: updates, orphans: orphans, developer: developer, plugins: plugins, packages: packages, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, network: network, wifi: wifi, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, suspicious: suspicious, malware: malware, verify: verify, tools: tools)
     }
 
+    /// Counts and switches only, for the summary to paste into a bug report.
+    private func summary() -> [String] {
+        [
+            "Full Disk Access \(FullDiskAccess.isGranted ? "allowed" : "not allowed")",
+            "Changes waiting \(model.waitingCount)",
+            "Watching for malware \(tools.watch.isOn ? "on" : "off")\(Self.isDryRun ? ", dry run" : "")",
+        ]
+    }
+
     var body: some Scene {
         Window("Sammy", id: "main") {
             SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools, work: work)
@@ -344,7 +355,7 @@ struct SammyApp: App {
                 CheckForUpdatesButton(updater: updater)
             }
             CommandGroup(replacing: .help) {
-                ShowWelcomeButton()
+                HelpMenu()
             }
             CommandGroup(replacing: .importExport) {
                 ProfileMenuItems(model: model)
@@ -352,7 +363,7 @@ struct SammyApp: App {
         }
 
         Settings {
-            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, watch: tools.watch, network: tools.networkWatch, updater: updater)
+            AppSettingsView(apps: apps, orphans: orphans, loginItem: loginItem, virusTotal: virusTotal, watch: tools.watch, network: tools.networkWatch, updater: updater, summary: summary)
         }
 
         Window("Welcome to Sammy", id: WindowID.welcome) {
@@ -363,11 +374,23 @@ struct SammyApp: App {
         .restorationBehavior(.disabled)
 
         MenuBarExtra(isInserted: menuBarIconShown) {
-            MenuBarPanel(model: model, orphans: orphans, lockDown: lockDown)
+            MenuBarPanel(model: model, orphans: orphans, lockDown: lockDown, updater: updater)
         } label: {
             MenuBarLabel(model: model, orphans: orphans)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+private struct HelpMenu: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        HelpMenuItems {
+            openWindow(id: WindowID.welcome)
+        } selectTroubleshooting: {
+            UserDefaults.standard.set(SettingsTab.advanced.rawValue, forKey: AppPreference.settingsTab)
+        }
     }
 }
 

@@ -357,7 +357,7 @@ final class NetworkWatchModel {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try encoder.encode(records).write(to: file, options: .atomic)
         } catch {
-            Log.app.error("Couldn't save the network history: \(error.localizedDescription, privacy: .public)")
+            Log.app.error("Couldn't save the network history: \(error.logCode, privacy: .public)")
         }
     }
 }

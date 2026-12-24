@@ -8,6 +8,7 @@ struct MenuBarPanel: View {
     let model: SettingsModel
     let orphans: OrphansModel
     let lockDown: LockDownModel
+    let updater: Updater
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @AppStorage(AppPreference.readsWhenActive) private var readsWhenActive = true
@@ -52,6 +53,11 @@ struct MenuBarPanel: View {
             .disabled(lockDown.isRunning || lockDown.steps.isEmpty)
             .help("Run Lock Down's steps now")
                 .buttonStyle(.glass)
+            // Only while a newer version waits: Sparkle leaves saying so to this panel.
+            if updater.waitingVersion != nil {
+                CheckForUpdatesButton(updater: updater, showsSymbol: true)
+                    .buttonStyle(.glassProminent)
+            }
             Divider()
             footer
         }

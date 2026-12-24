@@ -6,6 +6,10 @@ What's built and how it was checked. Update this instead of writing dated logs.
 
 - `scripts/check.sh` builds with warnings as errors and runs the tests under the `.dev` bundle ID.
 
+## Shared with Billy and Manny
+
+- Shared parts (docs/SHARED.md): Help › Troubleshooting, Settings › Advanced, and Settings › General › Feedback are new; every Settings tab is one size; an update found in the background is offered in the menu bar panel, which hasn't been seen with a real update. Checked with every test, by drawing the pages in light and dark, and with an unsigned `scripts/release.sh` build. Not clicked through by hand; Save Log and Copy Summary haven't been tried on screen.
+
 ## Built
 
 - The project, matching Billy's setup: Swift 6, main-actor by default, hardened runtime, no sandbox, macOS 26+, signing from `Config/Signing.local.xcconfig`.

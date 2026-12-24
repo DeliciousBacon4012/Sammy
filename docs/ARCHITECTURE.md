@@ -8,7 +8,8 @@ Sammy/
   Features/    Screens, one folder each
   Models/      The settings catalog and value types
   Services/    Reading and writing settings, running commands, the undo history
-  Support/     Design constants, logging, small helpers
+  Shared/      The same files as in Billy and Manny (SHARED.md): design, settings pages, updates, diagnostics
+  Support/     Logging, small helpers
 SammyTests/    Unit tests, with fakes for preferences and commands
 ```
 
@@ -103,7 +104,7 @@ Every Clean Up list but Applications is built from `CleanUpHeader`, `CleanUpBar`
 
 `Features/MenuBar` holds the menu bar scene's pieces: `MenuBarIcon` draws the owner's icons from `Resources/Assets.xcassets` (the plain face is a template; the badged one paints the face in the label color at draw time and keeps the badge's color), `MenuBarLabel` picks one from `SettingsModel.waitingCount`, and `MenuBarPanel` is the window-style panel. It reads only `SettingsModel`'s menu bar summaries (`waitingCount`, `latestUndoable`, `notSuggestedCount`, `showNotSuggested()`) and its existing actions. `MenuBarExtra(isInserted:)` is bound through a binding that writes only real changes, because the status item reports its visibility on every update and an `@AppStorage` write would start another. `AppDelegate` keeps Sammy running after its window closes while the icon shows.
 
-`App/Updater` is Sammy's own updates through Sparkle's standard controller and windows: Sammy › Check for Updates… and the Settings › Updates tab. `SUFeedURL` is `appcast.xml` on main, and `SUPublicEDKey` means an update installs only if its DMG was signed with Sammy's private key (in the owner's login Keychain, account "sammy"). Dry runs and the tests never start it, since they'd reach the real feed; `-SammyDebugFeed <url>` in a dry run points it at a local appcast. Releases are signed ad hoc, so `Config/Sammy.entitlements` turns off library validation, or the hardened runtime would refuse Sparkle.framework. `scripts/release.sh` builds, checks, and signs a release and prints its appcast item.
+`Shared/Updater` is Sammy's own updates through Sparkle's standard controller and windows: Sammy › Check for Updates… and the Settings › Updates tab. `SUFeedURL` is `appcast.xml` on main, and `SUPublicEDKey` means an update installs only if its DMG was signed with Sammy's private key (in the owner's login Keychain, account "sammy"). Dry runs and the tests never start it, since they'd reach the real feed; `-SammyDebugFeed <url>` in a dry run points it at a local appcast. Releases are signed ad hoc, so `Config/Sammy.entitlements` turns off library validation, or the hardened runtime would refuse Sparkle.framework. `scripts/release.sh` builds, checks, and signs a release and prints its appcast item.
 
 `Features/AppSettings` holds the Settings scene (`AppSettingsView`, one tab per area), the preference keys (`AppPreference`), and `LoginItem` over `SMAppService.mainApp` (`DryRunLoginItem` in a dry run). Row display options reach `SettingRow` through the `rowDisplay` environment value, set once by the list. Preferences a model acts on, like leftovers' strictness or showing Apple's apps, live in that model so the window and the Settings tab share one value.
 
@@ -123,7 +124,7 @@ Files come in through `AppDelegate`: `application(_:open:)` for the Dock icon an
 
 ## Glass
 
-Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEffectContainer` holding a `GlassSummary` capsule (Features/Apps/CleanUpRows) and `.glass` or `.glassProminent` buttons, placed with `.safeAreaBar(edge: .bottom)` so content scrolls under it with the system's edge effect. Buttons that come and go in the bar morph with `glassEffectID`. Choices of a few words use `LabeledSegmentedPicker` (Support), the native segmented picker, with no glass added on top; longer lists stay menus. `Badge` (Support) is the shared status capsule.
+Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEffectContainer` holding a `GlassSummary` capsule (Features/Apps/CleanUpRows) and `.glass` or `.glassProminent` buttons, placed with `.safeAreaBar(edge: .bottom)` so content scrolls under it with the system's edge effect. Buttons that come and go in the bar morph with `glassEffectID`. Choices of a few words use `LabeledSegmentedPicker` (Shared), the native segmented picker, with no glass added on top; longer lists stay menus. `Badge` (Shared) is the shared status capsule.
 
 ## Privacy
 

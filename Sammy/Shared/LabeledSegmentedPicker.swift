@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A native segmented picker beside its label, as Billy has it. SwiftUI gives it macOS's own
+/// A native segmented picker beside its label. SwiftUI gives it macOS's own
 /// Liquid Glass look, hit testing, keyboard navigation, and accessibility; nothing is drawn
 /// over it.
 struct LabeledSegmentedPicker<Value: Hashable, Item: View>: View {

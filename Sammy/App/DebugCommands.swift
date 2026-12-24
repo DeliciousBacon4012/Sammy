@@ -741,7 +741,7 @@ enum DebugCommands {
             }
         case ("snapshot", 3) where parts[1] == "menuBar":
             // The real panel's glass can't be drawn this way, so a window background stands in.
-            let host = NSHostingView(rootView: MenuBarPanel(model: model, orphans: orphans, lockDown: lockDown).background(.background))
+            let host = NSHostingView(rootView: MenuBarPanel(model: model, orphans: orphans, lockDown: lockDown, updater: Updater(isTestCopy: true)).background(.background))
             host.frame.size = host.fittingSize
             host.appearance = NSApp.effectiveAppearance
             host.layoutSubtreeIfNeeded()

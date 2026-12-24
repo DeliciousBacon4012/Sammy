@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private lazy var menuBarDrop = MenuBarDrop { [weak self] in self?.openForCompress($0) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        HangDetector.startIfWanted()
         UNUserNotificationCenter.current().delegate = self
         // Finder's "Compress with Sammy" calls `compressFiles(_:userData:error:)`.
         NSApp.servicesProvider = self
