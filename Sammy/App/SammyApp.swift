@@ -8,8 +8,8 @@ struct SammyApp: App {
     /// `-SammyDryRun 1` reads the real Mac but keeps every change in memory, for checking the
     /// app without changing anything.
     private static let isDryRun = UserDefaults.standard.bool(forKey: "SammyDryRun")
-    /// `-SammyRealFileTools 1` lets a dry run use Apple's real translator and speech models on
-    /// sample files. They only write copies beside the files given; no setting changes.
+    /// `-SammyRealFileTools 1` lets a dry run use Apple's real translator, speech, and language
+    /// models on sample files and requests. They only write copies beside the files given; no setting changes.
     private static let usesRealFileTools = UserDefaults.standard.bool(forKey: "SammyRealFileTools")
     @State private var model: SettingsModel
     @State private var apps: AppsModel
@@ -64,6 +64,9 @@ struct SammyApp: App {
     @State private var explain = isDryRun
         ? ExplainModel(explainer: DryRunExplainer(), availability: { .available })
         : ExplainModel()
+    @State private var ask = isDryRun && !usesRealFileTools
+        ? AskSammy(picker: DryRunPicker(), availability: { .available })
+        : AskSammy()
     @State private var virusTotal = VirusTotalModel(
         client: VirusTotalClient(fetcher: isDryRun ? DryRunFetcher() as any HTTPFetching : LiveFetcher()),
         // `-SammyDebugVirusTotalKey <key>` starts a dry run with a made-up key in memory.
@@ -312,7 +315,7 @@ struct SammyApp: App {
 
     var body: some Scene {
         Window("Sammy", id: "main") {
-            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools, work: work)
+            SettingsWindow(model: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, ask: ask, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools, work: work)
                 .capsuleControls()
                 .environment(tools.networkWatch)
                 .frame(minWidth: 860, minHeight: 560)
@@ -339,7 +342,7 @@ struct SammyApp: App {
                 }
                 #if DEBUG
                 .task {
-                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools)
+                    DebugCommands.listen(to: model, apps: apps, orphans: orphans, developer: developer, plugins: plugins, packages: packages, network: network, wifi: wifi, media: media, listening: listening, lockDown: lockDown, traces: traces, startup: startup, permissions: permissions, compress: compress, scrub: scrub, blur: blur, suspicious: suspicious, malware: malware, virusTotal: virusTotal, verify: verify, explain: explain, ask: ask, diskMap: diskMap, icloud: icloud, backups: backups, photos: photos, updates: updates, transcribe: transcribe, translate: translate, searchable: searchable, cutOut: cutOut, tools: tools)
                     // `-SammyDebugAppearance light` or `dark` forces one appearance, for screenshots.
                     if let name = UserDefaults.standard.string(forKey: "SammyDebugAppearance") {
                         NSApp.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
@@ -367,7 +370,10 @@ struct SammyApp: App {
         }
 
         Window("Welcome to Sammy", id: WindowID.welcome) {
-            WelcomeView(loginItem: loginItem, isDryRun: Self.isDryRun)
+            WelcomeView(loginItem: loginItem, isDryRun: Self.isDryRun) {
+                model.selection = .setUp
+                model.isOpeningProfile = true
+            }
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
@@ -394,18 +400,18 @@ private struct HelpMenu: View {
     }
 }
 
-/// File › Save Profile… and Apply Profile…, which bring the window back if it was closed.
+/// File › Save This Setup… and Set Up from a File…, which bring the window back if it was closed.
 private struct ProfileMenuItems: View {
     let model: SettingsModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Save Profile…") {
+        Button("Save This Setup…") {
             openWindow(id: "main")
             model.isSavingProfile = true
         }
         .disabled(!model.hasRead)
-        Button("Apply Profile…") {
+        Button("Set Up from a File…") {
             openWindow(id: "main")
             model.isOpeningProfile = true
         }

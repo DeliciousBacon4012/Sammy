@@ -43,7 +43,7 @@ struct BatchReviewSheet: View {
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(review.chosen.isEmpty)
-                        .buttonStyle(.glass)
+                    .buttonStyle(.glassProminent)
                 }
                 .padding(Design.spacingL)
             }

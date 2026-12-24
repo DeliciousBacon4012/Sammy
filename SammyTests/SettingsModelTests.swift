@@ -598,6 +598,49 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    // MARK: Ask Sammy
+
+    /// The model only sees changes this Mac could make, and its picks open for review, one value
+    /// for each setting. Nothing changes until that's confirmed.
+    func testAskOpensTheReview() async throws {
+        final class Picker: ChangePicking, @unchecked Sendable {
+            var options: [String] = []
+            var answer: (([String]) -> [Int]) = { _ in [] }
+            func pick(for request: String, from options: [String]) async throws -> [Int] {
+                self.options = options
+                return answer(options)
+            }
+        }
+        preferences["com.apple.dock", "autohide"] = .bool(true)
+        await model.refresh()
+        let picker = Picker()
+        let ask = AskSammy(picker: picker, availability: { .available })
+        XCTAssertFalse(ask.canAsk("dock"), "One word is a search")
+        XCTAssertFalse(AskSammy(picker: picker, availability: { .notEnabled }).canAsk("make the Dock faster"))
+
+        picker.answer = { options in options.indices.filter { options[$0].hasPrefix("Dock slide-in time") } + [999] }
+        ask.ask("make the Dock slide in faster", in: model)
+        await ask.waitUntilDone()
+        XCTAssertLessThanOrEqual(picker.options.count, SettingFinder.mostOptions)
+        XCTAssertEqual(model.review?.changes.map(\.id), ["dock.autohideAnimation"])
+        XCTAssertTrue(model.history.isEmpty)
+        XCTAssertFalse(model.askable.contains { $0.setting.rating == .risky })
+
+        model.review = nil
+        picker.answer = { _ in [] }
+        ask.ask("paint my house", in: model)
+        await ask.waitUntilDone()
+        XCTAssertNil(model.review)
+        XCTAssertEqual(ask.state, .nothing("paint my house"))
+
+        // Asking for what's already so says that, not the opposite.
+        picker.answer = { options in options.indices.filter { options[$0].hasSuffix("(already so)") }.prefix(1).map(\.self) }
+        ask.ask("hide the Dock", in: model)
+        await ask.waitUntilDone()
+        XCTAssertNil(model.review)
+        XCTAssertEqual(ask.state, .already("hide the Dock"))
+    }
+
     // MARK: Profiles
 
     /// A profile keeps every setting set differently from macOS's own value, and nothing else.
@@ -610,6 +653,17 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertNil(profile.settings["dock.autohide"], "Written, but the same as macOS's value")
         XCTAssertNil(profile.settings["dock.bounceOnLaunch"], "Never written")
         XCTAssertNotNil(profile.saved)
+    }
+
+    /// What still waits for a password is saved the way it was set, not the way the Mac has it.
+    func testProfileKeepsWaitingChanges() async throws {
+        commands.set(.socketfilterfw, ["--getglobalstate"], "Firewall is disabled. (State = 0)")
+        await model.refresh()
+        let firewall = try XCTUnwrap(Catalog.setting("security.firewall"))
+        XCTAssertNil(model.currentProfile().settings["security.firewall"])
+        await model.change(firewall, to: .bool(true), undoManager: nil)
+        XCTAssertEqual(model.pendingAdmin.map(\.settingID), ["security.firewall"])
+        XCTAssertEqual(model.currentProfile().settings["security.firewall"], .bool(true))
     }
 
     /// Opening a profile shows only what it would change; unknown settings and ones already
@@ -647,7 +701,7 @@ final class SettingsModelTests: XCTestCase {
         try Data(#"{"hello": 1}"#.utf8).write(to: url)
         await model.openProfile(url)
         XCTAssertNil(model.review)
-        XCTAssertEqual(model.profileNotice?.message, "Sammy couldn't read “Notes.json” as a profile.")
+        XCTAssertEqual(model.profileNotice?.message, "Sammy couldn't read “Notes.json” as a saved setup.")
     }
 
     // MARK: Full Disk Access

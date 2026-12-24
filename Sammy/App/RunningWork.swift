@@ -147,6 +147,7 @@ extension SettingsModel.SidebarItem {
         case .duplicates: String(localized: "Duplicates")
         case .maintenance: String(localized: "Maintenance")
         case .smartCare: String(localized: "Smart Care")
+        case .setUp: String(localized: "Set Up This Mac")
         }
     }
 }

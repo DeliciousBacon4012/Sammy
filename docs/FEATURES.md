@@ -75,9 +75,9 @@
 - [ ] F13. Small extras: save just a video's audio, read QR codes and barcodes in pictures
 
 **Then**
-- [ ] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
+- [~] Ask Sammy: on-device Apple Intelligence search, like "make the Dock faster", that picks the settings to change
 - [~] The status bar (FileVault, SIP, Gatekeeper, firewall, Full Disk Access, account type)
-- [~] Save my setup as a profile and load it on a fresh Mac (with Profiles below)
+- [~] Set Up This Mac: save my setup to a file and load it on a fresh Mac, from its own page and from Welcome
 - [ ] Release Sammy 1.1
 
 **Suggested by Claude (delete a line to drop it)**

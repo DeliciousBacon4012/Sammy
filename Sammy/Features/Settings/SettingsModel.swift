@@ -10,6 +10,8 @@ final class SettingsModel {
     enum SidebarItem: Hashable {
         /// One scan for everything Clean Up and Protection look at.
         case smartCare
+        /// Every setting in one file, for after a wipe.
+        case setUp
         case all
         /// A few categories together, like System Settings' groups of panes.
         case group(CategoryGroup)
@@ -71,7 +73,7 @@ final class SettingsModel {
         case maintenance
 
         /// A tool rather than a list of settings.
-        var isTool: Bool { [.smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance].contains(self) }
+        var isTool: Bool { [.smartCare, .setUp, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance].contains(self) }
     }
 
     /// Which settings to show by their state on this Mac.
@@ -738,6 +740,23 @@ final class SettingsModel {
         )
     }
 
+    /// The settings Ask Sammy may change, with what each is now. Risky ones are left to their own
+    /// rows, whose notes say what they cost.
+    var askable: [(setting: Setting, now: Value?)] {
+        listed.filter { $0.rating != .risky && !$0.isGuide && blocker(for: $0) == nil && pending(for: $0) == nil && queued(for: $0) == nil }
+            .map { ($0, readings[$0.id]?.value ?? $0.macDefault) }
+    }
+
+    /// Opens the review sheet with what Ask Sammy picked.
+    func reviewAnswer(_ changes: [ProposedChange], to request: String) {
+        review = BatchReview(
+            title: "“\(request)”",
+            message: String(localized: "Apple Intelligence picked these on this Mac. It can be wrong, so untick any you don't want. Each change can be undone from History."),
+            changes: changes,
+            chosen: Set(changes.map(\.id))
+        )
+    }
+
     /// Makes the ticked changes in the review sheet and closes it.
     func applyReview(undoManager: UndoManager?) async {
         guard let review else { return }
@@ -806,11 +825,18 @@ final class SettingsModel {
     }
 
     /// This Mac's setup as Sammy reads it now: every setting with a value other than macOS's
-    /// own. Guides and one-time actions aren't kept.
+    /// own. What you set but the Mac doesn't have, because it still waits or macOS undid it, is
+    /// kept as you set it. Guides and one-time actions aren't kept.
     func currentProfile() -> Profile {
         var settings: [String: Value] = [:]
         for setting in listed where !setting.isGuide {
             if case .value(let value, isDefault: false) = readings[setting.id] { settings[setting.id] = value }
+        }
+        let wanted = changedSince.map { ($0.id, $0.value) } + (pendingAdmin + restartQueue).compactMap { change in change.value.map { (change.settingID, $0) } }
+        for (id, value) in wanted {
+            guard let setting = setting(id), !setting.isGuide else { continue }
+            if case .action = setting.control { continue }
+            settings[id] = setting.macDefault?.matches(value) == true ? nil : value
         }
         let system = ProcessInfo.processInfo.operatingSystemVersion
         return Profile(settings: settings, saved: .now, macOS: "\(system.majorVersion).\(system.minorVersion)")
@@ -826,9 +852,9 @@ final class SettingsModel {
             if !hasRead { await refresh() }
             reviewProfile(profile, named: name)
         } catch Profile.Failure.newerVersion {
-            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "“\(name)” was saved by a newer version of Sammy. Update Sammy to apply it."))
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Setup"), message: String(localized: "“\(name)” was saved by a newer version of Sammy. Update Sammy to apply it."))
         } catch {
-            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Profile"), message: String(localized: "Sammy couldn't read “\(url.lastPathComponent)” as a profile."))
+            profileNotice = ProfileNotice(title: String(localized: "Couldn't Open the Setup"), message: String(localized: "Sammy couldn't read “\(url.lastPathComponent)” as a saved setup."))
         }
     }
 
@@ -837,6 +863,7 @@ final class SettingsModel {
     func reviewProfile(_ profile: Profile, named name: String) {
         var changes: [ProposedChange] = []
         var matching = 0
+        var needAccess = 0
         var leftOut = profile.settings.keys.filter { id in !listed.contains { $0.id == id } }.count
         for setting in listed {
             guard let raw = profile.settings[setting.id] else { continue }
@@ -850,14 +877,17 @@ final class SettingsModel {
                 continue
             }
             guard !setting.isGuide, blocker(for: setting) == nil else {
-                leftOut += 1
+                if setting.needs.contains(.fullDiskAccess), !services.reader.hasFullDiskAccess { needAccess += 1 } else { leftOut += 1 }
                 continue
             }
             changes.append(ProposedChange(setting: setting, value: value))
         }
-        let left = leftOut == 0 ? "" : " " + (leftOut == 1
+        let access = needAccess == 0 ? "" : " " + (needAccess == 1
+            ? String(localized: "1 needs Full Disk Access. Allow it, then open the file again.")
+            : String(localized: "\(needAccess) need Full Disk Access. Allow it, then open the file again."))
+        let left = access + (leftOut == 0 ? "" : " " + (leftOut == 1
             ? String(localized: "1 can't be changed here or isn't in this version of Sammy, and is left out.")
-            : String(localized: "\(leftOut) can't be changed here or aren't in this version of Sammy, and are left out."))
+            : String(localized: "\(leftOut) can't be changed here or aren't in this version of Sammy, and are left out.")))
         guard !changes.isEmpty else {
             profileNotice = ProfileNotice(title: String(localized: "Nothing to Change"), message: String(localized: "This Mac already matches “\(name)”.") + left)
             return
@@ -914,7 +944,7 @@ final class SettingsModel {
         case .all: Category.allCases
         case .group(let group): group.categories
         case .category(let category): [category]
-        case .smartCare, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance: []
+        case .smartCare, .setUp, .apps, .orphans, .developer, .plugins, .packages, .network, .wifiNetworks, .media, .listening, .lockDown, .traces, .startup, .permissions, .compress, .scrub, .blur, .transcribe, .translate, .searchable, .cutOut, .suspicious, .malwareScan, .processes, .verify, .diskMap, .icloud, .backups, .photos, .updates, .systemJunk, .largeFiles, .duplicates, .maintenance: []
         }
         let matching = listed.filter(passes)
         return categories.compactMap { category in

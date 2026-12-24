@@ -7,7 +7,10 @@ import SwiftUI
 struct WelcomeView: View {
     let loginItem: LoginItem
     let isDryRun: Bool
+    /// Asks for a saved setup in the main window.
+    let setUpFromFile: () -> Void
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
     @State private var checklist: WelcomeChecklist?
 
     static let shownKey = "welcomeShown"
@@ -23,6 +26,14 @@ struct WelcomeView: View {
                 Spacer()
             }
             HStack {
+                Button("Set Up from a File…") {
+                    dismissWindow(id: WindowID.welcome)
+                    openWindow(id: "main")
+                    setUpFromFile()
+                }
+                .controlSize(.large)
+                .buttonStyle(.glass)
+                .help("Put back the settings you saved on another Mac, or before erasing this one")
                 Spacer()
                 Button("Done") { dismissWindow(id: WindowID.welcome) }
                     .keyboardShortcut(.defaultAction)

@@ -26,6 +26,7 @@ struct SettingsWindow: View {
     let virusTotal: VirusTotalModel
     let verify: VerifyModel
     let explain: ExplainModel
+    let ask: AskSammy
     let diskMap: DiskMapModel
     let icloud: ICloudDriveModel
     let backups: DeviceBackupsModel
@@ -79,8 +80,9 @@ struct SettingsWindow: View {
             case .largeFiles: LargeFilesView(model: tools.large)
             case .duplicates: DuplicatesView(model: tools.duplicates)
             case .maintenance: MaintenanceView(model: tools.maintenance)
+            case .setUp: SetUpView(model: model, hasFullDiskAccess: apps.hasFullDiskAccess)
             case .smartCare: SmartCareView(model: tools.smartCare) { model.selection = $0 }
-            case .all, .group, .category: SettingsDetail(model: model)
+            case .all, .group, .category: SettingsDetail(model: model, ask: ask)
             }
         }
         .alert("Couldn't Change the Setting", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
@@ -89,15 +91,17 @@ struct SettingsWindow: View {
             Text(model.errorMessage ?? "")
         }
         .sheet(item: $model.review) { _ in BatchReviewSheet(model: model) }
-        // File › Save Profile… and Apply Profile…
-        .fileExporter(isPresented: $model.isSavingProfile, document: model.isSavingProfile ? ProfileDocument(profile: model.currentProfile()) : nil, contentType: .json, defaultFilename: String(localized: "Sammy Profile")) { result in
+        // Set Up This Mac's buttons, and the same two in the File menu.
+        .fileExporter(isPresented: $model.isSavingProfile, document: model.isSavingProfile ? ProfileDocument(profile: model.currentProfile()) : nil, contentType: .json, defaultFilename: String(localized: "Sammy Setup")) { result in
+            if case .success = result { UserDefaults.standard.set(Date.now.timeIntervalSinceReferenceDate, forKey: AppPreference.lastSavedSetup) }
             if case .failure(let error) = result {
-                model.profileNotice = SettingsModel.ProfileNotice(title: String(localized: "Couldn't Save the Profile"), message: error.localizedDescription)
+                model.profileNotice = SettingsModel.ProfileNotice(title: String(localized: "Couldn't Save the Setup"), message: error.localizedDescription)
             }
         }
         .fileImporter(isPresented: $model.isOpeningProfile, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result { Task { await model.openProfile(url) } }
         }
+        .fileDialogDefaultDirectory(SetUpView.suggestedFolder)
         .alert(model.profileNotice?.title ?? "", isPresented: Binding(get: { model.profileNotice != nil }, set: { if !$0 { model.profileNotice = nil } })) {
             Button("OK") { model.profileNotice = nil }
         } message: {
@@ -128,12 +132,13 @@ extension SettingsWindow {
 /// The settings list, with its search, filters, and the bars for changes that wait.
 private struct SettingsDetail: View {
     @Bindable var model: SettingsModel
+    let ask: AskSammy
     @State private var showsHistory = false
 
     var body: some View {
         VStack(spacing: 0) {
             Banners(model: model)
-            SettingsList(model: model)
+            SettingsList(model: model, ask: ask)
         }
         .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -154,7 +159,9 @@ private struct SettingsDetail: View {
         .animation(.panel, value: model.pendingAdmin)
         .animation(.panel, value: model.changedSince)
         .animation(.panel, value: model.restartQueue)
-        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search Settings")
+        .searchable(text: $model.searchText, placement: .toolbar, prompt: "Search or Ask")
+        // Return asks when no setting has the words.
+        .onSubmit(of: .search) { if model.shownCount == 0 { ask.ask(model.searchText, in: model) } }
         .navigationSubtitle(subtitle)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -231,6 +238,8 @@ private struct Sidebar: View {
             Label(SettingsModel.SidebarItem.smartCare.pageTitle, systemImage: "sparkle.magnifyingglass")
                 .rowStatus(count: 0, isBusy: work.isBusy(.smartCare))
                 .tag(SettingsModel.SidebarItem.smartCare)
+            Label(SettingsModel.SidebarItem.setUp.pageTitle, systemImage: "laptopcomputer.and.arrow.down")
+                .tag(SettingsModel.SidebarItem.setUp)
             Section("Settings", isExpanded: $settingsOpen) {
                 Label(SettingsModel.SidebarItem.all.pageTitle, systemImage: "switch.2")
                     .badge(model.totalCount)
@@ -433,6 +442,7 @@ private struct Sidebar: View {
 
 private struct SettingsList: View {
     let model: SettingsModel
+    let ask: AskSammy
     @Environment(\.undoManager) private var undoManager
     @AppStorage(AppPreference.showsRecommendations) private var showsRecommendations = true
     @AppStorage(AppPreference.showsNotes) private var showsNotes = true
@@ -441,7 +451,9 @@ private struct SettingsList: View {
     var body: some View {
         let categories = model.shownCategories
         if categories.isEmpty {
+            // Fills the page, so the bars stay at the top and bottom.
             emptyState
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             list(categories)
         }
@@ -449,6 +461,9 @@ private struct SettingsList: View {
 
     private func list(_ categories: [(category: Category, settings: [Setting])]) -> some View {
         List {
+            if ask.canAsk(model.searchText) {
+                AskSammyRow(ask: ask, model: model)
+            }
             ForEach(categories, id: \.category) { entry in
                 Section {
                     ForEach(entry.settings) { setting in
@@ -482,7 +497,11 @@ private struct SettingsList: View {
     @ViewBuilder
     private var emptyState: some View {
         if !model.searchText.isEmpty {
-            ContentUnavailableView.search(text: model.searchText)
+            if ask.canAsk(model.searchText) {
+                AskSammyPage(ask: ask, model: model)
+            } else {
+                ContentUnavailableView.search(text: model.searchText)
+            }
         } else {
             ContentUnavailableView {
                 Label("No Matching Settings", systemImage: "line.3.horizontal.decrease.circle")
