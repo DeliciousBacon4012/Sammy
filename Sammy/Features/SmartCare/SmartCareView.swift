@@ -62,9 +62,13 @@ struct SmartCareView: View {
                     if model.isScanning {
                         ProgressView().controlSize(.large)
                     } else {
-                        Image(systemName: model.hasScanned && model.lookCount == 0 ? "checkmark" : "sparkle.magnifyingglass")
-                            .font(.system(size: 44, weight: .medium))
-                            .contentTransition(.symbolEffect(.replace))
+                        VStack(spacing: Design.spacingXS) {
+                            Image(systemName: model.hasScanned && model.lookCount == 0 ? "checkmark" : "sparkle.magnifyingglass")
+                                .font(.system(size: 38, weight: .medium))
+                                .contentTransition(.symbolEffect(.replace))
+                            Text("Scan")
+                                .font(.headline)
+                        }
                     }
                 }
                 .frame(width: 120, height: 120)

@@ -103,7 +103,7 @@ struct SettingsWindow: View {
         } message: {
             Text(model.profileNotice?.message ?? "")
         }
-        .navigationTitle("Sammy")
+        .navigationTitle(model.selection.pageTitle)
         .task { await model.refresh() }
         // The Dock icon counts what's waiting for a restart, so it isn't forgotten.
         .onChange(of: model.restartQueue.count, initial: true) { updateDockBadge() }
@@ -227,11 +227,11 @@ private struct Sidebar: View {
 
     var body: some View {
         List(selection: $model.selection) {
-            Label("Smart Care", systemImage: "sparkle.magnifyingglass")
+            Label(SettingsModel.SidebarItem.smartCare.pageTitle, systemImage: "sparkle.magnifyingglass")
                 .rowStatus(count: 0, isBusy: work.isBusy(.smartCare))
                 .tag(SettingsModel.SidebarItem.smartCare)
             Section("Settings", isExpanded: $settingsOpen) {
-                Label("All Settings", systemImage: "switch.2")
+                Label(SettingsModel.SidebarItem.all.pageTitle, systemImage: "switch.2")
                     .badge(model.totalCount)
                     .tag(SettingsModel.SidebarItem.all)
                 ForEach(CategoryGroup.allCases) { group in
@@ -249,19 +249,19 @@ private struct Sidebar: View {
                 }
             }
             Section("Clean Up", isExpanded: $cleanUpOpen) {
-                Label("System Junk", systemImage: "bubbles.and.sparkles")
+                Label(SettingsModel.SidebarItem.systemJunk.pageTitle, systemImage: "bubbles.and.sparkles")
                     .rowStatus(count: tools.junk.hasFound ? tools.junk.items.count : 0, isBusy: work.isBusy(.systemJunk))
                     .tag(SettingsModel.SidebarItem.systemJunk)
-                Label("Large & Old Files", systemImage: "doc.badge.clock")
+                Label(SettingsModel.SidebarItem.largeFiles.pageTitle, systemImage: "doc.badge.clock")
                     .rowStatus(count: tools.large.hasFound ? tools.large.files.count : 0, isBusy: work.isBusy(.largeFiles))
                     .tag(SettingsModel.SidebarItem.largeFiles)
-                Label("Duplicates", systemImage: "doc.on.doc")
+                Label(SettingsModel.SidebarItem.duplicates.pageTitle, systemImage: "doc.on.doc")
                     .rowStatus(count: tools.duplicates.hasFound ? tools.duplicates.groups.count : 0, isBusy: work.isBusy(.duplicates))
                     .tag(SettingsModel.SidebarItem.duplicates)
-                Label("Maintenance", systemImage: "wrench.and.screwdriver")
+                Label(SettingsModel.SidebarItem.maintenance.pageTitle, systemImage: "wrench.and.screwdriver")
                     .rowStatus(count: 0, isBusy: work.isBusy(.maintenance))
                     .tag(SettingsModel.SidebarItem.maintenance)
-                Label("Applications", systemImage: "shippingbox")
+                Label(SettingsModel.SidebarItem.apps.pageTitle, systemImage: "shippingbox")
                     .rowStatus(count: apps.hasScanned ? apps.listed.count : 0, isBusy: work.isBusy(.apps))
                     .tag(SettingsModel.SidebarItem.apps)
                     // Dropping an app here opens it in Applications.
@@ -270,72 +270,72 @@ private struct Sidebar: View {
                         model.selection = .apps
                         return true
                     }
-                Label("App Updates", systemImage: "arrow.down.app")
+                Label(SettingsModel.SidebarItem.updates.pageTitle, systemImage: "arrow.down.app")
                     .rowStatus(count: 0, isBusy: work.isBusy(.updates))
                     .tag(SettingsModel.SidebarItem.updates)
-                Label("Orphaned Files", systemImage: "questionmark.folder")
+                Label(SettingsModel.SidebarItem.orphans.pageTitle, systemImage: "questionmark.folder")
                     .rowStatus(count: orphans.hasFound ? orphans.groups.count : 0, isBusy: work.isBusy(.orphans))
                     .tag(SettingsModel.SidebarItem.orphans)
-                Label("Developer Files", systemImage: "hammer")
+                Label(SettingsModel.SidebarItem.developer.pageTitle, systemImage: "hammer")
                     .rowStatus(count: developer.hasFound ? developer.items.count : 0, isBusy: work.isBusy(.developer))
                     .tag(SettingsModel.SidebarItem.developer)
-                Label("Plug-ins", systemImage: "puzzlepiece.extension")
+                Label(SettingsModel.SidebarItem.plugins.pageTitle, systemImage: "puzzlepiece.extension")
                     .rowStatus(count: plugins.hasFound ? plugins.items.count : 0, isBusy: work.isBusy(.plugins))
                     .tag(SettingsModel.SidebarItem.plugins)
-                Label("Disk Map", systemImage: "chart.pie")
+                Label(SettingsModel.SidebarItem.diskMap.pageTitle, systemImage: "chart.pie")
                     .rowStatus(count: 0, isBusy: work.isBusy(.diskMap))
                     .tag(SettingsModel.SidebarItem.diskMap)
-                Label("iCloud Drive", systemImage: "icloud")
+                Label(SettingsModel.SidebarItem.icloud.pageTitle, systemImage: "icloud")
                     .rowStatus(count: 0, isBusy: work.isBusy(.icloud))
                     .tag(SettingsModel.SidebarItem.icloud)
-                Label("Device Backups", systemImage: "iphone")
+                Label(SettingsModel.SidebarItem.backups.pageTitle, systemImage: "iphone")
                     .rowStatus(count: 0, isBusy: work.isBusy(.backups))
                     .tag(SettingsModel.SidebarItem.backups)
-                Label("Photos", systemImage: "photo.on.rectangle.angled")
+                Label(SettingsModel.SidebarItem.photos.pageTitle, systemImage: "photo.on.rectangle.angled")
                     .rowStatus(count: 0, isBusy: work.isBusy(.photos))
                     .tag(SettingsModel.SidebarItem.photos)
-                Label("Installer Packages", systemImage: "archivebox")
+                Label(SettingsModel.SidebarItem.packages.pageTitle, systemImage: "archivebox")
                     .rowStatus(count: packages.hasFound ? packages.packages.count : 0, isBusy: work.isBusy(.packages))
                     .tag(SettingsModel.SidebarItem.packages)
             }
             Section("Privacy", isExpanded: $privacyOpen) {
-                Label("Network Identity", systemImage: "network.badge.shield.half.filled")
+                Label(SettingsModel.SidebarItem.network.pageTitle, systemImage: "network.badge.shield.half.filled")
                     .rowStatus(count: 0, isBusy: work.isBusy(.network))
                     .tag(SettingsModel.SidebarItem.network)
-                Label("Wi-Fi Networks", systemImage: "wifi")
+                Label(SettingsModel.SidebarItem.wifiNetworks.pageTitle, systemImage: "wifi")
                     .rowStatus(count: 0, isBusy: work.isBusy(.wifiNetworks))
                     .tag(SettingsModel.SidebarItem.wifiNetworks)
-                Label("Camera & Microphone", systemImage: "web.camera")
+                Label(SettingsModel.SidebarItem.media.pageTitle, systemImage: "web.camera")
                     .rowStatus(count: 0, isBusy: work.isBusy(.media))
                     .tag(SettingsModel.SidebarItem.media)
-                Label("Listening Apps", systemImage: "antenna.radiowaves.left.and.right")
+                Label(SettingsModel.SidebarItem.listening.pageTitle, systemImage: "antenna.radiowaves.left.and.right")
                     .rowStatus(count: 0, isBusy: work.isBusy(.listening))
                     .tag(SettingsModel.SidebarItem.listening)
-                Label("Lock Down", systemImage: "lock.shield")
+                Label(SettingsModel.SidebarItem.lockDown.pageTitle, systemImage: "lock.shield")
                     .rowStatus(count: 0, isBusy: work.isBusy(.lockDown))
                     .tag(SettingsModel.SidebarItem.lockDown)
-                Label("Wipe Traces", systemImage: "eraser")
+                Label(SettingsModel.SidebarItem.traces.pageTitle, systemImage: "eraser")
                     .rowStatus(count: 0, isBusy: work.isBusy(.traces))
                     .tag(SettingsModel.SidebarItem.traces)
-                Label("Startup Items", systemImage: "power")
+                Label(SettingsModel.SidebarItem.startup.pageTitle, systemImage: "power")
                     .rowStatus(count: 0, isBusy: work.isBusy(.startup))
                     .tag(SettingsModel.SidebarItem.startup)
-                Label("App Permissions", systemImage: "hand.raised")
+                Label(SettingsModel.SidebarItem.permissions.pageTitle, systemImage: "hand.raised")
                     .rowStatus(count: 0, isBusy: work.isBusy(.permissions))
                     .tag(SettingsModel.SidebarItem.permissions)
             }
             Section("Security", isExpanded: $securityOpen) {
-                Label("Suspicious Items", systemImage: "exclamationmark.shield")
+                Label(SettingsModel.SidebarItem.suspicious.pageTitle, systemImage: "exclamationmark.shield")
                     .rowStatus(count: 0, isBusy: work.isBusy(.suspicious))
                     .tag(SettingsModel.SidebarItem.suspicious)
-                Label("Malware Scan", systemImage: "ladybug")
+                Label(SettingsModel.SidebarItem.malwareScan.pageTitle, systemImage: "ladybug")
                     .rowStatus(count: 0, isBusy: work.isBusy(.malwareScan))
                     .tag(SettingsModel.SidebarItem.malwareScan)
-                Label("Processes", systemImage: "cpu")
+                Label(SettingsModel.SidebarItem.processes.pageTitle, systemImage: "cpu")
                     .tag(SettingsModel.SidebarItem.processes)
             }
             Section("Files", isExpanded: $filesOpen) {
-                Label("Compress", systemImage: "arrow.down.right.and.arrow.up.left")
+                Label(SettingsModel.SidebarItem.compress.pageTitle, systemImage: "arrow.down.right.and.arrow.up.left")
                     .rowStatus(count: compress.jobs.count, isBusy: work.isBusy(.compress))
                     .tag(SettingsModel.SidebarItem.compress)
                     // Dropping videos here adds them to Compress.
@@ -344,7 +344,7 @@ private struct Sidebar: View {
                         model.selection = .compress
                         return true
                     }
-                Label("Remove Details", systemImage: "eye.slash")
+                Label(SettingsModel.SidebarItem.scrub.pageTitle, systemImage: "eye.slash")
                     .rowStatus(count: scrub.jobs.count, isBusy: work.isBusy(.scrub))
                     .tag(SettingsModel.SidebarItem.scrub)
                     // Dropping files here cleans them.
@@ -353,7 +353,7 @@ private struct Sidebar: View {
                         model.selection = .scrub
                         return true
                     }
-                Label("Blur Details", systemImage: "person.crop.square")
+                Label(SettingsModel.SidebarItem.blur.pageTitle, systemImage: "person.crop.square")
                     .rowStatus(count: blur.jobs.count, isBusy: work.isBusy(.blur))
                     .tag(SettingsModel.SidebarItem.blur)
                     // Dropping pictures and videos here blurs them.
@@ -362,7 +362,7 @@ private struct Sidebar: View {
                         model.selection = .blur
                         return true
                     }
-                Label("Transcribe", systemImage: "captions.bubble")
+                Label(SettingsModel.SidebarItem.transcribe.pageTitle, systemImage: "captions.bubble")
                     .rowStatus(count: transcribe.jobs.count, isBusy: work.isBusy(.transcribe))
                     .tag(SettingsModel.SidebarItem.transcribe)
                     // Dropping recordings and videos here transcribes them.
@@ -371,7 +371,7 @@ private struct Sidebar: View {
                         model.selection = .transcribe
                         return true
                     }
-                Label("Translate", systemImage: "translate")
+                Label(SettingsModel.SidebarItem.translate.pageTitle, systemImage: "translate")
                     .rowStatus(count: translate.jobs.count, isBusy: work.isBusy(.translate))
                     .tag(SettingsModel.SidebarItem.translate)
                     // Dropping subtitles and text files here translates them.
@@ -380,7 +380,7 @@ private struct Sidebar: View {
                         model.selection = .translate
                         return true
                     }
-                Label("Make Searchable", systemImage: "doc.text.magnifyingglass")
+                Label(SettingsModel.SidebarItem.searchable.pageTitle, systemImage: "doc.text.magnifyingglass")
                     .rowStatus(count: searchable.jobs.count, isBusy: work.isBusy(.searchable))
                     .tag(SettingsModel.SidebarItem.searchable)
                     // Dropping scanned PDFs here makes them searchable.
@@ -389,7 +389,7 @@ private struct Sidebar: View {
                         model.selection = .searchable
                         return true
                     }
-                Label("Cut Out Subject", systemImage: "person.and.background.dotted")
+                Label(SettingsModel.SidebarItem.cutOut.pageTitle, systemImage: "person.and.background.dotted")
                     .rowStatus(count: cutOut.jobs.count, isBusy: work.isBusy(.cutOut))
                     .tag(SettingsModel.SidebarItem.cutOut)
                     // Dropping photos here cuts out their subjects.
@@ -398,7 +398,7 @@ private struct Sidebar: View {
                         model.selection = .cutOut
                         return true
                     }
-                Label("Verify Download", systemImage: "checkmark.seal")
+                Label(SettingsModel.SidebarItem.verify.pageTitle, systemImage: "checkmark.seal")
                     .rowStatus(count: 0, isBusy: work.isBusy(.verify))
                     .tag(SettingsModel.SidebarItem.verify)
                     // Dropping a file here checks it.

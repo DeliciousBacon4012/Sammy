@@ -728,13 +728,13 @@ enum DebugCommands {
             model.reveal(parts[1])
         case ("windowWidth", 2):
             // Narrows the main window, to check layouts that shorten to fit.
-            if let main = NSApp.windows.first(where: { $0.title == "Sammy" && $0.isVisible }), let width = Double(parts[1]) {
+            if let main = NSApp.windows.first(where: { $0.isMainWindowOfSammy && $0.isVisible }), let width = Double(parts[1]) {
                 var frame = main.frame
                 frame.size.width = width
                 main.setFrame(frame, display: true)
             }
         case ("settingsBesideMain", 1):
-            let main = NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }
+            let main = NSApp.windows.first { $0.isMainWindowOfSammy && $0.isVisible }
             let settings = NSApp.windows.first { $0 !== main && $0.isVisible && $0.frame.width > 300 }
             if let main, let settings {
                 settings.setFrameTopLeftPoint(NSPoint(x: main.frame.minX + 60, y: main.frame.maxY - 60))
@@ -779,9 +779,9 @@ enum DebugCommands {
         case ("menuBarIcon", 2):
             UserDefaults.standard.set(parts[1] == "on", forKey: AppPreference.showsMenuBarIcon)
         case ("closeMain", 1):
-            NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }?.close()
+            NSApp.windows.first { $0.isMainWindowOfSammy && $0.isVisible }?.close()
         case ("snapshot", 3):
-            let main = NSApp.windows.first { $0.title == "Sammy" && $0.isVisible }
+            let main = NSApp.windows.first { $0.isMainWindowOfSammy && $0.isVisible }
             let window = parts[1] == "main" ? main : NSApp.windows.first { $0 !== main && $0.isVisible && $0.frame.width > 300 }
             // The frame view includes the title bar and toolbar, not just the content.
             if let view = window?.contentView?.superview { write(view, to: parts[2]) }

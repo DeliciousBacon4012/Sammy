@@ -117,11 +117,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func showMainWindow() {
         NSApp.activate()
-        if let main = NSApp.windows.first(where: { $0.title == "Sammy" && $0.styleMask.contains(.titled) }) {
+        if let main = NSApp.windows.first(where: \.isMainWindowOfSammy) {
             main.makeKeyAndOrderFront(nil)
         } else {
             // Opening the running app again brings its window back.
             NSWorkspace.shared.open(Bundle.main.bundleURL)
         }
     }
+}
+
+extension NSWindow {
+    /// Sammy's main window. It's found by its scene's ID, because its title names the page shown.
+    var isMainWindowOfSammy: Bool { identifier?.rawValue == "main" }
 }

@@ -71,14 +71,17 @@ struct WelcomeView: View {
                 }
             }
             .padding(.top, Design.spacingXS)
+            // Room for the glass's edge, which the list below would cover.
+            .padding(.bottom, Design.spacingS)
         }
     }
 
     private func feature(_ title: LocalizedStringKey, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
             .font(.callout.weight(.medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.horizontal, Design.spacingM)
+            // One height for all, whatever the symbol's own.
+            .frame(height: 30)
             .glassEffect(.regular, in: .capsule)
     }
 }
