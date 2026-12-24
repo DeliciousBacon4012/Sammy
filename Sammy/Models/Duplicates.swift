@@ -4,7 +4,7 @@ import Foundation
 import Synchronization
 
 /// One copy of a file that has others with the same bytes.
-nonisolated struct DuplicateFile: Identifiable, Hashable, Sendable {
+nonisolated struct DuplicateFile: Identifiable, Hashable, Sendable, Codable {
     let url: URL
     /// The path a person knows it by.
     let shown: URL
@@ -18,7 +18,7 @@ nonisolated struct DuplicateFile: Identifiable, Hashable, Sendable {
 
 /// Copies with the same bytes, found by size, then a hash of their first and last bytes, then a
 /// hash of the whole file.
-nonisolated struct DuplicateGroup: Identifiable, Hashable, Sendable {
+nonisolated struct DuplicateGroup: Identifiable, Hashable, Sendable, Codable {
     /// The whole file's SHA-256.
     let id: String
     /// Each copy's length in bytes.

@@ -15,8 +15,8 @@ final class CleanUpTools {
 
     init(apps: AppsModel, orphans: OrphansModel, suspicious: SuspiciousModel, malware: MalwareScanModel, isDryRun: Bool) {
         junk = SystemJunkModel(apps: apps)
-        large = LargeFilesModel(apps: apps)
-        duplicates = DuplicatesModel(apps: apps)
+        large = LargeFilesModel(apps: apps, saved: .kept("LargeFiles", isDryRun: isDryRun))
+        duplicates = DuplicatesModel(apps: apps, saved: .kept("Duplicates", isDryRun: isDryRun))
         maintenance = MaintenanceModel(admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)
         quarantine = QuarantineModel(folder: isDryRun ? Quarantine.dryRunFolder : Quarantine.folder,
                                      admin: isDryRun ? DryRunAdminRunner() : PasswordPromptRunner(), commands: ProcessRunner(), isDryRun: isDryRun)

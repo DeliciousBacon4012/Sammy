@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // Finder's "Compress with Sammy" calls `compressFiles(_:userData:error:)`.
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
+        // Off the main thread: closing a disk image can take a second.
+        Task.detached(priority: .background) { ArchiveOpener.putAwayLeftovers() }
     }
 
     /// Files dropped on the Dock icon or opened with Sammy go to Compress.

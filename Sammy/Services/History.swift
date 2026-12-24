@@ -18,6 +18,18 @@ nonisolated struct SavedList<Item: Codable & Sendable>: Sendable {
         return SavedList(url: folder.appendingPathComponent("\(name).json"))
     }
 
+    /// `live`, or for a dry run nothing on disk. With `-SammyDebugLists <folder>` a dry run keeps
+    /// its lists in that folder, so quitting and opening it again can be tried.
+    static func kept(_ name: String, isDryRun: Bool) -> SavedList {
+        guard isDryRun else { return .live(name) }
+        #if DEBUG
+        if let folder = UserDefaults.standard.string(forKey: "SammyDebugLists") {
+            return SavedList(url: URL(fileURLWithPath: folder).appendingPathComponent("\(name).json"))
+        }
+        #endif
+        return SavedList(url: nil)
+    }
+
     @concurrent
     func load() async -> [Item] {
         guard let url, FileManager.default.fileExists(atPath: url.path) else { return [] }

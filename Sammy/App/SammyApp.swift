@@ -49,7 +49,7 @@ struct SammyApp: App {
     @State private var suspicious: SuspiciousModel
     @State private var malware: MalwareScanModel
     @State private var verify = VerifyModel()
-    @State private var diskMap = DiskMapModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
+    @State private var diskMap = DiskMapModel(trash: isDryRun ? FolderTrash.dryRun : LiveTrash(), saved: .kept("DiskMaps", isDryRun: isDryRun))
     @State private var icloud = icloudDrive
     @State private var backups = deviceBackups
     @State private var photos = photosCleanup
@@ -99,7 +99,7 @@ struct SammyApp: App {
             extra.append(URL(fileURLWithPath: file))
         }
         #endif
-        return MalwareScanModel(extraRules: extra, trash: isDryRun ? FolderTrash.dryRun : LiveTrash())
+        return MalwareScanModel(extraRules: extra, trash: isDryRun ? FolderTrash.dryRun : LiveTrash(), saved: .kept("MalwareScans", isDryRun: isDryRun))
     }
 
     private static var permissionsReader: PermissionsReader {

@@ -34,11 +34,11 @@ final class DuplicatesTests: XCTestCase {
         return url
     }
 
-    private func model() -> (DuplicatesModel, AppsModel, URL) {
+    private func model(saved: SavedList<DuplicatesModel.Found> = SavedList(url: nil)) -> (DuplicatesModel, AppsModel, URL) {
         let trash = home.appendingPathComponent("Trash")
         let services = AppsServices(trash: FakeTrash(folder: trash), admin: FakeAdminRunner(), running: FakeRunningApps(), log: RemovalLog(url: nil), hasFullDiskAccess: true, isDryRun: false)
         let apps = AppsModel(services: services, roots: [], locations: [], defaults: defaults)
-        return (DuplicatesModel(apps: apps, home: home), apps, trash)
+        return (DuplicatesModel(apps: apps, home: home, saved: saved), apps, trash)
     }
 
     private func names(_ group: DuplicateGroup?) -> [String] {
@@ -71,6 +71,29 @@ final class DuplicatesTests: XCTestCase {
         XCTAssertTrue(names(group).contains("Desktop/Trip copy.mov"))
         XCTAssertEqual(group?.length, 1_500_000)
         XCTAssertGreaterThan(model.compared.of, 0)
+    }
+
+    /// Opening Sammy again shows the last list, without copies that were edited since.
+    func testTheListIsThereAfterALaunch() async throws {
+        try file("Movies/A.mov", bytes(), modified: .now.addingTimeInterval(-3 * 86_400))
+        try file("Movies/B.mov", bytes(), modified: .now.addingTimeInterval(-2 * 86_400))
+        try file("Movies/C.mov", bytes(), modified: .now.addingTimeInterval(-86_400))
+        try file("Movies/X.mov", bytes(seed: 9))
+        try file("Movies/Y.mov", bytes(seed: 9))
+        let saved = SavedList<DuplicatesModel.Found>(url: home.appendingPathComponent("Saved/duplicates.json"))
+        let (first, _, _) = model(saved: saved)
+        await first.load()
+        await first.waitForFinding()
+        XCTAssertEqual(first.groups.count, 2)
+        await first.finishSaving()
+        try file("Movies/B.mov", bytes(seed: 3))
+        try file("Movies/Y.mov", bytes(2_000_000))
+
+        let (next, _, _) = model(saved: saved)
+        await next.load()
+        XCTAssertFalse(next.isFinding)
+        XCTAssertEqual(next.groups.map { $0.files.map(\.url.lastPathComponent).sorted() }, [["A.mov", "C.mov"]])
+        XCTAssertEqual(next.chosen.map(\.lastPathComponent), ["C.mov"])
     }
 
     func testAClonesSpaceIsShared() async throws {

@@ -132,10 +132,10 @@ final class SmartCareModel {
             let count = suspicious.findings.count
             let matches = malwareMatches
             var detail = count > 0 ? String(localized: "Things that start themselves or break a security rule. Check each before removing it.") : String(localized: "No startup items or settings break the security rules.")
-            if let malware, malware.phase == .done, malware.scannedMode != nil {
+            if let check = malware?.lastCheck {
                 detail += " " + (matches > 0
                     ? (matches == 1 ? String(localized: "1 file matches XProtect's malware rules.") : String(localized: "\(matches) files match XProtect's malware rules."))
-                    : String(localized: "None of \(malware.tally.scanned.formatted()) programs match XProtect's malware rules."))
+                    : String(localized: "None of \(check.tally.scanned.formatted()) programs match XProtect's malware rules."))
             }
             let headline = matches > 0 ? (matches == 1 ? String(localized: "1 malware match") : String(localized: "\(matches) malware matches"))
                 : serious > 0 ? String(localized: "\(serious) serious") : count > 0 ? String(localized: "\(count) to look at") : String(localized: "Nothing suspicious")
@@ -188,8 +188,7 @@ final class SmartCareModel {
 
     /// Files the last Quick or Full malware scan matched.
     private var malwareMatches: Int {
-        guard let malware, malware.scannedMode == .quick || malware.scannedMode == .full else { return 0 }
-        return malware.findings.count
+        malware?.lastCheck?.findings.count ?? 0
     }
 
     /// The page Review opens: Malware Scan when Protection found malware.

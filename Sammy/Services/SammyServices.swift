@@ -21,24 +21,14 @@ nonisolated struct SammyServices: Sendable {
         // `-SammyDebugNoFullDiskAccess 1` reads a dry run as if Full Disk Access were off.
         if dryRun, UserDefaults.standard.bool(forKey: "SammyDebugNoFullDiskAccess") { hasAccess = { false } }
         #endif
-        var lists: (history: HistoryFile, waiting: WaitingFile) = dryRun
-            ? (HistoryFile(url: nil), WaitingFile(url: nil))
-            : (.live("History"), .live("Waiting"))
-        #if DEBUG
-        // `-SammyDebugLists <folder>` keeps a dry run's History and Waiting there, so quitting and
-        // opening it again can be tried.
-        if dryRun, let folder = UserDefaults.standard.string(forKey: "SammyDebugLists").map({ URL(fileURLWithPath: $0) }) {
-            lists = (HistoryFile(url: folder.appendingPathComponent("History.json")), WaitingFile(url: folder.appendingPathComponent("Waiting.json")))
-        }
-        #endif
         let commands = ProcessRunner()
         let preferences: any PreferencesStore = dryRun ? DryRunPreferences() : SystemPreferences()
         let files: any FileStore = dryRun ? DryRunFiles() : LocalFiles()
         return SammyServices(
             reader: SettingsReader(preferences: preferences, commands: commands, files: files, hasFullDiskAccess: hasAccess()),
             applier: SettingsApplier(preferences: preferences, files: files, commands: commands),
-            history: lists.history,
-            waiting: lists.waiting,
+            history: .kept("History", isDryRun: dryRun),
+            waiting: .kept("Waiting", isDryRun: dryRun),
             relauncher: SystemRelauncher(commands: commands, isDryRun: dryRun),
             admin: dryRun ? DryRunAdminRunner() : PasswordPromptRunner(),
             restarter: dryRun ? DryRunRestarter() : LoginWindowRestarter(),

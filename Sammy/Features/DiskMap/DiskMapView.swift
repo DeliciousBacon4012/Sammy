@@ -10,7 +10,8 @@ struct DiskMapView: View {
     @Bindable var model: DiskMapModel
     @State private var choosing = false
     @State private var selection: URL?
-    @State private var angle: Int64?
+    /// The slice or row the pointer is on.
+    @State private var hovered: URL?
     @State private var trashing: DiskItem?
     /// The item Quick Look shows, from Space on the selected row.
     @State private var previewing: URL?
@@ -20,11 +21,12 @@ struct DiskMapView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaBar(edge: .bottom, spacing: 0) {
-                if !model.path.isEmpty { bar }
+                if model.map != nil { bar }
             }
             .animation(.response, value: model.path)
-            .animation(.response, value: model.isScanning)
-            .navigationSubtitle(model.current.map { "\(model.title(of: $0.url)) · \($0.size.formatted(.byteCount(style: .file)))" } ?? "")
+            .animation(.response, value: model.isMeasuringShown)
+            .task { await model.load() }
+            .navigationSubtitle(model.map.map { String(localized: "\($0.root.size.formatted(.byteCount(style: .file))) · Measured \($0.date.whenScanned.lowercased())") } ?? "")
             .inspector(isPresented: $model.showsSystemData) {
                 SystemDataInspector(model: model)
                     .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
@@ -32,25 +34,27 @@ struct DiskMapView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Toggle(isOn: $model.showsSystemData) {
-                        Label("System Data", systemImage: "internaldrive")
+                        Label("System Data", systemImage: "info.circle")
                     }
                     .help("What's in System Data, and the space macOS frees by itself")
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Button(DiskMapModel.diskName) { model.mapWholeDisk() }
-                        Button("Home Folder") { model.scan(URL.homeDirectory) }
+                        place(VolumeWalker.startupData)
+                        place(.homeDirectory)
+                        ForEach(otherPlaces, id: \.self) { place($0) }
                         Divider()
-                        Button("Choose Folder…") { choosing = true }
+                        Button("Choose Folder…", systemImage: "folder.badge.plus") { choosing = true }
                             .keyboardShortcut("o")
                     } label: {
-                        Label("Map", systemImage: "folder")
+                        Label(model.path.first.map(model.title(of:)) ?? String(localized: "Choose What to Map"), systemImage: symbol(for: model.path.first))
+                            .labelStyle(.titleAndIcon)
                     }
-                    .help("Map the whole disk, your home folder, or a folder you choose (⌘O)")
+                    .help("What to map: the whole disk, your home folder, or a folder you choose (⌘O)")
                 }
             }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
-                if case .success(let url) = result { model.scan(url) }
+                if case .success(let url) = result { model.show(url) }
             }
             .confirmationDialog(
                 trashing.map { String(localized: "Move \($0.name) to the Trash?") } ?? "",
@@ -70,30 +74,33 @@ struct DiskMapView: View {
 
     @ViewBuilder
     private var content: some View {
-        if let current = model.current, !model.isScanning {
+        if let current = model.current {
             HStack(spacing: 0) {
                 ring(current)
                     .frame(minWidth: 200, idealWidth: 320, maxWidth: 380)
                     .padding(Design.spacingL)
                 list(current)
             }
-        } else if model.isScanning {
-            WalkProgressView(
+        } else if model.isMeasuringShown {
+            ScanProgressPage(
                 title: "Measuring \(model.path.first.map(model.title(of:)) ?? "")…",
-                tally: model.tally
+                systemImage: "chart.pie",
+                fraction: model.fraction,
+                detail: model.tally.line,
+                stop: model.stop
             )
         } else {
             ContentUnavailableView {
                 Label("Map Your Disk", systemImage: "chart.pie")
             } description: {
-                Text("See what takes space on your Mac, biggest first, and click into folders to find what you don't need. Sizes are what's used on disk. Nothing is changed until you move something to the Trash.")
+                Text("See what takes space on your Mac, biggest first, and click into folders to find what you don't need. Nothing is changed until you move something to the Trash.")
             } actions: {
                 VStack(spacing: Design.spacingS) {
                     Button("Map \(DiskMapModel.diskName)") { model.mapWholeDisk() }
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
                     HStack {
-                        Button("Map Home Folder") { model.scan(URL.homeDirectory) }
+                        Button("Map Home Folder") { model.show(.homeDirectory) }
                         Button("Choose Folder…") { choosing = true }
                     }
                 }
@@ -101,67 +108,89 @@ struct DiskMapView: View {
         }
     }
 
-    /// The biggest items as slices, with the rest as one.
-    private struct Slice: Identifiable {
-        let id: String
-        let name: String
-        let size: Int64
-        let item: DiskItem?
+    /// A place in the Map menu, with a checkmark when it's the one shown.
+    private func place(_ url: URL) -> some View {
+        Toggle(isOn: Binding(get: { model.path.first == url }, set: { _ in
+            selection = nil
+            model.show(url)
+        })) {
+            Label(url == .homeDirectory ? String(localized: "Home Folder") : model.title(of: url), systemImage: symbol(for: url))
+        }
     }
 
-    private func slices(_ folder: DiskItem) -> [Slice] {
-        let shown = folder.children.prefix(12).filter { $0.size > 0 }
-        var slices = shown.map { Slice(id: $0.url.path, name: $0.name, size: $0.size, item: $0) }
-        let rest = folder.size - shown.reduce(0) { $0 + $1.size }
-        if rest > 0 { slices.append(Slice(id: "rest", name: String(localized: "Everything else"), size: rest, item: nil)) }
-        return slices
+    private func symbol(for place: URL?) -> String {
+        switch place {
+        case nil, VolumeWalker.startupData: "internaldrive"
+        case URL.homeDirectory: "house"
+        default: "folder"
+        }
+    }
+
+    private var otherPlaces: [URL] {
+        model.maps.map(\.root.url).filter { $0 != VolumeWalker.startupData && $0 != .homeDirectory }
     }
 
     private func ring(_ folder: DiskItem) -> some View {
-        let slices = slices(folder)
+        let slices = DiskSlice.slices(of: folder)
+        let pointed = slices.first { $0.item?.url == (hovered ?? selection) && $0.item != nil }
         return Chart(slices) { slice in
-            SectorMark(angle: .value("Size", slice.size), innerRadius: .ratio(0.58), angularInset: 1)
+            SectorMark(angle: .value("Size", slice.size), innerRadius: .ratio(DiskSlice.hole), angularInset: 1)
                 .cornerRadius(4)
-                .foregroundStyle(by: .value("Item", slice.name))
-                .opacity(slice.item == nil ? 0.35 : (selection == nil || selection == slice.item?.url ? 1 : 0.5))
+                .foregroundStyle(slice.color)
+                .opacity(pointed == nil || pointed?.id == slice.id ? 1 : 0.35)
         }
         .chartLegend(.hidden)
-        .chartAngleSelection(value: $angle)
-        .onChange(of: angle) { _, value in
-            guard let value else { return }
-            // Find the slice the click landed in, and open it when it's a folder.
-            var total: Int64 = 0
-            for slice in slices {
-                total += slice.size
-                if value <= total {
-                    if let item = slice.item {
-                        selection = item.url
-                        if item.isFolder { model.open(item) }
+        .chartOverlay { _ in
+            GeometryReader { proxy in
+                Color.clear
+                    .contentShape(.rect)
+                    .onContinuousHover { phase in
+                        if case .active(let point) = phase {
+                            hovered = DiskSlice.slice(at: point, in: proxy.size, of: slices)?.item?.url
+                        } else {
+                            hovered = nil
+                        }
                     }
-                    break
-                }
+                    .onTapGesture { point in
+                        guard let item = DiskSlice.slice(at: point, in: proxy.size, of: slices)?.item else { return }
+                        hovered = nil
+                        if item.isFolder { open(item) } else { selection = item.url }
+                    }
             }
-            angle = nil
         }
         .overlay {
+            // The middle names what the pointer is on, or else the folder.
             VStack(spacing: 2) {
-                Text(model.title(of: folder.url))
+                Text(pointed?.item?.name ?? model.title(of: folder.url))
                     .font(.headline)
                     .lineLimit(2)
+                    .truncationMode(.middle)
                     .multilineTextAlignment(.center)
-                Text(folder.size.formatted(.byteCount(style: .file)))
-                    .font(.title3)
-                    .rollingNumber(folder.size)
-                    .foregroundStyle(.secondary)
+                Text((pointed?.size ?? folder.size).formatted(.byteCount(style: .file)))
+                    .font(.title2.weight(.semibold))
+                    .rollingNumber(pointed?.size ?? folder.size)
+                if let pointed, folder.size > 0 {
+                    Text((Double(pointed.size) / Double(folder.size)).formatted(.percent.precision(.fractionLength(0))))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: 140)
             .allowsHitTesting(false)
         }
+        .animation(.response, value: pointed?.id)
         .accessibilityLabel(String(localized: "Ring of what takes space in \(model.title(of: folder.url))"))
     }
 
+    private func open(_ item: DiskItem) {
+        selection = nil
+        hovered = nil
+        model.open(item)
+    }
+
     private func list(_ folder: DiskItem) -> some View {
-        List(selection: $selection) {
+        let colors = DiskSlice.colors(for: folder)
+        return List(selection: $selection) {
             if model.leftOutGuarded, model.path.count == 1 {
                 Section {
                     FullDiskAccessNote(text: "Desktop, Documents, Downloads, and other apps' data need Full Disk Access to be measured.")
@@ -170,15 +199,26 @@ struct DiskMapView: View {
             }
             Section {
                 ForEach(folder.children) { item in
-                    DiskItemRow(item: item, total: folder.size)
+                    DiskItemRow(item: item, total: folder.size, color: colors[item.url])
                         .tag(item.url)
+                        .onHover { inside in
+                            if inside { hovered = item.url } else if hovered == item.url { hovered = nil }
+                        }
                 }
                 if folder.smallerCount > 0 {
-                    LabeledContent(folder.smallerCount == 1 ? String(localized: "1 smaller file") : String(localized: "\(folder.smallerCount.formatted()) smaller files")) {
+                    LabeledContent(folder.smallerCount == 1 ? String(localized: "1 smaller item") : String(localized: "\(folder.smallerCount.formatted()) smaller items")) {
                         Text(folder.smallerSize.formatted(.byteCount(style: .file)))
                             .rollingNumber(folder.smallerSize)
                     }
                     .foregroundStyle(.secondary)
+                }
+                if model.path.count == 1, let map = model.map, map.notMeasured * 100 > map.root.size {
+                    LabeledContent("Not measured") {
+                        Text(map.notMeasured.formatted(.byteCount(style: .file)))
+                    }
+                    .foregroundStyle(.secondary)
+                    .help("The disk holds this much more: files macOS doesn't let Sammy see")
+                    .selectionDisabled()
                 }
                 if folder.unreadable > 0 {
                     // A row, not a footer: list footers stay on one line.
@@ -194,6 +234,8 @@ struct DiskMapView: View {
             }
         }
         .listStyle(.inset)
+        // The ring has no edge under the toolbar, so the list beside it gets a soft one.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         // Space shows the selected item in Quick Look, Delete asks to move it to the Trash, and
         // Esc clears the selection, as in Finder.
         .quickLookPreview($previewing)
@@ -208,38 +250,35 @@ struct DiskMapView: View {
         .onExitCommand { selection = nil }
         .contextMenu(forSelectionType: URL.self) { urls in
             if let url = urls.first, let item = folder.children.first(where: { $0.url == url }) {
-                if item.isFolder { Button("Open") { model.open(item) } }
+                if item.isFolder { Button("Open") { open(item) } }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
                 Divider()
                 Button("Move to Trash…") { trashing = item }
             }
         } primaryAction: { urls in
-            if let url = urls.first, let item = folder.children.first(where: { $0.url == url }), item.isFolder { model.open(item) }
+            if let url = urls.first, let item = folder.children.first(where: { $0.url == url }), item.isFolder { open(item) }
         }
     }
 
     private var bar: some View {
         GlassEffectContainer(spacing: Design.spacingS) {
             HStack(spacing: Design.spacingS) {
-                if model.isScanning {
-                    GlassSummary(text: String(localized: "Measuring…"), isBusy: true)
-                        .glassEffectID("summary", in: glass)
-                } else {
-                    breadcrumb
-                        .glassEffectID("summary", in: glass)
-                }
+                breadcrumb
                 Spacer(minLength: Design.spacingS)
-                if model.isScanning {
+                if model.isMeasuringShown {
+                    GlassSummary(text: model.fraction.map { String(localized: "Measuring again · \($0.formatted(.percent.precision(.fractionLength(0))))") }
+                        ?? String(localized: "Measuring again · \(model.tally.line)"), isBusy: true)
+                        .glassEffectID("summary", in: glass)
                     Button("Stop") { model.stop() }
                         .buttonStyle(.glass)
                         .keyboardShortcut(".", modifiers: .command)
-                        .help("Stop measuring (⌘.)")
+                        .help("Stop, and keep this map (⌘.)")
                         .glassEffectID("action", in: glass)
                 } else if let first = model.path.first {
                     Button("Measure Again") { model.scan(first) }
                         .buttonStyle(.glass)
                         .keyboardShortcut("r")
-                        .help("Measure this folder again (⌘R)")
+                        .help("Measure \(model.title(of: first)) again (⌘R)")
                         .glassEffectID("action", in: glass)
                 }
             }
@@ -272,10 +311,60 @@ struct DiskMapView: View {
     }
 }
 
-/// One item: icon, name, a bar of its share, its size, and when it last changed.
+/// One slice of the ring: a big item with a color of its own, or the rest in gray.
+struct DiskSlice: Identifiable {
+    let id: String
+    let size: Int64
+    let item: DiskItem?
+    let color: Color
+
+    /// The hole's share of the ring's radius.
+    static let hole = 0.62
+
+    /// The biggest items each get one, in this order. Its row in the list has the same color.
+    private static let palette: [Color] = [.blue, .purple, .pink, .orange, .yellow, .green, .teal, .indigo]
+
+    /// The items with a color: the biggest, as long as they're wide enough to see.
+    private static func colored(in folder: DiskItem) -> [(item: DiskItem, color: Color)] {
+        zip(folder.children, palette).filter { $0.0.size * 200 >= folder.size && $0.0.size > 0 }.map { ($0.0, $0.1) }
+    }
+
+    static func colors(for folder: DiskItem) -> [URL: Color] {
+        Dictionary(colored(in: folder).map { ($0.item.url, $0.color) }) { first, _ in first }
+    }
+
+    static func slices(of folder: DiskItem) -> [DiskSlice] {
+        let big = colored(in: folder)
+        var slices = big.map { DiskSlice(id: $0.item.url.path, size: $0.item.size, item: $0.item, color: $0.color) }
+        let rest = folder.size - big.reduce(0) { $0 + $1.item.size }
+        if rest > 0 { slices.append(DiskSlice(id: "rest", size: rest, item: nil, color: .gray.opacity(0.35))) }
+        return slices
+    }
+
+    /// The slice under `point`, or nil in the hole and outside the ring. Slices go clockwise from
+    /// the top.
+    static func slice(at point: CGPoint, in size: CGSize, of slices: [DiskSlice]) -> DiskSlice? {
+        let radius = min(size.width, size.height) / 2
+        let x = point.x - size.width / 2, y = point.y - size.height / 2
+        let distance = hypot(x, y)
+        guard distance <= radius, distance >= radius * hole else { return nil }
+        var turn = atan2(x, -y) / (2 * .pi)
+        if turn < 0 { turn += 1 }
+        let target = turn * Double(slices.reduce(0) { $0 + $1.size })
+        var passed = 0.0
+        return slices.first { slice in
+            passed += Double(slice.size)
+            return target < passed
+        }
+    }
+}
+
+/// One item: icon, name, a bar of its share in its slice's color, its size, and when it last changed.
 private struct DiskItemRow: View {
     let item: DiskItem
     let total: Int64
+    /// Its slice's color, or nil when it's in the gray one.
+    let color: Color?
 
     var body: some View {
         HStack(spacing: Design.spacingS) {
@@ -287,14 +376,14 @@ private struct DiskItemRow: View {
                 Text(item.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                // Up to 160 points for the whole folder, narrower when the window is.
+                // Up to 200 points for the whole folder, narrower when the window is.
                 GeometryReader { proxy in
                     Capsule()
-                        .fill(.tint.opacity(0.6))
+                        .fill(color ?? .gray.opacity(0.5))
                         .frame(width: max(2, proxy.size.width * share))
                 }
-                .frame(maxWidth: 160)
-                .frame(height: 4)
+                .frame(maxWidth: 200)
+                .frame(height: 5)
                 .accessibilityHidden(true)
             }
             Spacer(minLength: Design.spacingS)

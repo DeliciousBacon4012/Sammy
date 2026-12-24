@@ -30,11 +30,11 @@ final class LargeFilesTests: XCTestCase {
         if let modified { try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path) }
     }
 
-    private func model(fullDiskAccess: Bool = true) -> (LargeFilesModel, AppsModel, URL) {
+    private func model(fullDiskAccess: Bool = true, saved: SavedList<LargeFilesModel.Found> = SavedList(url: nil)) -> (LargeFilesModel, AppsModel, URL) {
         let trash = home.appendingPathComponent("Trash")
         let services = AppsServices(trash: FakeTrash(folder: trash), admin: FakeAdminRunner(), running: FakeRunningApps(), log: RemovalLog(url: nil), hasFullDiskAccess: fullDiskAccess, isDryRun: false)
         let apps = AppsModel(services: services, roots: [], locations: [], defaults: defaults)
-        return (LargeFilesModel(apps: apps, home: home, defaults: defaults), apps, trash)
+        return (LargeFilesModel(apps: apps, home: home, defaults: defaults, saved: saved), apps, trash)
     }
 
     func testListsBigFilesByKindAndLeavesOutLibraryHiddenFilesBundlesAndSmallOnes() async throws {
@@ -86,6 +86,45 @@ final class LargeFilesTests: XCTestCase {
         XCTAssertEqual(model.files.map(\.url.lastPathComponent), ["Keep.mov"])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), ["Trip.mov"])
         XCTAssertEqual(apps.removals.map(\.appName), ["Large & Old Files"])
+    }
+
+    /// Coming back to the page, or opening Sammy again, shows the last list instead of looking
+    /// again. Asking for smaller files does look again.
+    func testTheListIsKeptAndThereAfterALaunch() async throws {
+        try file("Movies/Big.mov", bytes: 5_000_000)
+        try file("Movies/Gone.mov", bytes: 4_000_000)
+        try file("Movies/Small.mov", bytes: 1_500_000)
+        let saved = SavedList<LargeFilesModel.Found>(url: home.appendingPathComponent("Saved/large.json"))
+        let (first, _, _) = model(saved: saved)
+        await first.load()
+        await first.waitForFinding()
+        XCTAssertEqual(first.files.count, 3)
+        first.findIfNeeded()
+        XCTAssertFalse(first.isFinding, "Nothing changed, so there's nothing to look for")
+
+        first.find()
+        XCTAssertEqual(first.files.count, 3, "The last list stays while it looks again")
+        first.stop()
+        await first.waitForFinding()
+        XCTAssertFalse(first.wasStopped, "Stopping keeps the last whole list")
+        await first.finishSaving()
+        try FileManager.default.removeItem(at: home.appendingPathComponent("Movies/Gone.mov"))
+
+        let (next, _, _) = model(saved: saved)
+        await next.load()
+        XCTAssertFalse(next.isFinding)
+        XCTAssertEqual(next.files.map(\.url.lastPathComponent), ["Big.mov", "Small.mov"])
+        XCTAssertNotNil(next.found?.date)
+
+        defaults.set(3_000_000, forKey: AppPreference.largeFileSize)
+        next.findIfNeeded()
+        XCTAssertFalse(next.isFinding)
+        XCTAssertEqual(next.files.map(\.url.lastPathComponent), ["Big.mov"])
+        defaults.set(1_000_000, forKey: AppPreference.largeFileSize)
+        next.findIfNeeded()
+        XCTAssertTrue(next.isFinding)
+        await next.waitForFinding()
+        XCTAssertEqual(next.files.count, 2)
     }
 
     func testPlansAndKinds() {
