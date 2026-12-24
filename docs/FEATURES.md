@@ -82,10 +82,11 @@
 
 **Suggested by Claude (delete a line to drop it)**
 - [ ] Encrypted DNS: install a DNS-over-HTTPS profile (Quad9, Mullvad, or Cloudflare) through System Settings' own profile window
-- [ ] Clipboard guard: clear anything copied from a password manager after a minute (with E1)
+- [~] Clipboard guard: clear anything copied from a password manager after a minute (with E1)
 - [ ] Watch a folder: compress anything new that lands in it, like Compresto's watch folders (with F4)
 - [ ] Trim a video before compressing it (with F1)
-- [ ] More traces for E1: shell history (~/.zsh_history), Quick Look's thumbnail cache, apps' saved windows, and crash reports
+- [~] More traces for E1: shell history (~/.zsh_history), Quick Look's thumbnail cache, and crash reports
+- [ ] Apps' saved windows as a trace (with E1)
 - [ ] Time zone spoofer: pick the time zone websites and apps see, and put the real one back
 - [ ] Quiet DHCP: stop telling every network this Mac's name, and use a random DHCP client ID
 - [ ] Hidden networks warning (with E6): a saved hidden network makes the Mac call out its name everywhere it goes

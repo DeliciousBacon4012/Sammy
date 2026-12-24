@@ -12,6 +12,9 @@ nonisolated struct TraceWiper: Sendable {
     var downloadLog = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Preferences/com.apple.LaunchServices.QuarantineEventsV2")
     var clearClipboard: @MainActor @Sendable () -> Void = { NSPasteboard.general.clearContents() }
+    /// Where Terminal's history and crash reports are.
+    var home = FileManager.default.homeDirectoryForCurrentUser
+    var commands: any CommandRunning = ProcessRunner(timeout: .seconds(20))
     var isDryRun: Bool
 
     /// Finder's recent folders, Go to Folder's history and last entry, and Move and Copy places.
@@ -29,7 +32,11 @@ nonisolated struct TraceWiper: Sendable {
             Self.finderKeys.reduce(0) { total, key in
                 total + (preferences.count(for: key) ?? (preferences.stored(for: key) == nil ? 0 : 1))
             }
-        case .clipboard, .recentItems:
+        case .terminalHistory:
+            Self.commandCount(in: home)
+        case .crashReports:
+            Self.crashReports(in: home).count
+        case .clipboard, .previews, .recentItems:
             nil
         }
     }
@@ -61,7 +68,83 @@ nonisolated struct TraceWiper: Sendable {
                 await MainActor.run(body: clearClipboard)
             }
         }
+        if traces.contains(.terminalHistory) {
+            if isDryRun {
+                Log.apply.info("Dry run: would clear Terminal's history")
+            } else if !Self.clearHistory(in: home) {
+                failed.insert(.terminalHistory)
+            }
+        }
+        if traces.contains(.previews) {
+            if isDryRun {
+                Log.apply.info("Dry run: would clear Quick Look's previews")
+            } else if await commands.run(.qlmanage, ["-r", "cache"])?.status != 0 {
+                failed.insert(.previews)
+            }
+        }
+        if traces.contains(.crashReports) {
+            if isDryRun {
+                Log.apply.info("Dry run: would delete crash reports")
+            } else {
+                for report in Self.crashReports(in: home) { try? FileManager.default.removeItem(at: report) }
+                if !Self.crashReports(in: home).isEmpty { failed.insert(.crashReports) }
+            }
+        }
         return failed
+    }
+
+    // MARK: - Terminal's history
+
+    /// The shells' own history files.
+    private static func historyFiles(in home: URL) -> [URL] {
+        [".zsh_history", ".bash_history"].map { home.appendingPathComponent($0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Copies zsh and bash keep for each Terminal window. The windows' other saved state stays.
+    private static func windowHistories(in home: URL) -> [URL] {
+        [".zsh_sessions", ".bash_sessions"].flatMap { folder in
+            files(in: home.appendingPathComponent(folder)).filter { ["history", "historynew"].contains($0.pathExtension) }
+        }
+    }
+
+    /// Lines in the main files. The windows' copies repeat them.
+    static func commandCount(in home: URL) -> Int? {
+        var lines = 0
+        for file in historyFiles(in: home) {
+            guard let data = try? Data(contentsOf: file) else { return nil }
+            lines += data.count { $0 == UInt8(ascii: "\n") }
+        }
+        return lines
+    }
+
+    /// Empties the main files in place, which keeps their permissions, and deletes the windows' copies.
+    static func clearHistory(in home: URL) -> Bool {
+        do {
+            for file in historyFiles(in: home) {
+                let handle = try FileHandle(forWritingTo: file)
+                defer { try? handle.close() }
+                try handle.truncate(atOffset: 0)
+            }
+            for file in windowHistories(in: home) { try FileManager.default.removeItem(at: file) }
+            return true
+        } catch {
+            Log.apply.error("Couldn't clear Terminal's history")
+            return false
+        }
+    }
+
+    // MARK: - Crash reports
+
+    static func crashReports(in home: URL) -> [URL] {
+        let folder = home.appendingPathComponent("Library/Logs/DiagnosticReports")
+        return files(in: folder) + files(in: folder.appendingPathComponent("Retired"))
+    }
+
+    /// The plain files right inside a folder; links and folders are left alone.
+    private static func files(in folder: URL) -> [URL] {
+        let found = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey])
+        return (found ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
     }
 
     // MARK: - The download log

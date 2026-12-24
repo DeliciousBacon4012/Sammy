@@ -19,7 +19,7 @@ Sammy's tests and test copies never change this Mac, so these have only run as d
 - **Settings:** a real change and its undo, an administrator change with the password dialog, the restart queue, Use Recommended, and applying a profile. Sammy marks a change Not Kept when macOS ignores it. Three-finger drag after a real restart: it was lost once, and now changes every place macOS keeps it.
 - **Full Disk Access:** Safari's settings, App Permissions, and device backups with real data.
 - **Clean Up:** a whole-disk map with Full Disk Access, moving things to the Trash with a password, Erase Now, Maintenance, a real app update, and the notice after an app is deleted. Similar photos hasn't run on the real Photos library.
-- **Privacy:** a new MAC address (macOS 27 may not keep it) and computer name, Forget Wi-Fi, Wipe Traces, turning startup items off, camera and microphone alerts, and every Lock Down step.
+- **Privacy:** a new MAC address (macOS 27 may not keep it) and computer name, Forget Wi-Fi, Wipe Traces (Terminal history, file previews, and crash reports are new), clearing copied passwords, turning startup items off, camera and microphone alerts, and every Lock Down step.
 - **Security:** quarantining something real, and the warning before a VirusTotal upload.
 - **Files:** a long or HDR video, right-click › Services in Finder, and dropping files on the Dock and menu bar icons.
 

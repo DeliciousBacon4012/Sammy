@@ -57,6 +57,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case ditto = "/usr/bin/ditto"
     /// Opens a downloaded update's disk image, read-only and hidden from Finder, and closes it.
     case hdiutil = "/usr/bin/hdiutil"
+    /// Wipe Traces: only `-r cache`, which empties Quick Look's saved previews.
+    case qlmanage = "/usr/bin/qlmanage"
     /// Homebrew on Apple silicon, when it's installed: only `outdated --cask` is run.
     case brew = "/opt/homebrew/bin/brew"
     /// Homebrew on an Intel Mac.

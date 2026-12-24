@@ -27,6 +27,14 @@ struct TracesView: View {
                 Text(scheduleNote)
                     .foregroundStyle(.secondary)
             }
+            Section {
+                Picker("Clear Copied Passwords", selection: Bindable(model.clipboard).delay) {
+                    ForEach(PasswordClearing.allCases) { Text($0.title).tag($0) }
+                }
+            } footer: {
+                Text("Works with password managers that mark what they copy as private, while Sammy is open or in the menu bar. Sammy never reads what you copied.")
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .safeAreaBar(edge: .bottom, spacing: 0) { bar }
@@ -77,6 +85,9 @@ struct TracesView: View {
         case .downloads: String(localized: "Download Log")
         case .finderRecents: String(localized: "Finder's Recent Places")
         case .clipboard: String(localized: "Clipboard")
+        case .terminalHistory: String(localized: "Terminal History")
+        case .previews: String(localized: "File Previews")
+        case .crashReports: String(localized: "Crash Reports")
         case .recentItems: String(localized: "Recent Items")
         }
     }
@@ -87,11 +98,16 @@ struct TracesView: View {
         case .downloads: String(localized: "Every file downloaded and the page it came from.")
         case .finderRecents: String(localized: "Go › Recent Folders, Go to Folder's history, and recent Move and Copy places. Finder restarts to forget them.")
         case .clipboard: String(localized: "Whatever is copied now. Sammy never reads it.")
+        case .terminalHistory: String(localized: "Every command you typed. Close open Terminal windows first, or they save theirs again.")
+        case .previews: String(localized: "Small pictures of files you've looked at in Finder, which can outlast the files. They come back as you browse.")
+        case .crashReports: String(localized: "What macOS wrote down when an app crashed or hung, with the app's name and the time.")
         case .recentItems: String(localized: "The Apple menu's recent apps, documents, and servers. Only macOS clears these: choose Apple menu › Recent Items › Clear Menu.")
         }
         guard let count = model.counts[trace] else { return note }
         let amount = switch trace {
         case .downloads: count == 1 ? String(localized: "1 download") : String(localized: "\(count) downloads")
+        case .terminalHistory: count == 1 ? String(localized: "1 command") : String(localized: "\(count) commands")
+        case .crashReports: count == 1 ? String(localized: "1 report") : String(localized: "\(count) reports")
         default: count == 1 ? String(localized: "1 entry") : String(localized: "\(count) entries")
         }
         return amount + " · " + note
