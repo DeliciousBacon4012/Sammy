@@ -208,12 +208,12 @@ nonisolated enum SuspicionRules {
         var installed: Date?
     }
 
-    /// Screen Time keeps its limits in a profile of Apple's own, which isn't a finding.
+    /// Screen Time keeps its limits in a profile of Apple's own, which isn't a finding, and neither is Sammy's Encrypted DNS.
     static func profiles(fromShow text: String) -> [Profile] {
         var profiles: [Profile] = []
         var current: Profile?
         func finish() {
-            if let current, !current.identifier.hasPrefix("com.apple.ManagedSettings.") { profiles.append(current) }
+            if let current, !current.identifier.hasPrefix("com.apple.ManagedSettings."), current.identifier != EncryptedDNS.profileIdentifier { profiles.append(current) }
             current = nil
         }
         let dates = ISO8601DateFormatter()

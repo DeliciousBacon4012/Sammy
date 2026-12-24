@@ -57,6 +57,8 @@ nonisolated enum Tool: String, CaseIterable, Sendable {
     case ditto = "/usr/bin/ditto"
     /// Opens a downloaded update's disk image, read-only and hidden from Finder, and closes it.
     case hdiutil = "/usr/bin/hdiutil"
+    /// Encrypted DNS: only the list of installed profiles, which `profiles` hides without an administrator.
+    case systemProfiler = "/usr/sbin/system_profiler"
     /// Wipe Traces: only `-r cache`, which empties Quick Look's saved previews.
     case qlmanage = "/usr/bin/qlmanage"
     /// Homebrew on Apple silicon, when it's installed: only `outdated --cask` is run.

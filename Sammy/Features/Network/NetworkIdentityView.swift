@@ -88,6 +88,7 @@ struct NetworkIdentityView: View {
                 if let names = model.names.names {
                     NamesSection(model: model, names: names) { asking = $0 ? model.names.original.map(Request.restoreName) : .name(model.names.genericName()) }
                 }
+                EncryptedDNSSection(model: model.dns)
                 if !model.interfaces.isEmpty {
                     Section {
                         LabeledSegmentedPicker("New Addresses", selection: $model.style, options: AddressStyle.allCases, name: \.title) { Text($0.title) }
@@ -313,7 +314,61 @@ private struct NamesSection: View {
     }
 }
 
-/// One port: the address it uses, where that comes from, what it came with, and the buttons.
+/// Website lookups, encrypted: which service is set up, and choosing another.
+private struct EncryptedDNSSection: View {
+    @Bindable var model: EncryptedDNSModel
+
+    var body: some View {
+        Section {
+            Picker("Service", selection: $model.choice) {
+                ForEach(EncryptedDNS.allCases) { Text($0.title).tag($0) }
+            }
+            LabeledContent {
+                HStack(spacing: Design.spacingS) {
+                    if model.installed != nil {
+                        Button("Remove in Settings…") { model.showInSettings() }
+                            .buttonStyle(.glass)
+                            .help("Only you can remove a profile: select it, then click the minus button")
+                    }
+                    if model.waiting != nil {
+                        Button("Open Settings…") { model.showInSettings() }
+                            .buttonStyle(.glass)
+                    }
+                    Button("Set Up…") { model.setUp() }
+                        .buttonStyle(.glassProminent)
+                        .disabled(!model.hasRead || model.installed == model.choice)
+                }
+            } label: {
+                Text(status)
+                if let waiting = model.waiting {
+                    Text("In Device Management, double-click Encrypted DNS (\(waiting.title)) and click Install.")
+                }
+            }
+        } header: {
+            Text("Encrypted DNS")
+        } footer: {
+            Text("Hides which websites you look up from whoever runs the network. Quad9 also blocks sites known to be harmful. It covers every network, and a VPN uses its own instead. macOS asks you to approve it in System Settings.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.read() }
+        }
+        .alert("Couldn't Set Up Encrypted DNS", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+            Button("OK") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+
+    private var status: String {
+        if model.waiting != nil { return String(localized: "Waiting for Your Approval") }
+        guard model.hasRead else { return String(localized: "Couldn't Check") }
+        if let installed = model.installed { return String(localized: "Using \(installed.title)") }
+        return String(localized: "Not Set Up")
+    }
+}
+
 /// macOS's own choice of Wi-Fi address for each network, which needs no password and lasts,
 /// unlike an address set with ifconfig on Apple silicon.
 private struct PrivateWiFiSection: View {
@@ -358,6 +413,7 @@ private struct PrivateWiFiSection: View {
     }
 }
 
+/// One port: the address it uses, where that comes from, what it came with, and the buttons.
 private struct InterfaceSection: View {
     let model: NetworkIdentityModel
     let interface: NetworkInterface

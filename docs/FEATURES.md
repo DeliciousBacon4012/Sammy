@@ -81,7 +81,7 @@
 - [ ] Release Sammy 1.1
 
 **Suggested by Claude (delete a line to drop it)**
-- [ ] Encrypted DNS: install a DNS-over-HTTPS profile (Quad9, Mullvad, or Cloudflare) through System Settings' own profile window
+- [~] Encrypted DNS: install a DNS-over-HTTPS profile (Quad9 or Cloudflare; Mullvad shut its servers down in November 2026) through System Settings' own profile window
 - [~] Clipboard guard: clear anything copied from a password manager after a minute (with E1)
 - [ ] Watch a folder: compress anything new that lands in it, like Compresto's watch folders (with F4)
 - [ ] Trim a video before compressing it (with F1)

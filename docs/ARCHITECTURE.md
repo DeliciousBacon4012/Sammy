@@ -143,6 +143,8 @@ Bottom bars float on Liquid Glass with Apple's own APIs, like Billy: a `GlassEff
 
 `TracesModel` (Features/Traces) keeps the counts, the checked traces, the `WipeSchedule`, and the last wipe, and runs its own schedule loop (`startSchedule`, from the main window's first `.task`), so it keeps going after the window closes. `ClipboardGuard` clears copied passwords after a chosen time: it compares the clipboard's change count every two seconds, only while it's on, and looks at the marks beside the content, never the content. `TracesView` is the screen.
 
+`EncryptedDNSModel` (Features/Network) writes an `EncryptedDNS` profile (Models) for Quad9 or Cloudflare and opens it with System Settings' Device Management page, where the user approves it. Every service shares one profile identifier, so a new one replaces the last. `system_profiler` tells which is installed. Mullvad isn't offered: it shut its public servers down in November 2026.
+
 `MacIdentity` (Models) reads what any app can learn about the Mac from the I/O Registry; `NetworkIdentityModel` keeps it as `mac` for the This Mac section.
 
 `WiFiNetworks` (Services) reads the saved Wi-Fi networks and forgets them through `AdminCommand.forgetWiFi`; `WiFiNetworksModel` and `WiFiNetworksView` (Features/WiFi) are Privacy › Wi-Fi Networks.

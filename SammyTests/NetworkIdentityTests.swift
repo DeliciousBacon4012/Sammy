@@ -106,6 +106,42 @@ final class NetworkIdentityTests: XCTestCase {
         XCTAssertTrue(script.contains("'\\''/ether /{print $2}'\\''"), "The awk program's quotes survive the outer quoting")
     }
 
+    /// The profile is one macOS takes, Set Up hands it over and waits, and reading finds it.
+    func testEncryptedDNS() async throws {
+        let data = try EncryptedDNS.quad9.profile()
+        let profile = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(profile["PayloadScope"] as? String, "System")
+        let payload = try XCTUnwrap((profile["PayloadContent"] as? [[String: Any]])?.first)
+        XCTAssertEqual(payload["PayloadType"] as? String, "com.apple.dnsSettings.managed")
+        let settings = try XCTUnwrap(payload["DNSSettings"] as? [String: Any])
+        XCTAssertEqual(settings["DNSProtocol"] as? String, "HTTPS")
+        XCTAssertEqual(settings["ServerURL"] as? String, "https://dns.quad9.net/dns-query")
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SammyDNS-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let commands = FakeCommands()
+        let list = ["SPConfigurationProfileDataType", "-json"]
+        commands.set(.systemProfiler, list, "{}")
+        var opened: [URL] = []
+        let model = EncryptedDNSModel(commands: commands, isDryRun: false, folder: folder, open: { opened.append($0); return true })
+        await model.read()
+        XCTAssertNil(model.installed)
+        model.choice = .cloudflare
+        model.setUp()
+        XCTAssertEqual(opened.map(\.pathExtension).first, "mobileconfig")
+        XCTAssertEqual(opened.last, EncryptedDNSModel.settingsPage)
+        XCTAssertEqual(model.waiting, .cloudflare)
+        await model.read()
+        XCTAssertEqual(model.waiting, .cloudflare, "Not approved yet")
+
+        commands.set(.systemProfiler, list, #"{"spconfigprofile_payload_identifier" : "app.sammy.encrypted-dns.cloudflare"}"#)
+        await model.read()
+        XCTAssertEqual(model.installed, .cloudflare)
+        XCTAssertNil(model.waiting)
+        XCTAssertTrue(SuspicionRules.profiles(fromShow: "x[1] attribute: name: DNS\nx[1] attribute: profileIdentifier: app.sammy.encrypted-dns").isEmpty)
+    }
+
     private func makeModel(commands: FakeCommands, admin: FakeAdminRunner, isDryRun: Bool = false) -> NetworkIdentityModel {
         commands.set(.networksetup, ["-listallhardwareports"], hardwarePorts)
         commands.set(.ifconfig, ["en7", "ether"], ether("00:e0:4c:68:01:02"))
