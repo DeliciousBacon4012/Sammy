@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             lines.append(String(localized: "Quitting stops \(stopped.formatted(.list(type: .and))) halfway."))
         }
         if dropped > 0 {
-            lines.append(String(localized: "\(dropped) changes waiting for your password or a restart will be dropped."))
+            lines.append(dropped == 1 ? String(localized: "1 change waiting for your password or a restart will be dropped.") : String(localized: "\(dropped) changes waiting for your password or a restart will be dropped."))
         }
         alert.informativeText = lines.joined(separator: " ")
         alert.addButton(withTitle: String(localized: "Quit"))

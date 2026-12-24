@@ -134,7 +134,7 @@ final class SmartCareModel {
             var detail = count > 0 ? String(localized: "Things that start themselves or break a security rule. Check each before removing it.") : String(localized: "No startup items or settings break the security rules.")
             if let malware, malware.phase == .done, malware.scannedMode != nil {
                 detail += " " + (matches > 0
-                    ? String(localized: "\(matches) files match XProtect's malware rules.")
+                    ? (matches == 1 ? String(localized: "1 file matches XProtect's malware rules.") : String(localized: "\(matches) files match XProtect's malware rules."))
                     : String(localized: "None of \(malware.tally.scanned.formatted()) programs match XProtect's malware rules."))
             }
             let headline = matches > 0 ? (matches == 1 ? String(localized: "1 malware match") : String(localized: "\(matches) malware matches"))
@@ -145,19 +145,19 @@ final class SmartCareModel {
             let size = orphans.totalSize ?? 0
             return Result(
                 headline: orphans.groups.isEmpty ? String(localized: "No leftovers") : String(localized: "\(Self.format(size)) of leftovers"),
-                detail: orphans.groups.isEmpty ? String(localized: "No files from apps that are gone.") : String(localized: "Files from \(orphans.groups.count) apps that are gone. Check they're really gone first."),
+                detail: orphans.groups.isEmpty ? String(localized: "No files from apps that are gone.") : orphans.groups.count == 1 ? String(localized: "Files from 1 app that's gone. Check it's really gone first.") : String(localized: "Files from \(orphans.groups.count) apps that are gone. Check they're really gone first."),
                 size: size, needsLook: !orphans.groups.isEmpty)
         case .performance:
             let due = dueTasks
             return Result(
-                headline: due.isEmpty ? String(localized: "Up to date") : String(localized: "\(due.count) tasks due"),
+                headline: due.isEmpty ? String(localized: "Up to date") : due.count == 1 ? String(localized: "1 task due") : String(localized: "\(due.count) tasks due"),
                 detail: due.isEmpty ? String(localized: "Every upkeep task ran this month.") : String(localized: "Upkeep not run this month: \(due.map(\.title).formatted(.list(type: .and)))."),
                 needsLook: !due.isEmpty)
         case .largeFiles:
             guard large.hasFound else { return nil }
             let size = large.files.reduce(0) { $0 + $1.size }
             return Result(
-                headline: large.files.isEmpty ? String(localized: "No large files") : String(localized: "\(large.files.count) large files"),
+                headline: large.files.isEmpty ? String(localized: "No large files") : large.files.count == 1 ? String(localized: "1 large file") : String(localized: "\(large.files.count) large files"),
                 detail: large.files.isEmpty ? String(localized: "Nothing above the size in Settings.") : String(localized: "\(Self.format(size)) in all. Choose what to move yourself."),
                 needsLook: !large.files.isEmpty)
         case .duplicates:
@@ -165,7 +165,7 @@ final class SmartCareModel {
             let size = duplicates.totalFreed
             return Result(
                 headline: duplicates.groups.isEmpty ? String(localized: "No duplicates") : String(localized: "\(Self.format(size)) in extra copies"),
-                detail: duplicates.groups.isEmpty ? String(localized: "No files with the same contents.") : String(localized: "\(duplicates.groups.count) files have copies. One of each is kept."),
+                detail: duplicates.groups.isEmpty ? String(localized: "No files with the same contents.") : duplicates.groups.count == 1 ? String(localized: "1 file has copies. One is kept.") : String(localized: "\(duplicates.groups.count) files have copies. One of each is kept."),
                 size: size, needsLook: !duplicates.groups.isEmpty)
         }
     }

@@ -55,10 +55,16 @@ nonisolated enum Quarantine {
             let plists = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             for plist in plists where plist.pathExtension == "plist" {
                 guard let job = NSDictionary(contentsOf: plist) else { continue }
-                let program = job["Program"] as? String ?? (job["ProgramArguments"] as? [String])?.first ?? ""
-                let resolved = program.hasPrefix("/") ? VolumeWalker.realPath(program) : program
+                let arguments = job["ProgramArguments"] as? [String] ?? []
+                let program = job["Program"] as? String ?? arguments.first ?? ""
                 let isItem = VolumeWalker.realPath(plist.path) == itemPath
-                guard isItem || resolved == itemPath || resolved.hasPrefix(itemPath + "/") else { continue }
+                // Any argument counts: a job can run a script inside the item through /bin/sh.
+                let startsItem = ([program] + arguments).contains { path in
+                    guard path.hasPrefix("/") else { return false }
+                    let resolved = VolumeWalker.realPath(path)
+                    return resolved == itemPath || resolved.hasPrefix(itemPath + "/")
+                }
+                guard isItem || startsItem else { continue }
                 found.append(LaunchJob(plist: plist, label: job["Label"] as? String, program: program,
                                        isDaemon: folder.lastPathComponent == "LaunchDaemons"))
             }

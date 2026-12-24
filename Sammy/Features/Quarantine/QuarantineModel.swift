@@ -84,16 +84,16 @@ final class QuarantineModel {
             save()
             return true
         }
-        // Stop it first, so nothing starts it again while it moves.
-        await Self.stop(pids)
-        for job in jobs where !job.isDaemon {
-            _ = await commands.run(.launchctl, ["bootout", "gui/\(uid)", job.plist.path])
-        }
         do {
             try FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
         } catch {
             errorMessage = error.localizedDescription
             return false
+        }
+        // Stop it first, so nothing starts it again while it moves.
+        await Self.stop(pids)
+        for job in jobs where !job.isDaemon {
+            _ = await commands.run(.launchctl, ["bootout", "gui/\(uid)", job.plist.path])
         }
         // Daemons run as root: only the administrator can stop them.
         var adminSteps: [AdminCommand] = jobs.compactMap { job in
@@ -118,14 +118,22 @@ final class QuarantineModel {
                 guard worked.allSatisfy(\.self) else { throw AdminError.failed }
             }
         } catch {
-            // Whatever moved stays recorded, so it can still be put back.
-            let moved = FileManager.default.fileExists(atPath: record.stored)
-            errorMessage = (error as? AdminError) == .canceled
-                ? String(localized: "The administrator password wasn't entered, so \(item.lastPathComponent) wasn't quarantined.")
-                : String(localized: "\(item.lastPathComponent) couldn't be quarantined. \(error.localizedDescription)")
-            guard moved else {
-                try? FileManager.default.removeItem(at: box)
-                return false
+            let isCanceled = (error as? AdminError) == .canceled
+            if FileManager.default.fileExists(atPath: record.stored) {
+                // It's in quarantine and stays recorded; only something that starts it is left.
+                errorMessage = isCanceled
+                    ? String(localized: "\(item.lastPathComponent) is in quarantine, but the administrator password wasn't entered, so something that starts it is still in place.")
+                    : String(localized: "\(item.lastPathComponent) is in quarantine, but something that starts it couldn't be moved. \(error.localizedDescription)")
+            } else {
+                errorMessage = isCanceled
+                    ? String(localized: "The administrator password wasn't entered, so \(item.lastPathComponent) wasn't quarantined.")
+                    : String(localized: "\(item.lastPathComponent) couldn't be quarantined. \(error.localizedDescription)")
+                // The item stayed, so its launch jobs go back too and start again.
+                if await returnJobs(of: record) {
+                    try? FileManager.default.removeItem(at: box)
+                    return false
+                }
+                // A job that can't go back stays recorded, so Put Back can still return it.
             }
         }
         items.insert(record, at: 0)
@@ -134,7 +142,25 @@ final class QuarantineModel {
         return true
     }
 
-    /// Puts an item and its launch jobs back where they were. Its launch agents start again;
+    /// Moves launch jobs back out of quarantine and starts the agents again. Returns whether
+    /// every one is back.
+    private func returnJobs(of record: QuarantinedItem) async -> Bool {
+        var allBack = true
+        for job in record.jobs {
+            if FileManager.default.fileExists(atPath: job.stored) {
+                do {
+                    try FileManager.default.moveItem(atPath: job.stored, toPath: job.original)
+                } catch {
+                    allBack = false
+                    continue
+                }
+            }
+            if !job.isDaemon { _ = await commands.run(.launchctl, ["bootstrap", "gui/\(uid)", job.original]) }
+        }
+        return allBack
+    }
+
+    /// Puts an item and its launch jobs back where they were, all of them or none. Its launch agents start again;
     /// its daemons start again too, with the administrator password.
     func restore(_ record: QuarantinedItem) async {
         guard !isWorking else { return }
@@ -145,26 +171,38 @@ final class QuarantineModel {
             forget(record)
             return
         }
-        let returning = [record.original] + record.jobs.filter { FileManager.default.fileExists(atPath: $0.stored) }.map(\.original)
+        // Something that never moved in, or is back already, is still where it was.
+        let returnsItem = FileManager.default.fileExists(atPath: record.stored)
+        guard returnsItem || FileManager.default.fileExists(atPath: record.original) else {
+            errorMessage = String(localized: "\(record.name) isn't in quarantine anymore, so it can't be put back.")
+            return
+        }
+        let returning = (returnsItem ? [record.original] : []) + record.jobs.filter { FileManager.default.fileExists(atPath: $0.stored) }.map(\.original)
         let taken = returning.filter { FileManager.default.fileExists(atPath: $0) }
         guard taken.isEmpty else {
             errorMessage = String(localized: "Something is already at \(taken[0]), so \(record.name) wasn't put back.")
             return
         }
         var adminSteps: [AdminCommand] = []
+        var moved: [(from: String, to: String)] = []
+        func move(_ from: String, _ to: String) throws {
+            try FileManager.default.moveItem(atPath: from, toPath: to)
+            moved.append((from, to))
+        }
         do {
-            if record.byAdmin {
-                adminSteps.append(.putBack(path: record.stored, destination: record.original, owner: record.owner, group: record.group))
-            } else {
-                try FileManager.default.moveItem(atPath: record.stored, toPath: record.original)
+            if returnsItem {
+                if record.byAdmin {
+                    adminSteps.append(.putBack(path: record.stored, destination: record.original, owner: record.owner, group: record.group))
+                } else {
+                    try move(record.stored, record.original)
+                }
             }
-            // A job that couldn't be moved in is still where it was.
             for job in record.jobs where FileManager.default.fileExists(atPath: job.stored) {
                 if job.byAdmin {
                     adminSteps.append(.putBack(path: job.stored, destination: job.original, owner: 0, group: 0))
                     if job.isDaemon, let label = job.label { adminSteps.append(.launchDaemon(label: label, plist: job.original, on: true)) }
                 } else {
-                    try FileManager.default.moveItem(atPath: job.stored, toPath: job.original)
+                    try move(job.stored, job.original)
                 }
             }
             if !adminSteps.isEmpty {
@@ -172,6 +210,8 @@ final class QuarantineModel {
                 guard worked.allSatisfy(\.self) else { throw AdminError.failed }
             }
         } catch {
+            // Back into quarantine, so it's as listed and can be tried again.
+            for step in moved.reversed() { try? FileManager.default.moveItem(atPath: step.to, toPath: step.from) }
             errorMessage = (error as? AdminError) == .canceled
                 ? String(localized: "The administrator password wasn't entered, so \(record.name) is still in quarantine.")
                 : String(localized: "\(record.name) couldn't be put back. \(error.localizedDescription)")

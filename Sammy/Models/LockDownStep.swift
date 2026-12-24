@@ -1,14 +1,14 @@
 import Foundation
 
-/// One thing Lock Down does, in the order it does them: apps quit first so their disks can be
-/// ejected, and the screen locks last.
+/// One thing Lock Down does, in the order it does them: the screen locks first, so nobody can
+/// use the Mac while the rest takes its time, and apps quit before their disks are ejected.
 nonisolated enum LockDownStep: String, CaseIterable, Identifiable, Codable, Sendable {
+    case lockScreen
     case quitApps
     case ejectDisks
     case clearClipboard
     case turnOffWiFi
     case turnOffBluetooth
-    case lockScreen
 
     var id: String { rawValue }
 

@@ -107,7 +107,9 @@ final class ICloudDriveModel {
         }
         freeUpChosen.subtract(chosen.map(\.url))
         if failed > 0 {
-            errorMessage = String(localized: "\(failed) downloads couldn't be removed. They may be open, or still uploading.")
+            errorMessage = failed == 1
+                ? String(localized: "1 download couldn't be removed. It may be open, or still uploading.")
+                : String(localized: "\(failed) downloads couldn't be removed. They may be open, or still uploading.")
         }
         isFreeingUp = false
     }

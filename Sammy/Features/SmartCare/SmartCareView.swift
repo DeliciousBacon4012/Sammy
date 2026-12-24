@@ -46,7 +46,7 @@ struct SmartCareView: View {
                 .disabled(model.isScanning || !model.hasScanned)
             }
         }
-        .confirmationDialog("Move \(model.junk.chosen.count) junk items to the Trash?", isPresented: $confirmsClean) {
+        .confirmationDialog(model.junk.chosen.count == 1 ? "Move 1 junk item to the Trash?" : "Move \(model.junk.chosen.count) junk items to the Trash?", isPresented: $confirmsClean) {
             Button("Move to Trash", role: .destructive) { Task { await model.clean() } }
         } message: {
             Text("\(SmartCareModel.format(model.junk.chosenSize)) of caches, logs, and installers. Apps make their caches again. You can put everything back from Removed.")

@@ -24,14 +24,15 @@ nonisolated struct LiveLockDown: LockDownActing {
         }
     }
 
-    /// Asks each app to quit, as Quit in its menu does; one with unsaved work can still ask.
-    private static func quit(_ bundleIDs: [String]) async -> Bool {
-        await MainActor.run {
-            for id in bundleIDs {
-                for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) { app.terminate() }
-            }
-            return true
+    /// Asks each app to quit, as Quit in its menu does; one with unsaved work can still ask. Waits
+    /// up to five seconds for them, so their disks can be ejected, and says whether all of them did.
+    @MainActor private static func quit(_ bundleIDs: [String]) async -> Bool {
+        let apps = bundleIDs.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0) }
+        for app in apps { app.terminate() }
+        for _ in 0..<50 where !apps.allSatisfy(\.isTerminated) {
+            try? await Task.sleep(for: .milliseconds(100))
         }
+        return apps.allSatisfy(\.isTerminated)
     }
 
     @concurrent private static func ejectDisks() async -> Bool {

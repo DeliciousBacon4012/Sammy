@@ -16,6 +16,23 @@ final class TranslateTests: XCTestCase {
         try? FileManager.default.removeItem(at: base)
     }
 
+    /// A file added right after Stop, while the last one finishes, isn't left waiting.
+    @MainActor
+    func testAFileAddedWhileStoppingStillRuns() async throws {
+        let model = try makeModel()
+        let files = try ["One.txt", "Two.txt"].map { name in
+            let url = base.appendingPathComponent(name)
+            try "Hello".write(to: url, atomically: true, encoding: .utf8)
+            return url
+        }
+        model.add([files[0]])
+        while !model.isWorking { try await Task.sleep(for: .milliseconds(5)) }
+        model.stop()
+        model.add([files[1]])
+        for _ in 0..<200 where model.jobs.last?.isFinished != true { try await Task.sleep(for: .milliseconds(20)) }
+        guard case .done = model.jobs.last?.state else { return XCTFail("\(String(describing: model.jobs.last?.state))") }
+    }
+
     func testSubRipKeepsTimingAndSkipsJunk() {
         let text = "\u{FEFF}1\r\n00:00:01,000 --> 00:00:02,500 X1:10 X2:20\r\n<i>Hello</i>\r\nthere\r\n\r\nNot a cue\r\n\r\n7\r\n00:00:03,000 --> 00:00:04,000\r\nBye.\r\n"
         let cues = SubRip.parse(text)

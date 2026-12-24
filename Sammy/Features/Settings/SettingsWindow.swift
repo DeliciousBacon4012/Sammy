@@ -192,7 +192,7 @@ private struct SettingsDetail: View {
         let total = model.listedCount
         let shown = model.shownCount
         let count = shown == total
-            ? String(localized: "\(total) settings")
+            ? (total == 1 ? String(localized: "1 setting") : String(localized: "\(total) settings"))
             : String(localized: "\(shown) of \(total) settings")
         return model.isDryRun ? String(localized: "Dry Run · \(count)") : count
     }
@@ -634,7 +634,7 @@ private struct HistoryList: View {
                     Spacer()
                     Button("Undo All…") { confirmsUndoAll = true }
                         .buttonStyle(.glass)
-                        .confirmationDialog("Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
+                        .confirmationDialog(model.history.count == 1 ? "Undo 1 change?" : "Undo all \(model.history.count) changes?", isPresented: $confirmsUndoAll) {
                             Button("Undo All") { Task { await model.undoAll() } }
                         } message: {
                             Text("Every setting Sammy changed goes back to how it was before.")

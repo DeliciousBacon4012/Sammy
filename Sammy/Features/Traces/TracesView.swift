@@ -91,8 +91,8 @@ struct TracesView: View {
         }
         guard let count = model.counts[trace] else { return note }
         let amount = switch trace {
-        case .downloads: String(localized: "\(count) downloads")
-        default: String(localized: "\(count) entries")
+        case .downloads: count == 1 ? String(localized: "1 download") : String(localized: "\(count) downloads")
+        default: count == 1 ? String(localized: "1 entry") : String(localized: "\(count) entries")
         }
         return amount + " · " + note
     }
@@ -120,7 +120,7 @@ struct TracesView: View {
             let names = model.failed.sorted { $0.rawValue < $1.rawValue }.map(Self.title).formatted(.list(type: .and))
             return String(localized: "Couldn't wipe \(names)")
         }
-        if model.total > 0 { return String(localized: "\(model.total) records") }
+        if model.total > 0 { return model.total == 1 ? String(localized: "1 record") : String(localized: "\(model.total) records") }
         if let wiped = model.lastWiped { return String(localized: "Wiped \(wiped.formatted(.relative(presentation: .named)))") }
         return String(localized: "Nothing recorded")
     }

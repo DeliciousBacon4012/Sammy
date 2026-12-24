@@ -38,7 +38,7 @@ final class LockDownTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
-    /// Steps run in order with the screen last, quitting is skipped with no apps, failures are
+    /// Steps run in order with the screen first, quitting is skipped with no apps, failures are
     /// kept, and the picks persist.
     func testRunsPickedStepsInOrder() async {
         let fake = FakeLockDown()
@@ -47,7 +47,7 @@ final class LockDownTests: XCTestCase {
 
         model.steps = Set(LockDownStep.allCases)
         await model.lockDown()
-        XCTAssertEqual(fake.ran, [.ejectDisks, .clearClipboard, .turnOffWiFi, .turnOffBluetooth, .lockScreen])
+        XCTAssertEqual(fake.ran, [.lockScreen, .ejectDisks, .clearClipboard, .turnOffWiFi, .turnOffBluetooth])
 
         fake.ran = []
         fake.failing = [.ejectDisks]
@@ -56,9 +56,8 @@ final class LockDownTests: XCTestCase {
         model.add("not a bundle id")
         model.add(Bundle.main.bundleIdentifier ?? "")
         await model.lockDown()
-        XCTAssertEqual(fake.ran.first, .quitApps)
+        XCTAssertEqual(fake.ran.prefix(3), [.lockScreen, .quitApps, .ejectDisks])
         XCTAssertEqual(fake.quit, ["com.apple.Safari"])
-        XCTAssertEqual(fake.ran.last, .lockScreen)
         XCTAssertEqual(model.failed, [.ejectDisks])
         XCTAssertNotNil(model.lastRun)
 
@@ -96,6 +95,6 @@ final class LockDownTests: XCTestCase {
 
         shortcuts.action?()
         for _ in 0..<50 where fake.ran.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(fake.ran, [.clearClipboard, .lockScreen])
+        XCTAssertEqual(fake.ran, [.lockScreen, .clearClipboard])
     }
 }

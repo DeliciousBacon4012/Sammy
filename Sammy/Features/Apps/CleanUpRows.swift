@@ -91,7 +91,7 @@ struct RemovedList: View {
                     HStack(spacing: Design.spacingM) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(removal.appName)
-                            Text("\(removal.items.count) items · \(removal.date.formatted(.relative(presentation: .named)))")
+                            Text(removal.items.count == 1 ? "1 item · \(removal.date.formatted(.relative(presentation: .named)))" : "\(removal.items.count) items · \(removal.date.formatted(.relative(presentation: .named)))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -122,7 +122,7 @@ struct RemovedList: View {
             Button("Cancel", role: .cancel) {}
                 .keyboardShortcut(.cancelAction)
         } message: { removal in
-            Text("\(removal.items.count) items are deleted from the Trash at once and can't be put back. A Mac's SSD can't overwrite deleted files for good the way old hard disks could; FileVault, which encrypts the whole disk, is what keeps them unreadable.")
+            Text("What was moved is deleted from the Trash at once and can't be put back. A Mac's SSD can't overwrite deleted files for good the way old hard disks could; FileVault, which encrypts the whole disk, is what keeps them unreadable.")
         }
         .capsuleControls()
     }

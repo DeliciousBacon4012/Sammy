@@ -328,7 +328,9 @@ final class SettingsModel {
 
         let admin = newestFirst.filter { !Self.adminCommands(in: $0).isEmpty }
         if !admin.isEmpty {
-            let prompt = String(localized: "Sammy needs an administrator password to undo \(admin.count) changes.")
+            let prompt = admin.count == 1
+                ? String(localized: "Sammy needs an administrator password to undo 1 change.")
+                : String(localized: "Sammy needs an administrator password to undo \(admin.count) changes.")
             do {
                 let results = try await services.admin.run(admin.map(Self.adminCommands), prompt: prompt)
                 for (entry, worked) in zip(admin, results) where worked { undone.insert(entry.id) }

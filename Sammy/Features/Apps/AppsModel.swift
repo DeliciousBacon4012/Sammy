@@ -350,9 +350,11 @@ final class AppsModel {
             if services.isDryRun { dryRunRemoved.formUnion(moved.map(\.original)) }
         }
         if canceled {
-            errorMessage = String(localized: "The administrator password wasn't entered, so \(failed) items in system folders weren't moved.")
+            errorMessage = failed == 1
+                ? String(localized: "The administrator password wasn't entered, so 1 item in a system folder wasn't moved.")
+                : String(localized: "The administrator password wasn't entered, so \(failed) items in system folders weren't moved.")
         } else if failed > 0 {
-            errorMessage = String(localized: "\(failed) items couldn't be moved to the Trash.")
+            errorMessage = failed == 1 ? String(localized: "1 item couldn't be moved to the Trash.") : String(localized: "\(failed) items couldn't be moved to the Trash.")
         }
         isRemoving = false
     }
@@ -388,7 +390,9 @@ final class AppsModel {
             dryRunRemoved.subtract(back)
         }
         if !left.isEmpty {
-            errorMessage = String(localized: "\(left.count) items couldn't go back. They may have been emptied from the Trash, or something else is in their place now.")
+            errorMessage = left.count == 1
+                ? String(localized: "1 item couldn't go back. It may have been emptied from the Trash, or something else is in its place now.")
+                : String(localized: "\(left.count) items couldn't go back. They may have been emptied from the Trash, or something else is in their place now.")
         }
         isRemoving = false
         await refresh()
@@ -432,7 +436,9 @@ final class AppsModel {
             await services.log.save(removals)
         }
         if !left.isEmpty {
-            errorMessage = String(localized: "\(left.count) items couldn't be erased. They're still in the Trash.")
+            errorMessage = left.count == 1
+                ? String(localized: "1 item couldn't be erased. It's still in the Trash.")
+                : String(localized: "\(left.count) items couldn't be erased. They're still in the Trash.")
         }
         isRemoving = false
     }

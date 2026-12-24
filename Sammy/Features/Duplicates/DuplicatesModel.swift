@@ -118,17 +118,24 @@ final class DuplicatesModel {
         })
     }
 
-    /// Moves the ticked copies to the Trash as one removal for Put Back. In a group with every
-    /// copy ticked, the kept one stays.
+    /// Moves the ticked copies to the Trash as one removal for Put Back. One copy always stays:
+    /// in a group with every copy ticked, or whose other copies went away since the search, it's
+    /// the kept one or else the first. Copies changed since the search aren't copies anymore, so
+    /// they stay too and leave the list.
     func remove() async {
         var moving: [DuplicateFile] = []
-        for group in groups {
+        for index in groups.indices {
+            let length = groups[index].length
+            groups[index].files.removeAll { !Self.isUnchanged($0, length: length) }
+            let group = groups[index]
             var ticked = group.files.filter { chosen.contains($0.url) }
             if ticked.count == group.files.count, let kept = kept(in: group) {
                 ticked.removeAll { $0.url == kept.url }
             }
             moving += ticked
         }
+        groups.removeAll { $0.files.count < 2 }
+        chosen.formIntersection(groups.flatMap(\.files).map(\.url))
         guard !moving.isEmpty else { return }
         await apps.moveToTrash(
             moving.map { Leftover(url: $0.url, kind: .file, needsAdmin: false) },
@@ -142,6 +149,14 @@ final class DuplicatesModel {
             return group.files.count > 1 ? group : nil
         }
         chosen.subtract(gone)
+    }
+
+    /// Whether a copy is still there with the size and date it had when it was compared.
+    private static func isUnchanged(_ file: DuplicateFile, length: Int64) -> Bool {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.url.path),
+              (attributes[.size] as? NSNumber)?.int64Value == length else { return false }
+        guard let then = file.modified, let now = attributes[.modificationDate] as? Date else { return true }
+        return abs(now.timeIntervalSince(then)) < 1
     }
 
     private func sortGroups() {

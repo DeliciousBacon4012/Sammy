@@ -110,6 +110,25 @@ final class DuplicatesTests: XCTestCase {
         XCTAssertEqual(apps.removals.map(\.appName), ["Duplicates"])
     }
 
+    /// Between finding and removing, the kept copy went away or a copy was edited: the last good
+    /// copy and the edited one both stay.
+    func testNeverMovesTheLastCopyOrAChangedOne() async throws {
+        let old = try file("Movies/Old.mov", bytes(), modified: .now.addingTimeInterval(-3 * 86_400))
+        let middle = try file("Movies/Middle.mov", bytes(), modified: .now.addingTimeInterval(-2 * 86_400))
+        let new = try file("Movies/New.mov", bytes(), modified: .now.addingTimeInterval(-86_400))
+        let (model, _, trash) = model()
+        model.find()
+        await model.waitForFinding()
+        XCTAssertEqual(model.chosen.count, 2)
+        try FileManager.default.removeItem(at: old)
+        try bytes(seed: 9).write(to: new)
+        await model.remove()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: middle.path), "The only copy left of those bytes")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.path), "It isn't a copy anymore")
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: trash.path)) ?? [], [])
+        XCTAssertTrue(model.groups.isEmpty)
+    }
+
     func testPlanLeavesOutEveryLibrary() {
         let home = URL(fileURLWithPath: "/Users/someone")
         let disk = Duplicates.plan(.wholeDisk, home: home, readsProtected: true).options.skipped
