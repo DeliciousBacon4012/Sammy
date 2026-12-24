@@ -34,13 +34,6 @@ struct RunningWork {
     let verify: VerifyModel
     let tools: CleanUpTools
 
-    /// Pages with something going on now.
-    var busyPages: Set<SettingsModel.SidebarItem> {
-        var pages: Set<SettingsModel.SidebarItem> = []
-        for (page, isBusy) in states where isBusy { pages.insert(page) }
-        return pages
-    }
-
     func isBusy(_ page: SettingsModel.SidebarItem) -> Bool {
         states.contains { $0.page == page && $0.isBusy }
     }

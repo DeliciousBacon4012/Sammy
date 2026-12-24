@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Keeps the parts Billy, Sammy, and Manny share the same in each of them: <App>/Shared, these
-# scripts, and docs/SHARED.md. Each app carries its own copy, so each still builds alone.
+# scripts, docs/DESIGN.md, and docs/SHARED.md. Each app carries its own copy, so each still builds alone.
 #
 #   scripts/shared.sh check           fails if a shared file changed since the last `update`
 #   scripts/shared.sh update          accepts this app's shared files as they are now
@@ -15,7 +15,7 @@ sums=scripts/shared.sums
 
 # Paths are listed without the app's name, so they mean the same in every app.
 shared_files() {
-  print -l $APP/Shared/*.swift scripts/check.sh scripts/release.sh scripts/shared.sh docs/SHARED.md | sed "s#^$APP/#App/#"
+  print -l $APP/Shared/*.swift scripts/check.sh scripts/release.sh scripts/shared.sh docs/DESIGN.md docs/SHARED.md | sed "s#^$APP/#App/#"
 }
 write_sums() { for file in $(shared_files); do print "$(shasum -a 256 < ${file/#App\//$APP/} | cut -d' ' -f1)  $file"; done > $sums; }
 app_in() { (source "$1/scripts/app.sh" && print $APP); }

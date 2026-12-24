@@ -155,10 +155,9 @@ extension Animation {
     static var decode: Animation? { Motion.decode.current }
     static var reveal: Animation? { Motion.reveal.current }
 
-    /// The same motions taking `scale` times as long, for a speed the person chose.
+    /// The same motions taking `scale` times as long, for something with farther to go.
     static func response(scaledBy scale: Double) -> Animation? { Motion.response.current?.speed(1 / scale) }
     static func panel(scaledBy scale: Double) -> Animation? { Motion.panel.current?.speed(1 / scale) }
-    static func pop(scaledBy scale: Double) -> Animation? { Motion.pop.current?.speed(1 / scale) }
 }
 
 /// Trackpad feedback, using Apple's patterns for the Mac. Silent without a Force Touch trackpad.
